@@ -29,23 +29,41 @@ async function serviceRequest(path,{method='GET',token,body,file,asBlob=false,ti
   if (token) headers.Authorization = 'Bearer '+token;
   if (body) headers['Content-Type'] = 'application/json';
   if (file) headers['Content-Type'] = file.type || 'application/octet-stream';
-  let response;
+  const controller = new AbortController();
+  const deadline = setTimeout(()=>controller.abort(),timeout);
   try {
-    response = await fetch(service+'/api/'+path,{method,headers,body:file || (body && JSON.stringify(body)),
-      cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(timeout)});
-  } catch {
-    throw Error(unavailable);
+    let response;
+    try {
+      response = await fetch(service+'/api/'+path,{method,headers,body:file || (body && JSON.stringify(body)),
+        cache:'no-store',credentials:'omit',signal:controller.signal});
+    } catch {
+      throw Object.assign(Error(unavailable),{temporary:true});
+    }
+    if (response.status===401 && token && token===profileToken) {
+      window.dispatchEvent(new Event('workbench-session-invalid'));
+    }
+    if (response.ok && asBlob) return await response.blob();
+    const result = await response.json().catch(()=>null);
+    if (!response.ok || !result || typeof result!=='object') {
+      const temporary=response.ok||response.status===408||response.status>=500;
+      throw Object.assign(Error(result?.error || unavailable),{status:response.status,revision:result?.revision,temporary});
+    }
+    return result;
+  } finally {
+    clearTimeout(deadline);
   }
-  if (response.status===401 && token && token===profileToken) {
-    window.dispatchEvent(new Event('workbench-session-invalid'));
-  }
-  if (response.ok && asBlob) return response.blob();
-  const result = await response.json().catch(()=>null);
-  if (!response.ok || !result || typeof result!=='object') throw Object.assign(Error(result?.error || unavailable),{status:response.status,revision:result?.revision});
-  return result;
 }
 
-const accountRequest = (path,options) => serviceRequest('account/'+path,options);
+async function accountRequest(path,options) {
+  try {
+    return await serviceRequest('account/'+path,options);
+  } catch (error) {
+    // Starting again makes a fresh login state. Exchanging a returned code consumes it.
+    if (path!=='start' || !error.temporary) throw error;
+    await new Promise(resolve=>setTimeout(resolve,750));
+    return serviceRequest('account/'+path,options);
+  }
+}
 
 export function requestWorkbenchComments(path,options) {
   return serviceRequest(path,{...options,token:credential()?.token,unavailable:'留言暂不可用，请稍后重试。'});
@@ -248,7 +266,10 @@ function mountAccount(root) {
         panel.hidePopover();
       } else {
         const verifier = encode(crypto.getRandomValues(new Uint8Array(32)));
-        const result = await accountRequest('start',{method:'POST',body:{returnTo:location.href,challenge:await hash(verifier)}});
+        const result = await accountRequest('start',{
+          method:'POST',body:{returnTo:location.href,challenge:await hash(verifier)},
+          unavailable:'暂时连不上登录服务，请重新点击「使用飞书登录」。'
+        });
         const url = new URL(result.authorizeUrl);
         if (url.origin!=='https://accounts.feishu.cn' || url.pathname!=='/open-apis/authen/v1/authorize') throw Error('飞书验证地址无效，请重试。');
         sessionStorage.setItem(verifierKey,verifier);
@@ -281,7 +302,10 @@ function mountAccount(root) {
     if (!gated) openMenu();
     try {
       if (!tokenPattern.test(verifier || '') || !tokenPattern.test(code || '')) throw Error('登录已过期，请重新登录。');
-      const result = await accountRequest('exchange',{method:'POST',body:{code,verifier}});
+      const result = await accountRequest('exchange',{
+        method:'POST',body:{code,verifier},
+        unavailable:'飞书验证后连接中断，请重新点击「使用飞书登录」。'
+      });
       if (!result.user?.name || !tokenPattern.test(result.token || '') || result.expiresAt <= Date.now()) throw Error('未收到有效的飞书登录状态。');
       localStorage.setItem(sessionKey,JSON.stringify({token:result.token,expiresAt:result.expiresAt}));
       generation++;
