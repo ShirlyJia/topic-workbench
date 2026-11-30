@@ -15,6 +15,26 @@ export const COLOR_PRESETS=Object.freeze([
   {name:'粉色',accent:'#e8529c',surface:'#fff0f6',ink:'#b83280'}
 ].map(Object.freeze));
 
+const tagFamilies=[
+  ['石墨','#687786','#424e5e'],
+  ['靛蓝','#5478c3','#385997'],
+  ['湖蓝','#4a89ad','#286987'],
+  ['青绿','#468f86','#247268'],
+  ['松绿','#579069','#326d4c'],
+  ['琥珀','#ac812b','#8a621c'],
+  ['陶橙','#be754f','#9e4e31'],
+  ['砖红','#be6158','#a04743'],
+  ['莓粉','#b46388','#933f66'],
+  ['烟紫','#876db1','#634a94']
+];
+const tagLevels=['柔和','强调'];
+const tagChoices=tagLevels.flatMap((level,index)=>tagFamilies.map(([name,...tones])=>
+  ({name,level,value:tones[index],bold:index===1})));
+export const DEFAULT_TAG_COLOR=tagChoices[0].value;
+const tagSwatches=new Map(tagChoices.map(choice=>[choice.value,choice]));
+const previousTagFamilies=[0,1,4,5,6,7,9,3,8];
+const previousTagSwatches=new Map(COLOR_PRESETS.map(({accent},index)=>[accent,tagChoices[previousTagFamilies[index]]]));
+
 const legacyFamilies = [
   [['#74736c','#8c8981','#b8afa0'],['#e9e8e4'],0],
   [['#6284a0'],['#e0e9f1','#e0e4e6'],1],
@@ -29,6 +49,16 @@ const oldColors = new Map();
 for (const [accents,surfaces,index] of legacyFamilies) {
   for (const color of accents) oldColors.set(color,COLOR_PRESETS[index].accent);
   for (const color of surfaces) oldColors.set(color,COLOR_PRESETS[index].surface);
+}
+
+/** Restyle previous preset colors at display time, retaining the existing tag records. */
+export function tagColorVisual(value){
+  const color=hex(value)?value.toLowerCase():DEFAULT_TAG_COLOR;
+  return tagSwatches.get(color)||previousTagSwatches.get(oldColors.get(color)||color)||{name:'当前颜色',value:color};
+}
+export function tagColorStyle(value){
+  const {value:color,bold}=tagColorVisual(value);
+  return '--tag-color:'+color+(bold?';--tag-fill:20%;--tag-edge:34%':'');
 }
 
 /** Replace only former built-in colors. User-defined colors retain their value. */
@@ -56,22 +86,29 @@ export function accentForSurface(value) {
 }
 
 export function colorChoices(variant='accent'){
+  if(variant==='tag')return tagChoices;
   if(variant==='note')return [{name:'浅黄',value:NOTE_YELLOW},...colorChoices('surface')];
   const key=['accent','surface','ink'].includes(variant)?variant:'accent';
   return COLOR_PRESETS.map(p=>({name:p.name,value:p[key]}));
 }
 
+function pickerSwatch(value,variant){
+  return variant==='tag'?tagColorVisual(value):
+    colorChoices(variant).find(option=>option.value.toLowerCase()===value.toLowerCase())||{name:'当前颜色',value};
+}
+const swatchLabel=option=>[option.level,option.name].filter(Boolean).join(' · ');
+
 /** Keep existing custom colors intact until a user chooses a named replacement. */
 export function colorPickerMarkup(value,attribute,id,label,options={}){
   if(!/^data-[a-z][a-z0-9-]*$/.test(attribute))throw Error('颜色控件属性无效');
-  const variant=['accent','surface','ink','note'].includes(options.variant)?options.variant:'accent';
+  const variant=['accent','surface','ink','note','tag'].includes(options.variant)?options.variant:'accent';
   const selected=hex(value)?value:colorChoices(variant)[0].value;
-  const name=colorChoices(variant).find(p=>p.value.toLowerCase()===selected.toLowerCase())?.name||'当前颜色';
+  const swatch=pickerSwatch(selected,variant);
   const key=attribute+':'+id+':'+(options.inputId||'');
   return '<span class="color-control preset-color-control" data-color-control>'+
     '<input type="hidden" data-color-value '+attribute+'="'+esc(id)+'"'+(options.name?' name="'+esc(options.name)+'"':'')+(options.inputId?' id="'+esc(options.inputId)+'"':'')+' value="'+esc(selected)+'">'+
-    '<button type="button" class="preset-color-trigger" data-color-trigger data-color-key="'+esc(key)+'" data-color-variant="'+variant+'" data-color-label="'+esc(label)+'" aria-label="'+esc(label)+'" aria-haspopup="menu" aria-expanded="false" title="'+esc(label)+' · '+esc(name)+'">'+
-    '<span class="preset-color-dot" style="background:'+selected+'" aria-hidden="true"></span></button></span>';
+    '<button type="button" class="preset-color-trigger" data-color-trigger data-color-key="'+esc(key)+'" data-color-variant="'+variant+'" data-color-label="'+esc(label)+'" aria-label="'+esc(label)+'" aria-haspopup="menu" aria-expanded="false" title="'+esc(label)+' · '+esc(swatchLabel(swatch))+'">'+
+    '<span class="preset-color-dot" style="background:'+swatch.value+'" aria-hidden="true"></span></button></span>';
 }
 
 /** Delegation survives app rerenders. The menu lives outside the transformed canvas. */
@@ -101,9 +138,18 @@ export function installColorPickers(){
     const input=trigger.closest('[data-color-control]')?.querySelector('[data-color-value]');
     if(!input)return;
     const menu=document.createElement('div');menu.className='preset-color-menu';menu.dataset.colorMenu='';menu.setAttribute('role','menu');menu.setAttribute('aria-label',trigger.dataset.colorLabel||'选择颜色');
-    const choices=colorChoices(trigger.dataset.colorVariant),known=choices.some(p=>p.value.toLowerCase()===input.value.toLowerCase());
-    if(!known&&hex(input.value))choices.unshift({name:'当前颜色',value:input.value});
-    menu.innerHTML=choices.map(p=>'<button type="button" class="preset-color-option" role="menuitemradio" aria-checked="'+(p.value.toLowerCase()===input.value.toLowerCase())+'" data-color-choice="'+p.value+'"><span class="preset-color-sample" style="background:'+p.value+'" aria-hidden="true"></span><span>'+esc(p.name)+'</span><span class="preset-color-check" aria-hidden="true">✓</span></button>').join('');
+    const variant=trigger.dataset.colorVariant,tag=variant==='tag',choices=colorChoices(variant),selected=pickerSwatch(input.value,variant);
+    const custom=!choices.some(p=>p.value.toLowerCase()===selected.value.toLowerCase())&&hex(selected.value);
+    const option=p=>'<button type="button" class="preset-color-option" role="menuitemradio" aria-label="'+esc(swatchLabel(p))+'" aria-checked="'+(p.value.toLowerCase()===selected.value.toLowerCase())+'" data-color-choice="'+p.value+'">'+
+      (tag?'<span class="tag-color-swatch" style="'+tagColorStyle(p.value)+'">'+esc(p.name)+'</span>':
+        '<span class="preset-color-sample" style="background:'+p.value+'" aria-hidden="true"></span><span>'+esc(p.name)+'</span>')+
+      '<span class="preset-color-check" aria-hidden="true">✓</span></button>';
+    if(tag){
+      menu.classList.add('tag-color-menu');
+      menu.innerHTML=(custom?'<div class="tag-color-current">'+option(selected)+'</div>':'')+
+        tagLevels.map(level=>'<div role="group" aria-label="'+level+'"><div class="tag-color-level" aria-hidden="true">'+level+'</div>'+
+          choices.filter(p=>p.level===level).map(option).join('')+'</div>').join('');
+    }else menu.innerHTML=(custom?[selected,...choices]:choices).map(option).join('');
     const hasPopover=typeof menu.showPopover==='function';
     if(hasPopover)menu.setAttribute('popover','manual');
     // Stay inside a modal's non-inert subtree even when the menu enters the top layer.
@@ -123,8 +169,8 @@ export function installColorPickers(){
       if(value.toLowerCase()!==input.value.toLowerCase()){
         input.value=value;
         trigger.querySelector('.preset-color-dot').style.background=value;
-        const name=colorChoices(trigger.dataset.colorVariant).find(p=>p.value.toLowerCase()===value.toLowerCase())?.name||'当前颜色';
-        trigger.title=(trigger.dataset.colorLabel||'选择颜色')+' · '+name;
+        const swatch=pickerSwatch(value,trigger.dataset.colorVariant);
+        trigger.title=(trigger.dataset.colorLabel||'选择颜色')+' · '+swatchLabel(swatch);
         input.dispatchEvent(new Event('change',{bubbles:true}));
       }
       (trigger.isConnected?trigger:matchingTrigger(key))?.focus({preventScroll:true});

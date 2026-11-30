@@ -13,13 +13,13 @@
   <link rel="stylesheet" href="project-flow.css">
   <link rel="stylesheet" href="delivery.css">
   <link rel="stylesheet" href="workbench.css?v=20261127-retire-snapshots">
-  <link rel="stylesheet" href="canvas-items.css">
+  <link rel="stylesheet" href="canvas-items.css?v=20261130-outline">
   <link rel="stylesheet" href="canvas-references.css?v=20261102-pan-fit"><link rel="stylesheet" href="child-projects.css?v=20261127-frozen-child">
   <link rel="stylesheet" href="workspace-polish.css?v=20261113-comment-pool">
   <link rel="stylesheet" href="detail-panel.css"><link rel="stylesheet" href="canvas-selection.css">
   <link rel="stylesheet" href="color-presets.css?v=20261105-feishu">
   <link rel="stylesheet" href="frame-layers.css">
-  <link rel="stylesheet" href="tag-editor.css?v=20261127-retire-snapshots">
+  <link rel="stylesheet" href="tag-editor.css?v=20261130-tag-tones">
   <link rel="stylesheet" href="direction-focus.css?v=20261030-direction2">
   <link rel="stylesheet" href="project-assignee.css?v=20261126-multi-assignees">
   <link rel="stylesheet" href="card-surfaces.css?v=20261127-card-topics">
@@ -114,6 +114,7 @@
       <button class="tool canvas-pan-tool" data-tool="pan" title="用左键拖动画板（H），也可按住中键拖动" aria-label="平移" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12V6a1.5 1.5 0 013 0v5-7a1.5 1.5 0 013 0v7-6a1.5 1.5 0 013 0v7-3a1.5 1.5 0 013 0v7c0 5-3 7-7 7-3 0-5-2-7-5L3 12c-1-2 1-3 3-1l2 1z"></path></svg><span>平移</span></button>
       <div class="tool-separator"></div>
       <button class="tool" data-tool="frame" title="绘制讨论框（F）" aria-label="绘制讨论框" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2v20M19 2v20M2 5h20M2 19h20"></path></svg></button>
+      <button type="button" class="tool" data-tool="outline" title="绘制虚线框" aria-label="绘制虚线框" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 3"/></svg></button>
       <button class="tool" data-tool="text" title="插入文字（T）" aria-label="插入文字" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M12 5v15M8 20h8M4 5v3M20 5v3"/></svg></button>
       <button class="tool" data-tool="note" title="插入便签（N）" aria-label="插入便签" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12l-5 4H4zM15 20v-5h5M8 9h8M8 12h5"/></svg></button>
       <button class="tool" data-tool="line" title="绘制线条（L）" aria-label="绘制线条" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5"/></svg></button>
@@ -152,8 +153,14 @@
     "./workspace-account.js?v=20261127-login-entry": "./workspace-account.js?v=20261127-restore-session",
     "./board-publication.js": "./board-publication.js?v=20261127-sync-draft",
     "./workbench-model.js": "./workbench-model.js?v=20261112-lifecycle",
-    "./color-presets.js": "./color-presets.js?v=20261105-feishu",
-    "./color-presets.js?v=20261030-detail": "./color-presets.js?v=20261105-feishu",
+    "./color-presets.js": "./color-presets.js?v=20261130-tag-tones",
+    "./color-presets.js?v=20261030-detail": "./color-presets.js?v=20261130-tag-tones",
+    "./tag-editor.js?v=20261030-tag-counts": "./tag-editor.js?v=20261130-tag-tones",
+    "./project-tag-picker.js?v=20261124-tag-picker": "./project-tag-picker.js?v=20261130-tag-tones",
+    "./canvas-items.js": "./canvas-items.js?v=20261130-outline",
+    "./canvas-items.js?v=20261030-detail": "./canvas-items.js?v=20261130-outline",
+    "./canvas-editor.js?v=20261030-detail": "./canvas-editor.js?v=20261130-outline",
+    "./canvas-item-view.js": "./canvas-item-view.js?v=20261130-outline",
     "./deployment-config.js": "./deployment-config.js?v=20261105-sync",
     "./deployment-config.js?v=20261105-editions": "./deployment-config.js?v=20261105-sync",
     "./delivery-model.js": "./delivery-model.js?v=20261112-lifecycle",
@@ -164,10 +171,10 @@
     "./project-flow.js": "./project-flow.js?v=20261112-lifecycle",
     "./persistence.js": "./persistence.js?v=20261126-multi-assignees",
     "./project-detail-layout.js": "./project-detail-layout.js?v=20261112-lifecycle",
-    "./workbench-views.js?v=20261102-results": "./workbench-views.js?v=20261126-multi-assignees",
+    "./workbench-views.js?v=20261102-results": "./workbench-views.js?v=20261130-tag-tones",
     "./persistence.js?v=20261030-comment-interactions": "./persistence.js?v=20261126-multi-assignees",
     "./direction-focus.js?v=20261030-direction2": "./direction-focus.js?v=20261112-lifecycle",
-    "./workbench-views.js": "./workbench-views.js?v=20261126-multi-assignees",
+    "./workbench-views.js": "./workbench-views.js?v=20261130-tag-tones",
     "./direction-focus.js": "./direction-focus.js?v=20261112-lifecycle",
     "./rich-text.js": "./rich-text.js?v=20261125-autosave",
     "./rich-text.js?v=20261030-card-preview": "./rich-text.js?v=20261125-autosave",
@@ -176,6 +183,6 @@
 }
   </script>
   <script type="module" src="workspace-account.js?v=20261127-restore-session"></script>
-  <script type="module" src="app.js?v=20261127-card-topics"></script>
+  <script type="module" src="app.js?v=20261130-palette-outline"></script>
 </body>
 </html>

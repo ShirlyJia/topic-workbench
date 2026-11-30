@@ -1,7 +1,12 @@
 /** Free canvas annotations are presentation objects, separate from project facts. */
-const types = new Set(['text','note','line','arrow']);
+export const CANVAS_ITEM_LABELS = Object.freeze({text:'文字',note:'便签',line:'线条',arrow:'箭头',outline:'虚线框'});
 const lineTypes = new Set(['line','arrow']);
 export const NOTE_YELLOW = '#f7e8ab';
+const boxDefaults = {
+  text:{w:260,h:72,text:'',color:'#37352f',fontSize:24},
+  note:{w:240,h:180,text:'',color:NOTE_YELLOW,fontSize:18},
+  outline:{w:280,h:160,color:'#6f8393'}
+};
 
 /** Restore existing notes once; later manual colour choices remain user-owned. */
 export function restoreYellowNotes(input) {
@@ -34,16 +39,18 @@ export function validateCanvasItems(items) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw Error('画板元素格式无效');
     if (typeof item.id !== 'string' || !item.id.trim() || ids.has(item.id)) throw Error('画板元素标识无效或重复');
     ids.add(item.id);
-    if (!types.has(item.type)) throw Error('画板元素类型无效');
+    if (!Object.hasOwn(CANVAS_ITEM_LABELS,item.type)) throw Error('画板元素类型无效');
     finite(item.x,'画板横坐标');finite(item.y,'画板纵坐标');
     if (typeof item.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(item.color)) throw Error('画板元素颜色须为六位十六进制颜色');
     if (lineTypes.has(item.type)) {
       finite(item.x2,'线条终点横坐标');finite(item.y2,'线条终点纵坐标');
       inRange(item.strokeWidth,1,12,'线条宽度');
     } else {
-      positive(item.w,'文字或便签宽度');positive(item.h,'文字或便签高度');
-      if (typeof item.text !== 'string') throw Error('文字或便签内容须为文字');
-      inRange(item.fontSize,10,64,'文字大小');
+      positive(item.w,'画板元素宽度');positive(item.h,'画板元素高度');
+      if (item.type !== 'outline') {
+        if (typeof item.text !== 'string') throw Error('文字或便签内容须为文字');
+        inRange(item.fontSize,10,64,'文字大小');
+      }
     }
   }
   return true;
@@ -52,12 +59,10 @@ export function validateCanvasItems(items) {
 /** The clicked point is authoritative; options may customize styles and content. */
 export function createCanvasItem(type, point, options = {}) {
   if (!point || typeof point !== 'object') throw Error('缺少画板位置');
-  if (!types.has(type)) throw Error('画板元素类型无效');
+  if (!Object.hasOwn(CANVAS_ITEM_LABELS,type)) throw Error('画板元素类型无效');
   const defaults = lineTypes.has(type)
     ? {x2:point.x+180,y2:point.y,color:'#78736b',strokeWidth:2}
-    : type === 'note'
-      ? {w:240,h:180,text:'',color:NOTE_YELLOW,fontSize:18}
-      : {w:260,h:72,text:'',color:'#37352f',fontSize:24};
+    : boxDefaults[type];
   const item = {...defaults,...options,id:options.id ?? `canvas-${globalThis.crypto.randomUUID()}`,type,x:point.x,y:point.y};
   validateCanvasItems([item]);
   return item;

@@ -18,10 +18,10 @@
 .tag-list.tag-sorting .color-control{width:0;flex-basis:0;opacity:0;pointer-events:none}
 
 /* One quiet colour family across filters, cards and historical records. */
-.filter-token,.card-tag{
-  --tag-ink:color-mix(in srgb,var(--tag-color,#85867f) 34%,#343b38);
-  --tag-surface:color-mix(in srgb,var(--tag-color,#85867f) 10%,#fff);
-  --tag-border:color-mix(in srgb,var(--tag-color,#85867f) 22%,#fff);
+.filter-token,.card-tag,.tag-color-swatch{
+  --tag-ink:color-mix(in srgb,var(--tag-color,#687786) 34%,#24282f);
+  --tag-surface:color-mix(in srgb,var(--tag-color,#687786) var(--tag-fill,10%),#fff);
+  --tag-border:color-mix(in srgb,var(--tag-color,#687786) var(--tag-edge,22%),#fff);
 }
 .tag-list{gap:8px}
 .filter-token{border-radius:8px}
@@ -31,13 +31,13 @@
   transition:background .15s ease,border-color .15s ease;
 }
 .filter-token .tag-dot{width:6px;height:6px;background:var(--tag-color);border-radius:50%}
-.filter-token .filter-tag-count{min-width:1ch;margin-left:1px;font-size:10px;font-weight:450;font-variant-numeric:tabular-nums;opacity:.65;text-align:right}
+.filter-token .filter-tag-count{min-width:1ch;margin-left:1px;font-size:10px;font-weight:450;font-variant-numeric:tabular-nums;text-align:right}
 .filter-token .filter-tag::after{
   content:"";box-sizing:border-box;flex:0 0 9px;width:9px;height:5px;margin-left:2px;
   border-left:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
   transform:translateY(-1px) rotate(-45deg);opacity:0;transition:opacity .15s ease;
 }
-.filter-token .filter-tag:hover{background:color-mix(in srgb,var(--tag-color) 16%,#fff);border-color:color-mix(in srgb,var(--tag-color) 38%,#fff)}
+.filter-token .filter-tag:hover{background:color-mix(in srgb,var(--tag-color) calc(var(--tag-fill,10%) + 5%),#fff);border-color:color-mix(in srgb,var(--tag-color) calc(var(--tag-edge,22%) + 8%),#fff)}
 /* Selection uses the check mark; emphasis belongs to matching project cards. */
 .filter-token .filter-tag.active,.filter-token .filter-tag.active:hover{background:var(--tag-surface);border-color:var(--tag-border);color:var(--tag-ink)}
 .filter-token .filter-tag.active::after{opacity:1}
@@ -49,6 +49,7 @@
   border-radius:50%;background:transparent;opacity:0;
 }
 .filter-token:hover .color-control,.filter-token:focus-within .color-control{opacity:1}
+.board-reader .filter-token .color-control{display:none!important}
 .filter-token .preset-color-trigger{border-radius:50%}
 .filter-token .preset-color-trigger:hover,.filter-token .preset-color-trigger[aria-expanded=true]{background:color-mix(in srgb,var(--tag-color) 24%,#fff)}
 .filter-token .preset-color-dot{width:6px!important;height:6px!important;border:0;border-radius:50%}
@@ -70,6 +71,19 @@
 .detail-tags .card-tag button[data-detach-tag]{padding:0;width:14px;min-height:18px;margin-left:1px;border-radius:4px;color:var(--tag-ink);font-size:14px}
 .detail-tags .card-tag button[data-detach-tag]:hover{background:color-mix(in srgb,var(--tag-color) 20%,#fff)}
 .tag-drag-preview{border-radius:8px;padding:6px 10px}
+.preset-color-menu.tag-color-menu{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;
+  width:min(266px,calc(100vw - 16px));padding:7px;
+}
+.tag-color-level{padding:4px 7px 5px;color:#6a6c73;font-size:11px;font-weight:600}
+.tag-color-current{grid-column:1/-1;border-bottom:1px solid #eceae7;padding-bottom:4px}
+.tag-color-menu .preset-color-option{gap:6px;padding:3px 5px!important}
+.tag-color-swatch{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:2px 7px;border:1px solid var(--tag-border);border-radius:5px;
+  background:var(--tag-surface);color:var(--tag-ink);white-space:nowrap;
+}
+.tag-color-swatch::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--tag-color)}
 @media(hover:none){.filter-token .color-control{opacity:1}.filter-token .filter-tag{min-height:34px}}
 @media(prefers-reduced-motion:reduce){.filter-token .filter-tag,.filter-token .filter-tag::after{transition:none}}
 

@@ -1,4 +1,5 @@
 import {orderedTags} from './tag-editor.js?v=20261030-tag-counts';
+import {tagColorVisual} from './color-presets.js';
 
 const triggerSelector='[data-project-tag-trigger]';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -64,7 +65,7 @@ export function mountProjectTagPicker({root,getProject,getTags,edit}) {
     const create=Boolean(filter&&!matches.some(tag=>projectTagNameKey(tag.name)===filter));
     const scroll=list.scrollTop;
     list.innerHTML=matches.map((tag,i)=>{
-      const chosen=selected.has(tag.id),color=/^#[0-9a-f]{6}$/i.test(tag.color)?tag.color:'#85867f';
+      const chosen=selected.has(tag.id),color=tagColorVisual(tag.color).value;
       return '<button type="button" role="option" tabindex="-1" id="projectTagOption'+i+'" class="project-tag-option" data-project-tag-choice="'+esc(tag.id)+'" aria-selected="'+chosen+'"><span class="project-tag-dot" style="background:'+color+'" aria-hidden="true"></span><span>'+esc(tag.name)+'</span><span class="project-tag-check">'+check+'</span></button>';
     }).join('')+(create?'<button type="button" role="option" tabindex="-1" id="projectTagOption'+matches.length+'" class="project-tag-option project-tag-create" data-project-tag-create aria-selected="false">'+plus+'<span>新建「'+esc(input.value.trim())+'」</span></button>':'');
     empty.hidden=Boolean(matches.length||create);

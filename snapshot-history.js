@@ -2,9 +2,10 @@ import {localSnapshots,openSharedSnapshots} from './shared-snapshots.js?v=202611
 import {currentWorkbenchAccount,showWorkbench,workbenchAccountReady} from './workspace-account.js?v=20261127-login-entry';
 import {canEditWorkspace} from './workspace-sync.js?v=20261127-login-entry';
 import {storageKey} from './deployment-config.js';
-import {snapshotCanvasModel, snapshotCardMarkup, snapshotFrameMarkup} from './snapshot-canvas.js?v=20261126-multi-assignees';
-import {renderSnapshotProjectDetails, renderSnapshotRecords} from './snapshot-preview.js?v=20261126-multi-assignees';
-import {renderCanvasItem} from './canvas-item-view.js';
+import {snapshotCanvasModel, snapshotCardMarkup, snapshotFrameMarkup} from './snapshot-canvas.js?v=20261130-outline';
+import {renderSnapshotProjectDetails, renderSnapshotRecords} from './snapshot-preview.js?v=20261130-outline';
+import {renderCanvasItem} from './canvas-item-view.js?v=20261130-outline';
+import {CANVAS_ITEM_LABELS} from './canvas-items.js?v=20261130-outline';
 import {referenceLinesMarkup} from './canvas-references.js';
 import {fitCardPreviews} from './card-preview.js?v=20261030-two-line-previews';
 import {mountDetailResize} from './detail-panel.js';
@@ -76,7 +77,14 @@ function renderCanvas(){
     el.setAttribute('aria-label',project.name+'，查看快照详情');Object.assign(el.style,{left:instance.x+'px',top:instance.y+'px'});if(Number.isFinite(instance.w)&&instance.w>0)el.style.width=instance.w+'px';
     el.innerHTML=snapshotCardMarkup(project,instance,snapshot);world.append(el);
   }
-  for(const item of model.items){const el=renderCanvasItem(item);el.querySelectorAll('.canvas-handle').forEach(h=>h.remove());el.removeAttribute('tabindex');el.removeAttribute('title');el.setAttribute('aria-label',item.type==='note'?'便签：'+(item.text||''):item.type==='text'?'文字：'+(item.text||''):item.type==='arrow'?'箭头':'线条');world.append(el);}
+  for(const item of model.items){
+    const el=renderCanvasItem(item);
+    el.querySelectorAll('.canvas-handle,.canvas-outline-edge').forEach(handle=>handle.remove());
+    el.removeAttribute('tabindex');el.removeAttribute('title');
+    const name=CANVAS_ITEM_LABELS[item.type];
+    el.setAttribute('aria-label',item.text?name+'：'+item.text:name);
+    world.append(el);
+  }
 }
 function selectSnapshot(id){
   try{

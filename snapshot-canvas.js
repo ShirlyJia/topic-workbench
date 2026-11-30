@@ -16,7 +16,7 @@ export function snapshotCanvasModel(snapshot){
   const data=snapshot?.data||{},projects=list(data.projects),byId=new Map(projects.map(p=>[p.id,p]));
   const frames=list(data.frames).filter(f=>[f.x,f.y,f.w,f.h].every(finite)&&f.w>0&&f.h>0);
   const instances=list(data.instances).filter(i=>[i.x,i.y].every(finite)&&byId.has(i.pid)&&!isClosedProject(byId.get(i.pid)));
-  const items=list(data.canvasItems).filter(i=>[i.x,i.y].every(finite)&&(['line','arrow'].includes(i.type)?[i.x2,i.y2].every(finite):['text','note'].includes(i.type)&&[i.w,i.h].every(finite)&&i.w>0&&i.h>0));
+  const items=list(data.canvasItems).filter(i=>[i.x,i.y].every(finite)&&(['line','arrow'].includes(i.type)?[i.x2,i.y2].every(finite):['text','note','outline'].includes(i.type)&&[i.w,i.h].every(finite)&&i.w>0&&i.h>0));
   const boxes=[...frames.map(f=>({x:f.x,y:f.y-48,w:f.w,h:f.h+48})),...instances.map(i=>({x:i.x,y:i.y,w:finite(i.w)&&i.w>0?i.w:282,h:finite(i.h)&&i.h>0?i.h:180})),...items.map(canvasItemBounds)];
   const bounds=boxes.length?{left:Math.min(...boxes.map(b=>b.x)),top:Math.min(...boxes.map(b=>b.y)),right:Math.max(...boxes.map(b=>b.x+b.w)),bottom:Math.max(...boxes.map(b=>b.y+b.h))}:null;
   return {data,projects,byId,frames,instances,items,bounds};

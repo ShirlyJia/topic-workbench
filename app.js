@@ -2,7 +2,7 @@ import {applyViewerMode,removeRetiredSession} from './viewer-mode.js';
 import {buildSearchIndex,matchesKeywords} from './global-search.js?v=20261127-topic-directions';
 import {mountGlobalSearch} from './global-search-view.js';
 import {createCanvasEditor} from './canvas-editor.js?v=20261030-detail';
-import {canvasItemBounds, translateCanvasItem, restoreYellowNotes} from './canvas-items.js?v=20261030-detail';
+import {CANVAS_ITEM_LABELS, canvasItemBounds, translateCanvasItem, restoreYellowNotes} from './canvas-items.js?v=20261030-detail';
 import {enrichProjectContent} from './project-content.js';
 import {orderedComments,moveComment,setCommentPinned,mountCommentSorting} from './comment-order.js';
 import {DETAIL_SECTION_TITLES, detailLayout, detailSectionTitle, visibleDetailSections, moveDetailSection, setDetailSectionHidden, renameDetailSection, removeCustomSection, restoreCustomSection} from './project-detail-layout.js';
@@ -34,7 +34,7 @@ import {mountDetailResize} from './detail-panel.js';
 import {wheelDelta, enclosedFrameIds, frameContainsCard, moveSelection, centeredCanvasView} from './canvas-gesture.js?v=20261102-nested-frames';
 import {childBadgeMarkup, childProjectRows, childTreeMarkup, childSectionActionsMarkup, createChildProject, parentProjectHintMarkup, parentCardMarkup} from './child-projects.js?v=20261030-direction2';
 import {detailNavigationMarkup,bindDetailNavigation} from './detail-navigation.js?v=20261119-detail-nav';
-import {applyProfessionalColors, colorPickerMarkup, installColorPickers} from './color-presets.js?v=20261030-detail';
+import {applyProfessionalColors, colorPickerMarkup, DEFAULT_TAG_COLOR, installColorPickers, tagColorStyle} from './color-presets.js?v=20261030-detail';
 import {moveFramesToEdge} from './frame-layers.js';
 import {orderedTags,renameTag,moveTag,tagFilterMarkup,tagProjectCounts,mountTagEditor} from './tag-editor.js?v=20261030-tag-counts';
 import {mountProjectTagPicker,projectTagTriggerMarkup,projectTagNameKey} from './project-tag-picker.js?v=20261124-tag-picker';
@@ -167,7 +167,7 @@ function matches(p){return matchesScope(p)&&(focusedDirection?.direction.id===p.
 function matchesAnyFilter(){return !!state.topicDirection||!!focusedDirection||state.tags.size>0||state.query.trim().length>0||(state.display==='list'&&projectList?.hasFilters());}
 function projectInstances(pid){return state.instances.filter(i=>i.pid===pid);}
 function rankedTagIds(ids){return [...ids].sort((a,b)=>(tagById[a]?.rank??Infinity)-(tagById[b]?.rank??Infinity));}
-function tagMarkup(id,removable=false){const t=tagById[id];if(!t)return '';return '<span class="card-tag" style="--tag-color:'+esc(t.color)+'">'+esc(t.name)+(removable?colorControl(t.color,'data-tag-color',id,'调整'+t.name+'颜色')+'<button data-detach-tag="'+esc(id)+'" aria-label="移除此项目的'+esc(t.name)+'标签">×</button>':'')+'</span>';}
+function tagMarkup(id,removable=false){const t=tagById[id];if(!t)return '';return '<span class="card-tag" style="'+tagColorStyle(t.color)+'">'+esc(t.name)+(removable?colorControl(t.color,'data-tag-color',id,'调整'+t.name+'颜色')+'<button data-detach-tag="'+esc(id)+'" aria-label="移除此项目的'+esc(t.name)+'标签">×</button>':'')+'</span>';}
 function cardMarkup(p,{instance,showCategoryTags}){
   const categoryTags=showCategoryTags
     ? rankedTagIds(p.tagIds).slice(0,3).map(t=>tagMarkup(t)).join('')
@@ -369,7 +369,7 @@ function renderSelection(){
 }
 
 function renderAll(options={}){indexData();if(state.display==='boards'&&!state.quickBoards.some(b=>b.id===state.activeBoard))setDisplay('canvas');state.tags=new Set([...state.tags].filter(id=>tagById[id]));$('totalProjects').textContent=projects.length;$('loadCaption').textContent='';renderTags();renderWorld(options);workbench?.renderNav();if(!options.keepDetail&&state.detail&&byId[state.detail])openDetail(state.detail,state.detailInstance,false);syncActiveProject();}
-function setTool(t){if(!canMaintain()&&!['pan','select'].includes(t))return;if(canvasEditor?.flush()===false)return;state.tool=t;if(['text','note','line','arrow'].includes(t)&&state.mode==='gather'){state.mode='highlight';applyFilter();}viewport.classList.toggle('annotating',['text','note','line','arrow'].includes(t));viewport.classList.toggle('panning',t==='pan');viewport.classList.toggle('framing',t==='frame');document.querySelectorAll('[data-tool]').forEach(b=>{b.classList.toggle('active',b.dataset.tool===t);b.setAttribute('aria-pressed',String(b.dataset.tool===t));});canvasEditor?.onToolChange();}
+function setTool(t){if(!canMaintain()&&!['pan','select'].includes(t))return;if(canvasEditor?.flush()===false)return;state.tool=t;const annotating=Object.hasOwn(CANVAS_ITEM_LABELS,t);if(annotating&&state.mode==='gather'){state.mode='highlight';applyFilter();}viewport.classList.toggle('annotating',annotating);viewport.classList.toggle('panning',t==='pan');viewport.classList.toggle('framing',t==='frame');document.querySelectorAll('[data-tool]').forEach(b=>{b.classList.toggle('active',b.dataset.tool===t);b.setAttribute('aria-pressed',String(b.dataset.tool===t));});canvasEditor?.onToolChange();}
 function scheduleRecoveryCheck() {
   if (recoveryCheck) return;
   recoveryCheck = requestAnimationFrame(() => {
@@ -842,7 +842,7 @@ function deleteProject(pid){deliveryController.deleteProject(pid,()=>{
   const ids=new Set(projectInstances(pid).map(i=>i.id));state.detail=null;state.detailInstance=null;$('detail').hidden=true;
   state.projects=state.projects.filter(p=>p.id!==pid);state.instances=state.instances.filter(i=>i.pid!==pid);state.relations=state.relations.filter(r=>r.main!==pid&&r.child!==pid);state.frames.forEach(f=>f.members=f.members.filter(id=>!ids.has(id)));state.quickBoards.forEach(b=>{b.projectIds=b.projectIds.filter(id=>id!==pid);b.emphasisIds=b.emphasisIds.filter(id=>id!==pid);delete b.contexts?.[pid];});
 });}
-function tagRows(){ $('tagRows').innerHTML=orderedTags(state.tagDefinitions).map(t=>'<form class="tag-row" data-tag-row="'+esc(t.id)+'" tabindex="0" aria-label="分类标签：'+esc(t.name)+'" title="拖动空白处排序；Alt + 方向键也可移动">'+colorPickerMarkup(t.color,'data-tag-color',t.id,t.name+'颜色',{name:'color'})+'<input name="name" data-tag-name="'+esc(t.id)+'" value="'+esc(t.name)+'" aria-label="标签名称：'+esc(t.name)+'" title="直接修改，Enter 或移开焦点保存；Esc 取消" maxlength="40" required><button type="button" data-delete-tag="'+esc(t.id)+'" aria-label="删除标签'+esc(t.name)+'">删除</button></form>').join(''); }
+function tagRows(){ $('tagRows').innerHTML=orderedTags(state.tagDefinitions).map(t=>'<form class="tag-row" data-tag-row="'+esc(t.id)+'" tabindex="0" aria-label="分类标签：'+esc(t.name)+'" title="拖动空白处排序；Alt + 方向键也可移动">'+colorPickerMarkup(t.color,'data-tag-color',t.id,t.name+'颜色',{name:'color',variant:'tag'})+'<input name="name" data-tag-name="'+esc(t.id)+'" value="'+esc(t.name)+'" aria-label="标签名称：'+esc(t.name)+'" title="直接修改，Enter 或移开焦点保存；Esc 取消" maxlength="40" required><button type="button" data-delete-tag="'+esc(t.id)+'" aria-label="删除标签'+esc(t.name)+'">删除</button></form>').join(''); }
 function openTags(){if(!tagEditor?.flush())return;tagRows();if(!$('tagDialog').open)$('tagDialog').showModal();}
 function previewMaterial(pid,id){const m=byId[pid].materials.find(m=>m.id===id);if(!m||!safeURL(m.url))return;$('previewTitle').textContent=m.title||'资料';$('previewOriginal').href=safeURL(m.url);$('previewFrame').src=safeURL(m.url);$('previewDialog').showModal();}
 function addReferences(pids){referenceEditor([...new Set(pids)]);}
@@ -1066,7 +1066,7 @@ function editProjectTags(pid,{id,name,selected=true}){
     const project=byId[pid];
     let tag=id?tagById[id]:state.tagDefinitions.find(item=>projectTagNameKey(item.name)===projectTagNameKey(name));
     if(!tag&&!id){
-      tag={id:uid('tag'),name,color:'#646a73',rank:Math.max(-1,...state.tagDefinitions.map(item=>item.rank||0))+1};
+      tag={id:uid('tag'),name,color:DEFAULT_TAG_COLOR,rank:Math.max(-1,...state.tagDefinitions.map(item=>item.rank||0))+1};
       state.tagDefinitions.push(tag);
     }
     if(!tag)return;
@@ -1123,7 +1123,7 @@ tagEditor=mountTagEditor({bar:$('tags'),rows:$('tagRows'),getTags:()=>state.tagD
 });
 $('tagDialog').addEventListener('cancel',e=>{if(!tagEditor.flush())e.preventDefault();});
 
-$('newTagColorControl').innerHTML=colorPickerMarkup('#8c8981','data-new-tag-color','new','标签颜色',{inputId:'newTagColor'});
+$('newTagColorControl').innerHTML=colorPickerMarkup(DEFAULT_TAG_COLOR,'data-new-tag-color','new','标签颜色',{inputId:'newTagColor',variant:'tag'});
 for(const [id,edge] of [['bringFrameFront','front'],['sendFrameBack','back']])$(id).addEventListener('click',()=>{if(!state.selectedFrames.size)return;mutate(()=>state.frames=moveFramesToEdge(state.frames,state.selectedFrames,edge),'',{keepDetail:true,rollbackOnSaveFailure:true});});
 mountDetailResize({panel:$('detail'),handle:$('detailResize'),container:document.querySelector('.workspace'),key:storageKey('topic-workbench-detail-width'),onResize:()=>{document.querySelector('.app-shell').style.setProperty('--detail-width',$('detail').style.getPropertyValue('--detail-width'));if(state?.detail)resizeInlineFields();}});
 bindDetailNavigation($('detailBody'));$('detailBack').addEventListener('click',goBackDetail);bindInlineEditing();bindProjectContent();bindHoverMenus();bindDeliveryActions();$('jumpComments').addEventListener('click',()=>{if(!flushInline())return;const p=byId[state.detail];if(p&&detailLayout(p).hidden.includes('comments'))mutate(()=>setDetailSectionHidden(p,'comments',false));const composer=$('detailBody').querySelector('[data-signed-new],#commentForm:not([hidden]),[data-signed-login]');(composer||$('detailBody').querySelector('.comment-entries'))?.scrollIntoView({block:'center',behavior:'smooth'});(composer?.querySelector('.rich-editor-input')||composer)?.focus({preventScroll:true});});$('detailSaveStatus').addEventListener('click',()=>{if(flushInline())save(false);});

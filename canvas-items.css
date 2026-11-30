@@ -22,9 +22,24 @@
 .canvas-item.dragging .canvas-line-hit{cursor:grabbing}
 .canvas-line:hover .canvas-line-hit,.canvas-arrow:hover .canvas-line-hit{stroke:#9bb4c31f}
 .canvas-line.selected .canvas-line-hit,.canvas-arrow.selected .canvas-line-hit,.canvas-line:focus-visible .canvas-line-hit,.canvas-arrow:focus-visible .canvas-line-hit{stroke:#9bb4c338}
+.canvas-outline{
+  border:2px dashed currentColor;border-radius:4px;
+  background:transparent;pointer-events:none;
+}
+.canvas-outline:is(.selected,:focus-visible){border-color:color-mix(in srgb,currentColor 72%,#344b5b)}
+.canvas-outline-edge{position:absolute;pointer-events:auto}
+.canvas-outline-edge:is([data-outline-edge="top"],[data-outline-edge="bottom"]){inset-inline:-5px;height:10px}
+.canvas-outline-edge:is([data-outline-edge="left"],[data-outline-edge="right"]){inset-block:-5px;width:10px}
+.canvas-outline-edge[data-outline-edge="top"]{top:-6px}
+.canvas-outline-edge[data-outline-edge="right"]{right:-6px}
+.canvas-outline-edge[data-outline-edge="bottom"]{bottom:-6px}
+.canvas-outline-edge[data-outline-edge="left"]{left:-6px}
+.canvas-outline[data-canvas-draft] .canvas-outline-edge,.board-reader .canvas-outline-edge{pointer-events:none}
+.board-reader .tools [data-tool="outline"]{display:none}
 .canvas-handle{position:absolute;display:block;width:20px;height:20px;padding:0;border:0;background:transparent;border-radius:0;transform:translate(-50%,-50%);opacity:0;pointer-events:none;touch-action:none}
 .canvas-handle::after{content:"";position:absolute;width:8px;height:8px;left:6px;top:6px;background:#fff;border:1.5px solid #839fb2;border-radius:50%;box-sizing:border-box}
 .canvas-item.selected>.canvas-handle,.canvas-item:focus-within>.canvas-handle{opacity:1;pointer-events:auto}
+.board-reader .canvas-outline>.canvas-handle{opacity:0;pointer-events:none}
 .canvas-handle:hover{background:transparent}
 .canvas-handle:hover::after{border-color:#4b728e;background:#f3f8fb}
 .canvas-handle[data-canvas-endpoint]{cursor:crosshair}

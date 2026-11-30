@@ -1,6 +1,7 @@
 /** Rendering only. Canvas objects remain independent of project facts. */
+import {CANVAS_ITEM_LABELS as labels} from './canvas-items.js';
+
 const NS='http://www.w3.org/2000/svg';
-const labels={text:'文字',note:'便签',line:'线条',arrow:'箭头'};
 const safeColor=(value,fallback)=>/^#[0-9a-f]{6}$/i.test(value||'')?value:fallback;
 const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -23,10 +24,12 @@ function handle(kind,id,label){
 }
 
 export function renderCanvasItem(item,{selected=false}={}){
-  const type=Object.hasOwn(labels,item.type)?item.type:'text',linear=type==='line'||type==='arrow';
+  const type=Object.hasOwn(labels,item.type)?item.type:'text',linear=type==='line'||type==='arrow',outline=type==='outline';
   const element=document.createElement('div');element.className=`canvas-item canvas-${type}${selected?' selected':''}`;
   element.dataset.canvasItem=item.id;element.tabIndex=0;element.setAttribute('role','group');
-  element.setAttribute('aria-label',labels[type]+(linear?'，拖动移动，选中后可调整端点':'：'+(item.text?.trim().slice(0,70)||'未填写')+'，双击编辑'));
+  const hint=outline?'，拖动边线移动，选中后可调整大小':
+    linear?'，拖动移动，选中后可调整端点':'：'+(item.text?.trim().slice(0,70)||'未填写')+'，双击编辑';
+  element.setAttribute('aria-label',labels[type]+hint);
   if(linear){
     const padding=14,x=finite(item.x),y=finite(item.y),x2=finite(item.x2),y2=finite(item.y2);
     const left=Math.min(x,x2)-padding,top=Math.min(y,y2)-padding,width=Math.max(Math.abs(x2-x),1)+padding*2,height=Math.max(Math.abs(y2-y),1)+padding*2;
@@ -48,11 +51,20 @@ export function renderCanvasItem(item,{selected=false}={}){
     }
   }else{
     const note=type==='note',color=safeColor(item.color,note?'#fff3bf':'#37352f');
-    Object.assign(element.style,{left:finite(item.x)+'px',top:finite(item.y)+'px',width:Math.max(1,finite(item.w,240))+'px',height:Math.max(1,finite(item.h,160))+'px',fontSize:clamp(finite(item.fontSize,note?18:24),10,64)+'px',color:note?contrastText(color):color});
-    if(note)element.style.setProperty('--note-color',color);
-    element.title='双击编辑内容，拖动移动';
-    const content=document.createElement('div');content.className='canvas-item-text';content.textContent=typeof item.text==='string'?item.text:'';
-    content.dataset.placeholder=note?'双击写便签…':'双击输入文字…';element.append(content);
+    Object.assign(element.style,{left:finite(item.x)+'px',top:finite(item.y)+'px',width:Math.max(1,finite(item.w,240))+'px',height:Math.max(1,finite(item.h,160))+'px',color:note?contrastText(color):color});
+    if(outline){
+      element.title='拖动边线移动';
+      for(const side of ['top','right','bottom','left']){
+        const edge=document.createElement('span');edge.className='canvas-outline-edge';
+        edge.dataset.outlineEdge=side;edge.setAttribute('aria-hidden','true');element.append(edge);
+      }
+    }else{
+      element.style.fontSize=clamp(finite(item.fontSize,note?18:24),10,64)+'px';
+      if(note)element.style.setProperty('--note-color',color);
+      element.title='双击编辑内容，拖动移动';
+      const content=document.createElement('div');content.className='canvas-item-text';content.textContent=typeof item.text==='string'?item.text:'';
+      content.dataset.placeholder=note?'双击写便签…':'双击输入文字…';element.append(content);
+    }
     const resize=handle('resize',item.id,'调整大小');resize.classList.add('canvas-resize-handle');element.append(resize);
   }
   return element;

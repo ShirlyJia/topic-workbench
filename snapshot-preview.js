@@ -71,7 +71,7 @@ function canvasAnnotations(data) {
   return list(data.canvasItems).filter(item => {
     if (!finite(item.x) || !finite(item.y)) return false;
     if (['line','arrow'].includes(item.type)) return [item.x2,item.y2,item.x2-item.x,item.y2-item.y,Math.hypot(item.x2-item.x,item.y2-item.y)].every(finite);
-    return ['text','note'].includes(item.type) && [item.w,item.h].every(finite) && item.w > 0 && item.h > 0 && [item.x+item.w,item.y+item.h].every(finite);
+    return ['text','note','outline'].includes(item.type) && [item.w,item.h].every(finite) && item.w > 0 && item.h > 0 && [item.x+item.w,item.y+item.h].every(finite);
   });
 }
 
@@ -91,6 +91,7 @@ function annotationInk(value) {
 
 function annotationSVG(item) {
   const tone=color(item.color,item.type==='note'?'#f7edc3':'#575149');
+  if(item.type==='outline')return `<g class="snapshot-canvas-outline"><title>虚线框</title><rect x="${n(item.x)}" y="${n(item.y)}" width="${n(item.w)}" height="${n(item.h)}" rx="4" fill="none" stroke="${tone}" stroke-width="2" stroke-dasharray="6 6"/></g>`;
   if (['line','arrow'].includes(item.type)) {
     const width=finite(item.strokeWidth)?Math.max(1,Math.min(12,item.strokeWidth)):2;
     const dx=item.x2-item.x,dy=item.y2-item.y,length=Math.hypot(dx,dy);

@@ -14,7 +14,8 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 const $ = id => document.getElementById(id);
 export const palette = colorChoices('accent').map(p=>p.value);
 export function colorControl(value, attribute, id, label) {
-  return colorPickerMarkup(value,attribute,id,label,{variant:attribute.includes('frame')?'surface':'accent'});
+  const variant=attribute==='data-tag-color'?'tag':attribute.includes('frame')?'surface':'accent';
+  return colorPickerMarkup(value,attribute,id,label,{variant});
 }
 
 export function createWorkbenchViews(api) {
