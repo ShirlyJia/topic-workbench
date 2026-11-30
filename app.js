@@ -1,6 +1,6 @@
 import {applyViewerMode,removeRetiredSession} from './viewer-mode.js';
-import {buildSearchIndex,matchesKeywords} from './global-search.js?v=20261127-topic-directions';
-import {mountGlobalSearch} from './global-search-view.js';
+import {buildSearchIndex,matchesKeywords} from './global-search.js?v=20261130-outline-title';
+import {mountGlobalSearch} from './global-search-view.js?v=20261130-outline-title';
 import {createCanvasEditor} from './canvas-editor.js?v=20261030-detail';
 import {CANVAS_ITEM_LABELS, canvasItemBounds, translateCanvasItem, restoreYellowNotes} from './canvas-items.js?v=20261030-detail';
 import {enrichProjectContent} from './project-content.js';
@@ -1687,7 +1687,7 @@ async function loadBoard(){
   state={...data,canvasItems:data.canvasItems||[],tagDefinitions:tags,selected:new Set(),selectedFrames:new Set(),tags:new Set(),topicDirection:'',logic:'intersection',mode:'highlight',query:'',tool:'select',detail:null,detailInstance:null,display:'canvas',activeBoard:null,scopeFrame:null,focusDirection:null,deliveryFilter:'active',deliveryQuery:''};
   reconcileDelivery(state);
   deliveryController=createDeliveryController({getState:()=>state,mutate,flush:flushInline,editor,field,area,check,openProject:openDetail,navigate,toast,storageKey});
-  indexData();canvasEditor=createCanvasEditor({world,viewport,getState:()=>state,mutate,save,toWorld,setTool,isPanning:e=>space||state.tool==='pan'||e.button===1,clearProjects:()=>{state.selected.clear();state.selectedFrames.clear();renderSelection();},closeDetail,toast,onEditing:()=>{dirty=true;refreshSaveStatus();}});workbench=createWorkbenchViews({getState:()=>state,update:mutate,openProject:openDetail,priorityControl,canMaintain,meetingsOpen:()=>meetingsOpen,navigate,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});projectList=createProjectList({root:$('mobileList'),getData:()=>state,cardElement,openProject:openDetail,matches,beforeChange:flushInline,onFilterChange:()=>{renderTags();applyFilter();renderSelection();},key:storageKey('topic-workbench-list-view-v1'),notify:toast});bindEvents();
+  indexData();canvasEditor=createCanvasEditor({world,viewport,getState:()=>state,mutate,save,toWorld,setTool,isPanning:e=>space||state.tool==='pan'||e.button===1,clearProjects:()=>{state.selected.clear();state.selectedFrames.clear();renderSelection();},closeDetail,canEdit:canMaintain,onEditing:()=>{dirty=true;refreshSaveStatus();},onTextSaved:refreshSearchIndex});workbench=createWorkbenchViews({getState:()=>state,update:mutate,openProject:openDetail,priorityControl,canMaintain,meetingsOpen:()=>meetingsOpen,navigate,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});projectList=createProjectList({root:$('mobileList'),getData:()=>state,cardElement,openProject:openDetail,matches,beforeChange:flushInline,onFilterChange:()=>{renderTags();applyFilter();renderSelection();},key:storageKey('topic-workbench-list-view-v1'),notify:toast});bindEvents();
   const compact=matchMedia('(min-width:761px) and (max-width:1100px)').matches;if(compact)document.body.classList.add('sidebar-collapsed');
   renderAll();setDisplay(initialBoardView);save(loaded.fromStorage&&!loaded.data.frameBoardSyncVersion&&data.quickBoards.some(board=>board.sourceFrameId),{publish:false});
   if (canMaintain()) localStorage.setItem(storageKey('topic-workbench-active-key'),dataKey);

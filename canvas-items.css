@@ -27,6 +27,19 @@
   background:transparent;pointer-events:none;
 }
 .canvas-outline:is(.selected,:focus-visible){border-color:color-mix(in srgb,currentColor 72%,#344b5b)}
+.canvas-outline-title{
+  position:absolute;left:0;bottom:calc(100% + 6px);width:max-content;max-width:clamp(112px,100%,380px);
+  margin:0;padding:0;border:0;border-radius:3px;color:color-mix(in srgb,currentColor 44%,#37352f);
+  font-family:inherit;font-size:14px;font-weight:550;line-height:20px;
+  text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+button.canvas-outline-title{pointer-events:auto;cursor:text}
+button.canvas-outline-title:hover{color:#37352f}
+.canvas-outline-title-editor{
+  width:clamp(112px,100%,380px);margin-left:-5px;padding:2px 5px;border:1px solid #b4c6d2;
+  outline:none;background:#fff;pointer-events:auto;user-select:text;touch-action:auto;cursor:text;
+}
+.canvas-outline-title-editor:focus{outline:none;border-color:#8eaabd}
 .canvas-outline-edge{position:absolute;pointer-events:auto}
 .canvas-outline-edge:is([data-outline-edge="top"],[data-outline-edge="bottom"]){inset-inline:-5px;height:10px}
 .canvas-outline-edge:is([data-outline-edge="left"],[data-outline-edge="right"]){inset-block:-5px;width:10px}

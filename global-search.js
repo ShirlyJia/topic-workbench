@@ -40,7 +40,13 @@ export function buildSearchIndex(data, meetings=[]) {
   }
   for(const f of frames)result.push(entry('frame',f.id,f.name,'画板分组',[segment('分组',f.name,'',6),segment('说明',f.notes||f.description)]));
   for(const b of boards)result.push(entry('board',b.id,b.name,'行动看板',[segment('看板',b.name,'',6),segment('说明',b.notes),...Object.values(b.contexts||{}).map(c=>segment('备注',c))]));
-  for(const i of data.canvasItems||[])if(['text','note'].includes(i.type))result.push(entry('annotation',i.id,plainText(i.text).slice(0,60)||'空白便签',i.type==='note'?'画板便签':'画板文字',[segment('内容',[i.text,i.html].filter(Boolean).join(' '))]));
+  for(const i of data.canvasItems||[]){
+    if(i.type==='outline'){
+      const title=plainText(i.title);if(title)result.push(entry('annotation',i.id,title,'虚线框',[segment('标题',title,'',6)]));
+    }else if(['text','note'].includes(i.type)){
+      result.push(entry('annotation',i.id,plainText(i.text).slice(0,60)||'空白便签',i.type==='note'?'画板便签':'画板文字',[segment('内容',[i.text,i.html].filter(Boolean).join(' '))]));
+    }
+  }
   for(const m of meetings)result.push(entry('meeting',m.id,m.title,[m.category==='internal'?'落地内部':'基模-落地',m.date].filter(Boolean).join(' · '),[segment('会议',m.title,'',6),segment('日期',m.date),segment('会议记录',[m.richText?.notes||m.notes,m.conclusions].filter(Boolean).join(' ')),segment('后续跟进',m.richText?.followUp||m.followUp),...materials(m.materials)]));
   return result;
 }

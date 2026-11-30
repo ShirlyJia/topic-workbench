@@ -23,11 +23,12 @@ function handle(kind,id,label){
   return button;
 }
 
-export function renderCanvasItem(item,{selected=false}={}){
+export function renderCanvasItem(item,{selected=false,editable=false}={}){
   const type=Object.hasOwn(labels,item.type)?item.type:'text',linear=type==='line'||type==='arrow',outline=type==='outline';
+  const outlineTitle=outline&&typeof item.title==='string'?item.title.trim():'';
   const element=document.createElement('div');element.className=`canvas-item canvas-${type}${selected?' selected':''}`;
   element.dataset.canvasItem=item.id;element.tabIndex=0;element.setAttribute('role','group');
-  const hint=outline?'，拖动边线移动，选中后可调整大小':
+  const hint=outline?(outlineTitle?'：'+outlineTitle:'')+(editable?'，双击边线编辑标题':''):
     linear?'，拖动移动，选中后可调整端点':'：'+(item.text?.trim().slice(0,70)||'未填写')+'，双击编辑';
   element.setAttribute('aria-label',labels[type]+hint);
   if(linear){
@@ -53,10 +54,19 @@ export function renderCanvasItem(item,{selected=false}={}){
     const note=type==='note',color=safeColor(item.color,note?'#fff3bf':'#37352f');
     Object.assign(element.style,{left:finite(item.x)+'px',top:finite(item.y)+'px',width:Math.max(1,finite(item.w,240))+'px',height:Math.max(1,finite(item.h,160))+'px',color:note?contrastText(color):color});
     if(outline){
-      element.title='拖动边线移动';
+      if(editable)element.title='拖动边线移动，双击编辑标题';
       for(const side of ['top','right','bottom','left']){
         const edge=document.createElement('span');edge.className='canvas-outline-edge';
         edge.dataset.outlineEdge=side;edge.setAttribute('aria-hidden','true');element.append(edge);
+      }
+      if(outlineTitle){
+        const caption=document.createElement(editable?'button':'span');
+        caption.className='canvas-outline-title';caption.textContent=outlineTitle;caption.title=outlineTitle;
+        if(editable){
+          caption.type='button';caption.dataset.editOutlineTitle='';
+          caption.setAttribute('aria-label','编辑虚线框标题：'+outlineTitle);
+        }
+        element.append(caption);
       }
     }else{
       element.style.fontSize=clamp(finite(item.fontSize,note?18:24),10,64)+'px';

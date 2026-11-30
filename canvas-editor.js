@@ -10,22 +10,23 @@ const copy=value=>JSON.parse(JSON.stringify(value));
 const $=id=>document.getElementById(id);
 
 /** Canvas-only presentation editing; projects and their relations stay independent. */
-export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,setTool,isPanning,clearProjects,closeDetail,toast,onEditing}) {
+export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,setTool,isPanning,clearProjects,closeDetail,toast,canEdit,onEditing,onTextSaved}) {
   let selected=null,editing=null,pending=false,timer,drag=null,suppressClick=false,lastClick=null;
   const items=()=>getState().canvasItems||[];
   const current=()=>items().find(item=>item.id===selected);
   const element=id=>[...world.querySelectorAll('[data-canvas-item]')].find(el=>el.dataset.canvasItem===id);
-  function flush(){clearTimeout(timer);if(!pending)return true;const ok=save();if(ok)pending=false;return ok;}
+  function flush(){clearTimeout(timer);if(!pending)return true;const ok=save();if(ok){pending=false;onTextSaved();}return ok;}
   function finishEditing(){if(!editing)return flush();if(!flush())return false;const id=editing.id;editing=null;refresh(id);return true;}
   function render(){
     editing=null;world.querySelectorAll('[data-canvas-item]').forEach(el=>el.remove());
     if(!items().some(item=>item.id===selected))selected=null;
-    items().forEach(item=>world.append(renderCanvasItem(item,{selected:item.id===selected})));
+    const editable=canEdit();
+    items().forEach(item=>world.append(renderCanvasItem(item,{selected:item.id===selected,editable})));
     renderTools();
   }
   function refresh(id){
     const item=items().find(row=>row.id===id),old=element(id);if(!item){old?.remove();return;}
-    const next=renderCanvasItem(item,{selected:id===selected});if(old)old.replaceWith(next);else world.append(next);
+    const next=renderCanvasItem(item,{selected:id===selected,editable:canEdit()});if(old)old.replaceWith(next);else world.append(next);
   }
   function select(id){
     if(selected!==id&&!finishEditing())return false;
@@ -35,7 +36,7 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
   function clear(){if(!finishEditing())return false;if(document.activeElement?.closest('[data-canvas-item]'))viewport.focus({preventScroll:true});selected=null;world.querySelectorAll('.canvas-item.selected').forEach(el=>el.classList.remove('selected'));renderTools();return true;}
   function renderTools(){
     const item=current(),bar=$('canvasItemTools'),state=getState();
-    bar.hidden=!item||state.display!=='canvas'||state.mode==='gather';
+    bar.hidden=!item||!canEdit()||state.display!=='canvas'||state.mode==='gather';
     if(bar.hidden)return;
     const line=isLine(item);bar.innerHTML='';
     const name=document.createElement('span');name.className='canvas-tool-label';name.textContent=labels[item.type];bar.append(name);
@@ -48,21 +49,45 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
     }
     if(line){const shape=document.createElement('select');shape.setAttribute('aria-label','线条样式');shape.dataset.canvasStyle='type';[['line','线条'],['arrow','箭头']].forEach(([v,label])=>shape.append(new Option(label,v,false,item.type===v)));bar.append(shape);}
     const button=(action,label)=>{const el=document.createElement('button');el.type='button';el.dataset.canvasAction=action;el.textContent=label;bar.append(el);};
-    if(hasText(item))button('edit','编辑文字');button('duplicate','复制');button('delete','删除');button('done','完成');
+    if(item.type==='outline')button('edit','编辑标题');else if(hasText(item))button('edit','编辑文字');
+    button('duplicate','复制');button('delete','删除');button('done','完成');
   }
   function edit(id){
-    if(!select(id))return;const item=current();if(!item||!hasText(item))return;
+    if(!canEdit()||!select(id))return;
+    const item=current(),outline=item?.type==='outline';if(!item||(!outline&&!hasText(item)))return;
     if(editing?.id===id){editing.focus();return;}
-    closeDetail();clearProjects();const el=element(id),body=el?.querySelector('.canvas-item-text');if(!body)return;
-    const input=document.createElement('textarea');input.className='canvas-text-editor';input.value=item.text;input.setAttribute('aria-label',item.type==='note'?'便签内容':'画板文字内容');input.placeholder=item.type==='note'?'记录想法、讨论或待办…':'输入文字…';input.spellcheck=false;body.replaceWith(input);el.classList.add('editing');editing={id,input,focus:()=>input.focus({preventScroll:true})};
-    input.addEventListener('input',()=>{
-      const live=items().find(row=>row.id===id);if(!live)return;live.text=input.value;
-      const style=getComputedStyle(el),padding=['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'].reduce((sum,key)=>sum+(parseFloat(style[key])||0),0);input.style.height='auto';const height=input.scrollHeight;
-      live.h=Math.max(live.h,height+padding);el.style.height=live.h+'px';input.style.height='100%';
+    closeDetail();clearProjects();
+    const el=element(id),body=el?.querySelector(outline?'.canvas-outline-title':'.canvas-item-text');if(!el)return;
+    const input=document.createElement(outline?'input':'textarea');
+    if(outline){
+      input.type='text';input.className='canvas-outline-title canvas-outline-title-editor';input.value=item.title||'';
+      input.setAttribute('aria-label','虚线框标题');input.placeholder='输入标题';input.autocomplete='off';
+    }else{
+      input.className='canvas-text-editor';input.value=item.text;
+      input.setAttribute('aria-label',item.type==='note'?'便签内容':'画板文字内容');input.placeholder=item.type==='note'?'记录想法、讨论或待办…':'输入文字…';
+    }
+    input.spellcheck=false;
+    if(body)body.replaceWith(input);else el.append(input);
+    el.classList.add('editing');editing={id,input,focus:()=>input.focus({preventScroll:true})};
+    function updateText(){
+      const live=current();if(live?.id!==id)return;
+      if(outline){
+        const title=input.value.trim();if(title===(live.title||''))return;
+        if(title)live.title=title;else delete live.title;
+      }else{
+        live.text=input.value;
+        const style=getComputedStyle(el),padding=['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'].reduce((sum,key)=>sum+(parseFloat(style[key])||0),0);input.style.height='auto';const height=input.scrollHeight;
+        live.h=Math.max(live.h,height+padding);el.style.height=live.h+'px';input.style.height='100%';
+      }
       pending=true;onEditing();clearTimeout(timer);timer=setTimeout(flush,700);
-    });
+    }
+    input.addEventListener('input',event=>{if(!outline||!event.isComposing)updateText();});
+    if(outline)input.addEventListener('compositionend',updateText);
     input.addEventListener('blur',()=>{if(editing?.input===input)finishEditing();});
-    input.addEventListener('keydown',e=>{if(e.key==='Escape'||((e.metaKey||e.ctrlKey)&&e.key==='Enter')){e.preventDefault();e.stopPropagation();if(finishEditing())element(id)?.focus({preventScroll:true});}});
+    input.addEventListener('keydown',e=>{
+      if(e.isComposing||e.keyCode===229)return;
+      if(e.key==='Escape'||(e.key==='Enter'&&(outline||e.metaKey||e.ctrlKey))){e.preventDefault();e.stopPropagation();if(finishEditing())element(id)?.focus({preventScroll:true});}
+    });
     input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);
   }
   function fitText(item){
@@ -94,7 +119,7 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
   function snapEnd(start,end,shift){if(!shift)return end;const angle=Math.round(Math.atan2(end.y-start.y,end.x-start.x)/(Math.PI/4))*Math.PI/4,length=Math.hypot(end.x-start.x,end.y-start.y);return{x:start.x+Math.cos(angle)*length,y:start.y+Math.sin(angle)*length};}
   function stop(e){e.preventDefault();e.stopImmediatePropagation();}
   viewport.addEventListener('pointerdown',e=>{
-    const state=getState();if(state.display!=='canvas'||state.mode==='gather'||isPanning(e)||e.button!==0)return;
+    const state=getState();if(!canEdit()||state.display!=='canvas'||state.mode==='gather'||isPanning(e)||e.button!==0)return;
     const target=e.target.closest('[data-canvas-item]');
     if(e.target.closest('textarea,input,select,a')||(e.target.closest('button')&&!e.target.closest('[data-canvas-resize],[data-canvas-endpoint]')))return;
     if(!kinds.has(state.tool)&&!target){clear();return;}
@@ -139,11 +164,16 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
   viewport.addEventListener('pointerup',e=>finishDrag(e),true);
   viewport.addEventListener('pointercancel',e=>finishDrag(e,true),true);
   viewport.addEventListener('wheel',e=>{if(drag)stop(e);},{capture:true,passive:false});
-  world.addEventListener('focusin',e=>{const item=e.target.closest('[data-canvas-item]');if(item&&!e.target.closest('textarea,input,button')&&selected!==item.dataset.canvasItem){clearProjects();select(item.dataset.canvasItem);}});
-  world.addEventListener('click',e=>{if(e.target.closest('[data-canvas-item]')){e.stopPropagation();if(suppressClick)return;const item=e.target.closest('[data-canvas-item]');if(!e.target.closest('textarea,input,button'))select(item.dataset.canvasItem);}},true);
-  world.addEventListener('dblclick',e=>{const target=e.target.closest('[data-canvas-item]');if(!target||e.target.closest('textarea,button'))return;e.preventDefault();e.stopImmediatePropagation();edit(target.dataset.canvasItem);},true);
+  world.addEventListener('focusin',e=>{const item=e.target.closest('[data-canvas-item]');if(canEdit()&&item&&!e.target.closest('textarea,input,button')&&selected!==item.dataset.canvasItem){clearProjects();select(item.dataset.canvasItem);}});
+  world.addEventListener('click',e=>{
+    const item=e.target.closest('[data-canvas-item]');if(!item||!canEdit())return;
+    e.stopPropagation();
+    if(e.target.closest('[data-edit-outline-title]')){edit(item.dataset.canvasItem);return;}
+    if(!suppressClick&&!e.target.closest('textarea,input,button'))select(item.dataset.canvasItem);
+  },true);
+  world.addEventListener('dblclick',e=>{const target=e.target.closest('[data-canvas-item]');if(!target||e.target.closest('textarea,input,button'))return;e.preventDefault();e.stopImmediatePropagation();edit(target.dataset.canvasItem);},true);
   document.addEventListener('keydown',e=>{
-    if(!viewport.getClientRects().length||getState().display!=='canvas'||getState().mode==='gather'||e.target.closest('input,textarea,select,[contenteditable="true"],[data-project-flow],[data-resize-frame],[data-frame-head],[data-color-menu],[data-color-trigger],[data-tag],.detail-panel,[data-instance]')||document.querySelector('dialog[open]'))return;
+    if(!canEdit()||!viewport.getClientRects().length||getState().display!=='canvas'||getState().mode==='gather'||e.target.closest('input,textarea,select,[contenteditable="true"],[data-project-flow],[data-resize-frame],[data-frame-head],[data-color-menu],[data-color-trigger],[data-tag],.detail-panel,[data-instance]')||document.querySelector('dialog[open]'))return;
     if(drag&&e.key!=='Escape'){stop(e);return;}
     if(e.key==='Escape'&&(drag||selected||kinds.has(getState().tool))){if(drag)finishDrag(null,true);clear();setTool('select');stop(e);return;}
     if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&['t','n','l','a'].includes(e.key.toLowerCase())){setTool({t:'text',n:'note',l:'line',a:'arrow'}[e.key.toLowerCase()]);stop(e);return;}

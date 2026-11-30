@@ -47,7 +47,9 @@ export function validateCanvasItems(items) {
       inRange(item.strokeWidth,1,12,'线条宽度');
     } else {
       positive(item.w,'画板元素宽度');positive(item.h,'画板元素高度');
-      if (item.type !== 'outline') {
+      if (item.type === 'outline') {
+        if (item.title != null && typeof item.title !== 'string') throw Error('虚线框标题须为文字');
+      } else {
         if (typeof item.text !== 'string') throw Error('文字或便签内容须为文字');
         inRange(item.fontSize,10,64,'文字大小');
       }
