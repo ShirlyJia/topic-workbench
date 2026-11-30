@@ -1597,7 +1597,7 @@ function renderPublicationTime() {
   const release=meetingsOpen?meetingRelease:boardRelease;
   const stamp=$('workspaceSyncTime'), time=stamp.querySelector('time');
   const date=new Date(release?.updatedAt);
-  if(!Number.isFinite(date.getTime())||typeof release?.revision!=='string'){stamp.hidden=true;return;}
+  if(!(date.getTime()>0)||typeof release?.revision!=='string'){stamp.hidden=true;return;}
   const {year,month,day,hour,minute,second}=Object.fromEntries(
     publicationClock.formatToParts(date).map(({type,value})=>[type,value])
   );
