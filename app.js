@@ -9,7 +9,7 @@ import {DETAIL_SECTION_TITLES, detailLayout, detailSectionTitle, visibleDetailSe
 import {applyDomainTags} from './category-tags.js';
 import {currentWorkbenchAccount,openWorkbenchAccount,showWorkbench,workbenchAccountReady} from './workspace-account.js?v=20261127-login-entry';
 import {canEditWorkspace,createWorkspaceSync,readWorkspace,watchWorkspace} from './workspace-sync.js?v=20261127-durable-sync';
-import {mountBoardSyncStatus} from './board-sync-view.js?v=20261130-meeting-workspace';
+import {mountBoardSyncStatus} from './board-sync-view.js?v=20261130-shell-retry';
 import {findScheduleConflicts,findContentOverlaps} from './workbench-review.js?v=20261102-workdays';
 import { enrichWorkbench, isClosedProject, sortProjectsByPriority, collectDirectionResults, syncFrameBoards } from './workbench-model.js';
 import { createWorkbenchViews, colorControl } from './workbench-views.js?v=20261102-results';
@@ -69,6 +69,7 @@ const boardSyncStatus=mountBoardSyncStatus($('saveStatus'));
 const syncStatusPanel=boardSyncStatus.panel;
 let meetingsOpen=false,meetingPage,meetingMount,requestedMeeting='';
 let meetingSyncStatus={phase:'loading'},boardRelease,meetingRelease;
+let boardLoading=false,initialBoardView='canvas',initialBoardProject='';
 let recoveryCheck = 0, viewPaintFrame = 0, viewSaveTimer = 0, paintedScale;
 let localSavePhase='loading', onlineSaveStatus=null;
 const saveStatusLabels={
@@ -953,7 +954,11 @@ function openMeetingPage(id='',{push=true}={}){
       if(release?.data?.meetings&&state){searchMeetings=release.data.meetings;searchMeetingStatus='';refreshSearchIndex();}
       if(meetingsOpen)renderPublicationTime();
     },
-    onOpenProject:pid=>{if(state&&navigate('canvas')&&byId[pid])openDetail(pid);}
+    onOpenProject:pid=>{
+      if(navigate('canvas')){
+        if(byId[pid])openDetail(pid);
+      }else if(!meetingsOpen&&!state)initialBoardProject=pid;
+    }
   })).then(page=>{
     meetingPage=page;
     if(meetingsOpen)meetingPage?.open(requestedMeeting);
@@ -974,7 +979,14 @@ function closeMeetingPage({push=true}={}){
 }
 function navigate(display,board=null,{keepFilters=false}={}){
   const resuming=meetingsOpen&&state&&(display===state.display||display==='canvas'&&mobile()&&state.display==='list')&&state.activeBoard===board;
-  if(!closeMeetingPage()||!state||!flushInline())return false;
+  if(!closeMeetingPage())return false;
+  if(!state){
+    initialBoardView=display;
+    if(localSavePhase==='unavailable')loadBoard();
+    if(mobile())toggleSidebar(false);
+    return false;
+  }
+  if(!flushInline())return false;
   if(resuming){if(mobile())toggleSidebar(false);return true;}
   closeDetail();state.activeBoard=board;state.scopeFrame=null;
   if(!keepFilters){
@@ -1164,6 +1176,58 @@ function editProjectTags(pid,{id,name,selected=true}){
   }
   return ok;
 }
+function bindWorkspaceShell(){
+  $('toggleSidebar').addEventListener('click',()=>toggleSidebar());$('collapseSidebar').addEventListener('click',()=>toggleSidebar(false));$('sidebarBackdrop').addEventListener('click',()=>toggleSidebar(false));
+  $('canvasNav').addEventListener('click',()=>navigate('canvas'));$('resultsNav').addEventListener('click',()=>navigate('results'));$('deliveryNav').addEventListener('click',()=>navigate('delivery'));
+  $('meetingsNav').addEventListener('click',()=>openMeetingPage());
+  window.addEventListener('popstate',()=>{
+    const id=meetingRoute();
+    const switched=id===null?closeMeetingPage({push:false}):openMeetingPage(id,{push:false});
+    if(!switched)writeMeetingRoute(meetingsOpen?requestedMeeting:null,true);
+  });
+  document.addEventListener('pointerdown',event=>{
+    const menu=$('meetingActions');
+    if(menu.open&&!menu.contains(event.target))menu.open=false;
+  });
+  document.addEventListener('keydown',event=>{
+    const menu=$('meetingActions');
+    if(event.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus();}
+  });
+  syncStatusPanel.querySelector('[data-sync-retry]').addEventListener('click',event=>{
+    if(meetingsOpen){
+      if(meetingPage)meetingPage.retry();
+      else openMeetingPage(requestedMeeting,{push:false});
+      return;
+    }
+    if (event.currentTarget.dataset.syncRetry==='载入') {
+      if(state)location.reload();else loadBoard();
+      return;
+    }
+    if (event.currentTarget.dataset.syncRetry==='保存') {
+      if (state&&flushInline()&&dirty) save(false);
+    } else cloudSync?.retry();
+  });
+  syncStatusPanel.querySelector('[data-sync-account]').addEventListener('click',()=>{
+    syncStatusPanel.hidePopover();
+    openWorkbenchAccount();
+  });
+  syncStatusPanel.querySelector('[data-sync-publish]').addEventListener('click',()=>{
+    if(meetingsOpen){meetingPage?.publishDraft();return;}
+    if (!canMaintain()||!cloudSync||(!needsDraftReview&&!cloudSync.conflict())||!flushInline()||(dirty&&!save(false))) return;
+    if (!window.confirm('发布本机草稿会替换当前线上画板。确定继续？')) return;
+    if (needsDraftReview) {
+      needsDraftReview=false;
+      cloudSync.change(documentData());
+      if (!cloudSync.pending()) cloudSync.start();
+    } else cloudSync.publishDraft();
+  });
+  syncStatusPanel.querySelector('[data-sync-backup]').addEventListener('click',()=>{try{
+    if(meetingsOpen){meetingPage?.exportMeetings();return;}
+    if (!state) return;
+    storage.download(localSavePhase==='failed'||viewingArchive?documentData():cloudSync?.pendingData()||documentData());
+    toast('备份已下载');
+  }catch(error){toast('下载备份失败：'+error.message);}});
+}
 function bindEvents(){
 installColorPickers();
 if(canMaintain())mountAssigneePicker({
@@ -1226,25 +1290,9 @@ $('editorFields').addEventListener('click',e=>{
 
 document.addEventListener('click',e=>{const direction=e.target.closest('[data-focus-direction]');if(direction){if(clickSuppressed)return;const id=direction.dataset.focusDirection;if(!['canvas','list'].includes(state.display))navigate('canvas');setDirectionFocus(state.focusDirection===id?'':id);return;}const parent=e.target.closest('[data-card-parent]');if(parent){openDetail(parent.dataset.cardParent);return;}const child=e.target.closest('[data-open-children]');if(child&&!child.closest('#world')){showChildren(child.dataset.openChildren);return;}const b=e.target.closest('[data-open]');if(b&&!b.closest('#world'))openDetail(b.dataset.open);});
 window.addEventListener('beforeunload',e=>{if(!flushInline()||!flushRichEditors($('editorFields'))||dirty||(canMaintain()&&cloudSync?.pending())){e.preventDefault();e.returnValue='';}});
-$('toggleSidebar').addEventListener('click',()=>toggleSidebar());$('collapseSidebar').addEventListener('click',()=>toggleSidebar(false));$('sidebarBackdrop').addEventListener('click',()=>toggleSidebar(false));
 for(const [id,display] of [['canvasView','canvas'],['listView','list']]){
   $(id).addEventListener('click',()=>navigate(display,null,{keepFilters:['canvas','list'].includes(state.display)}));
 }
-$('canvasNav').addEventListener('click',()=>navigate('canvas'));$('resultsNav').addEventListener('click',()=>navigate('results'));$('deliveryNav').addEventListener('click',()=>navigate('delivery'));
-$('meetingsNav').addEventListener('click',()=>openMeetingPage());
-window.addEventListener('popstate',()=>{
-  const id=meetingRoute();
-  const switched=id===null?closeMeetingPage({push:false}):openMeetingPage(id,{push:false});
-  if(!switched)writeMeetingRoute(meetingsOpen?requestedMeeting:null,true);
-});
-document.addEventListener('pointerdown',event=>{
-  const menu=$('meetingActions');
-  if(menu.open&&!menu.contains(event.target))menu.open=false;
-});
-document.addEventListener('keydown',event=>{
-  const menu=$('meetingActions');
-  if(event.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus();}
-});
 $('frameNav').addEventListener('change',e => {
   const frameId = e.target.value;
   e.target.value = '';
@@ -1304,37 +1352,7 @@ document.querySelectorAll('[data-close-editor]').forEach(b=>b.addEventListener('
 $('editorFields').addEventListener('click',e=>{const b=e.target.closest('[data-editor-remove]');if(!b)return;const {pid,nodeId,materialId,relationId,placementId}=editorInstance;if(b.dataset.editorRemove==='node'){deliveryController.removeNode(pid,nodeId);return;}if(b.dataset.editorRemove==='placement'){if(removeCanvasReference(placementId))$('editorDialog').close();return;}const ok=mutate(()=>{if(b.dataset.editorRemove==='material')byId[pid].materials=byId[pid].materials.filter(m=>m.id!==materialId);if(b.dataset.editorRemove==='relation')state.relations=state.relations.filter(r=>r.id!==relationId);},'已移除，可撤销');if(ok)$('editorDialog').close();});
 $('detailBody').addEventListener('click',e=>{const related=e.target.closest('[data-related]');if(related){openRelatedProject(related.dataset.related);return;}const jump=e.target.closest('[data-detail-jump]');if(jump){jumpDetailSection(jump.dataset.detailJump);return;}if(e.target.closest('[data-locate-detail-project]')){locateDetailProject(state.detail);return;}const tag=e.target.closest('[data-detach-tag]');if(tag){if(editProjectTags(state.detail,{id:tag.dataset.detachTag,selected:false}))$('detailBody').querySelector('[data-project-tag-trigger]')?.focus({preventScroll:true});return;}const frame=e.target.closest('[data-focus-frame]');if(frame){closeDetail();setDisplay('canvas');focusFrame(frame.dataset.focusFrame);return;}const preview=e.target.closest('[data-preview]');if(preview){previewMaterial(state.detail,preview.dataset.preview);return;}const b=e.target.closest('[data-action]');if(!b||!canMaintain())return;b.closest('.detail-menu')?.removeAttribute('open');const pid=state.detail,id=b.dataset.id;switch(b.dataset.action){case 'project-edit':projectEditor(pid);break;case 'project-delete':deleteProject(pid);break;case 'tags':openTags();break;case 'node-add':nodeEditor(pid);break;case 'node-edit':nodeEditor(pid,id);break;case 'material-add':materialEditor(pid);break;case 'material-edit':materialEditor(pid,id);break;case 'children-show':showChildren(pid);break;case 'child-create':childProjectEditor(pid);break;case 'relation-add-main':relationEditor(pid,'main');break;case 'relation-add-child':relationEditor(pid,'child');break;case 'relation-edit':relationEditor(pid,'main',id);break;case 'reference':referenceEditor([pid]);break;case 'placement':placementEditor(id);break;}});
 $('closePreview').addEventListener('click',()=>$('previewDialog').close());$('previewDialog').addEventListener('close',()=>$('previewFrame').removeAttribute('src'));
-syncStatusPanel.querySelector('[data-sync-retry]').addEventListener('click',event=>{
-  if(meetingsOpen){
-    if(meetingPage)meetingPage.retry();
-    else openMeetingPage(requestedMeeting,{push:false});
-    return;
-  }
-  if (event.currentTarget.dataset.syncRetry==='保存') {
-    if (state&&flushInline()&&dirty) save(false);
-  } else cloudSync?.retry();
-});
-syncStatusPanel.querySelector('[data-sync-account]').addEventListener('click',()=>{
-  syncStatusPanel.hidePopover();
-  openWorkbenchAccount();
-});
-syncStatusPanel.querySelector('[data-sync-publish]').addEventListener('click',()=>{
-  if(meetingsOpen){meetingPage?.publishDraft();return;}
-  if (!canMaintain()||!cloudSync||(!needsDraftReview&&!cloudSync.conflict())||!flushInline()||(dirty&&!save(false))) return;
-  if (!window.confirm('发布本机草稿会替换当前线上画板。确定继续？')) return;
-  if (needsDraftReview) {
-    needsDraftReview=false;
-    cloudSync.change(documentData());
-    if (!cloudSync.pending()) cloudSync.start();
-  } else cloudSync.publishDraft();
-});
 $('exportData').addEventListener('click',()=>{try{if(!flushRichEditors($('detailBody')))return;if(!flushInline())return;if(reconcileDelivery(state))save(false);storage.download(documentData());toast(dirty?'已导出备份，包含当前未保存修改':'备份已导出');}catch(e){toast('导出失败：'+e.message);}});
-syncStatusPanel.querySelector('[data-sync-backup]').addEventListener('click',()=>{try{
-  if(meetingsOpen){meetingPage?.exportMeetings();return;}
-  if (!state) return;
-  storage.download(localSavePhase==='failed'||viewingArchive?documentData():cloudSync?.pendingData()||documentData());
-  toast('备份已下载');
-}catch(error){toast('下载备份失败：'+error.message);}});
 $('undo').addEventListener('click',undoWithDeliveryHistory);
 world.addEventListener('click',e=>{
   if(clickSuppressed||e.target.closest('input,select,textarea,label,.card-parent-marker,[data-focus-direction]'))return;
@@ -1615,11 +1633,13 @@ function updateSharedBoard(release) {
   renderAll();
   showPublicationTime(release);
 }
-async function boot(){
- await workbenchAccountReady;
- if (!currentWorkbenchAccount()) return;
- const linkedMeeting=meetingRoute();
- if(linkedMeeting!==null&&showWorkbench())openMeetingPage(linkedMeeting,{push:false});
+async function loadBoard(){
+ if(boardLoading||state||!currentWorkbenchAccount())return;
+ boardLoading=true;
+ localSavePhase='loading';
+ $('loadCaption').textContent='正在载入项目…';
+ world.replaceChildren();
+ refreshSaveStatus();
  try {
   const syncKey = storageKey('topic-workbench-auto-sync');
   try { directoryConnection=localStorage.getItem(syncKey+':connection')||''; } catch {}
@@ -1669,7 +1689,7 @@ async function boot(){
   deliveryController=createDeliveryController({getState:()=>state,mutate,flush:flushInline,editor,field,area,check,openProject:openDetail,navigate,toast,storageKey});
   indexData();canvasEditor=createCanvasEditor({world,viewport,getState:()=>state,mutate,save,toWorld,setTool,isPanning:e=>space||state.tool==='pan'||e.button===1,clearProjects:()=>{state.selected.clear();state.selectedFrames.clear();renderSelection();},closeDetail,toast,onEditing:()=>{dirty=true;refreshSaveStatus();}});workbench=createWorkbenchViews({getState:()=>state,update:mutate,openProject:openDetail,priorityControl,canMaintain,meetingsOpen:()=>meetingsOpen,navigate,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});projectList=createProjectList({root:$('mobileList'),getData:()=>state,cardElement,openProject:openDetail,matches,beforeChange:flushInline,onFilterChange:()=>{renderTags();applyFilter();renderSelection();},key:storageKey('topic-workbench-list-view-v1'),notify:toast});bindEvents();
   const compact=matchMedia('(min-width:761px) and (max-width:1100px)').matches;if(compact)document.body.classList.add('sidebar-collapsed');
-  renderAll();setDisplay(state.display);save(loaded.fromStorage&&!loaded.data.frameBoardSyncVersion&&data.quickBoards.some(board=>board.sourceFrameId),{publish:false});
+  renderAll();setDisplay(initialBoardView);save(loaded.fromStorage&&!loaded.data.frameBoardSyncVersion&&data.quickBoards.some(board=>board.sourceFrameId),{publish:false});
   if (canMaintain()) localStorage.setItem(storageKey('topic-workbench-active-key'),dataKey);
   if (!viewingArchive) showPublicationTime(release);
   if (needsDraftReview) setOnlineSaveStatus('local-draft');
@@ -1719,11 +1739,20 @@ async function boot(){
     }
   });
   if (canEditWorkspace()) showBoardCopies($('settingsDialog').querySelector('.settings-links'),boardPublication,viewingArchive);
-  const linkedProject=new URLSearchParams(location.search).get('project');if(!meetingsOpen&&linkedProject&&byId[linkedProject])openDetail(linkedProject);
+  const linkedProject=initialBoardProject||new URLSearchParams(location.search).get('project');if(!meetingsOpen&&linkedProject&&byId[linkedProject])openDetail(linkedProject);
   $('toggleSidebar').setAttribute('aria-expanded',String(!mobile()&&!compact));
  }catch(error){
   if (!showWorkbench()) return;
-  $('loadCaption').textContent='载入失败：'+error.message;localSavePhase='unavailable';refreshSaveStatus();world.innerHTML='<div class="load-error"><h2>项目暂时无法载入</h2><p>'+esc(error.message)+'</p><button onclick="location.reload()">重新载入</button></div>';
- }
+  $('loadCaption').textContent='载入失败：'+error.message;localSavePhase='unavailable';refreshSaveStatus();world.innerHTML='<div class="load-error"><h2>项目暂时无法载入</h2><p>'+esc(error.message)+'</p><button id="retryBoardLoad" type="button">重新载入</button></div>';
+  $('retryBoardLoad').onclick=()=>{if(state)location.reload();else loadBoard();};
+ }finally{boardLoading=false;}
 }
+async function boot(){
+ await workbenchAccountReady;
+ if (!currentWorkbenchAccount()) return;
+ const linkedMeeting=meetingRoute();
+ if(linkedMeeting!==null&&showWorkbench())openMeetingPage(linkedMeeting,{push:false});
+ await loadBoard();
+}
+bindWorkspaceShell();
 boot();

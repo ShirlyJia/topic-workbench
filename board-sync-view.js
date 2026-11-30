@@ -14,7 +14,7 @@ const states={
   reader:{label:'线上版',title:'当前查看线上版',description:'当前账号可以查看项目和留言。'},
   draft:{label:'本机旧稿',title:'当前查看本机旧稿',description:'这份画板来自当前浏览器。可以下载备份或返回线上版。',online:true,backup:true},
   recovery:{title:'本机记录无法读取',description:'原记录已保留。可以用画板里的「导出原始记录」下载备份。'},
-  unavailable:{title:'画板暂未载入',description:'暂时无法读取线上画板。'},
+  unavailable:{title:'画板暂未载入',description:'暂时无法读取线上画板。',retry:'载入'},
 };
 
 const blocked={
@@ -72,7 +72,7 @@ export function mountBoardSyncStatus(button) {
     const issue=phase==='attention'?(blocked[sync?.status]||{reason:sync?.message||'同步服务暂不可用。',retry:'同步'}):null;
     const waitingToSend=phase==='waiting'&&sync?.message==='等待同步';
     const conflictNote=phase==='conflict'&&sync?.message!=='线上已有新版本，草稿已保留'?sync?.message:'';
-    const retryKind=issue?.retry||info.retry||(meetings&&phase==='unavailable'?'载入':'');
+    const retryKind=issue?.retry||info.retry;
     const subject=meetings?'会议记录':'画板';
     const forSubject=text=>text.replaceAll('画板',subject);
     const url=new URL(location.href);
