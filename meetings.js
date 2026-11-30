@@ -181,8 +181,8 @@ export function deletedMeetingFileIds(data) {
   return [...new Set(materials.filter(item => item.kind === 'file').map(item => item.fileId))];
 }
 
-async function bootMeetings() {
-  const [{currentWorkbenchAccount,requestWorkbenchWorkspace,showWorkbench,workbenchAccountReady},
+export async function mountMeetings(root,{onStatus,onRelease,onSelection,onOpenProject,readOnly=false}) {
+  const [{currentWorkbenchAccount,requestWorkbenchWorkspace,workbenchAccountReady},
     {canEditWorkspace,createWorkspaceSync,readWorkspace,watchWorkspace}]=await Promise.all([
     import('./workspace-account.js?v=20261127-login-entry'),import('./workspace-sync.js?v=20261127-durable-sync')
   ]);
@@ -192,9 +192,11 @@ async function bootMeetings() {
   // The storage getter itself may be denied; leave the old data untouched in that case.
   const adapter = {getItem:key => globalThis.localStorage.getItem(key), setItem:(key,value) => globalThis.localStorage.setItem(key,value)};
   const localFiles=createMeetingFiles();
-  let data=null,selected=null,projects=[],projectError='',dirty=false,timer,toastTimer,loadRevision=0;
+  let data=null,selected=null,requestedMeeting='',projects=[],projectError='',dirty=false,timer,toastTimer,loading=false;
   let shared=null,sharedRevision='',watching=false,editableSession=false,sessionLoaded=false;
-  const editable=()=>Boolean(shared)&&canEditWorkspace();
+  const mayEdit=()=>!readOnly&&canEditWorkspace();
+  const editable=()=>Boolean(shared)&&mayEdit();
+  const tabs=[...root.querySelectorAll('[data-category]')];
   const files={
     async put(file){
       if (!editable()) throw Error('会议资料由管理员维护。');
@@ -206,7 +208,7 @@ async function bootMeetings() {
     async get(fileId){
       try {return await requestWorkbenchWorkspace('files/'+encodeURIComponent(fileId),{asBlob:true});}
       catch (reason) {
-        const local=canEditWorkspace()?await localFiles.get(fileId).catch(()=>null):null;
+        const local=mayEdit()?await localFiles.get(fileId).catch(()=>null):null;
         if (local || reason.status===404) return local;
         throw reason;
       }
@@ -251,8 +253,8 @@ async function bootMeetings() {
     if(action){const button=document.createElement('button');button.textContent='撤销';button.onclick=()=>{box.hidden=true;action();};box.append(button);}
     box.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{if(!box.contains(document.activeElement))box.hidden=true;},action?8000:3500);
   }
-  function status(message, unsaved = false) { $('saveStatus').textContent = message; $('saveStatus').classList.toggle('unsaved',unsaved); }
-  function error(message = '') { $('saveMessage').textContent = message; $('saveMessage').hidden = !message; }
+  function status(phase,message,code) { onStatus(phase,message,code,Boolean(data)); }
+  function error(message = '') { $('meetingSaveMessage').textContent = message; $('meetingSaveMessage').hidden = !message; }
   function save() {
     clearTimeout(timer);
     if(!flushRichEditors($('meetingEditor')))return false;
@@ -264,7 +266,7 @@ async function bootMeetings() {
       dirty=false;
       error();updateFooter();return true;
     } catch (failure) {
-      status('未保存 · 点击重试',true);
+      status('failed',failure.message);
       const message=failure.name==='QuotaExceededError'?'浏览器存储空间不足':failure.message;
       error(`${message}。草稿保留在当前页面，可重试或导出 JSON；离开前请先备份。`);
       return false;
@@ -274,18 +276,18 @@ async function bootMeetings() {
     if (!editable()) return false;
     dirty = true; data.updatedAt = now();
     if (touchMeeting && current()) current().updatedAt = data.updatedAt;
-    status('正在保存…',true); clearTimeout(timer);
+    status('saving'); clearTimeout(timer);
     renderList();
     if(immediate)return save();timer=setTimeout(save,400);return true;
   }
   function refreshProjects() {
-    if (!canEditWorkspace()) return;
+    if (!mayEdit()) return;
     const result=readMeetingProjects(adapter);
     projects=result.projects;projectError=result.error;
     if (current()) renderProjects();
   }
   function renderList() {
-    document.querySelectorAll('[data-category]').forEach(button=>{const active=button.dataset.category===activeCategory;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;});
+    tabs.forEach(button=>{const active=button.dataset.category===activeCategory;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;});
     $('meetingList').setAttribute('aria-labelledby',activeCategory==='cross-team'?'crossTeamTab':'internalTab');$('emptyTitle').textContent=categoryLabel(activeCategory);
     $('emptyMessage').textContent=$('meetingSearch').value.trim()?'当前搜索下没有匹配的会议。':editable()?'还没有会议，先添加一份纪要。':'还没有会议记录。';
     if(!data){$('meetingList').innerHTML='';$('meetingCount').textContent='读取失败';return;}
@@ -301,7 +303,7 @@ async function bootMeetings() {
   function renderProjects() {
     const meeting = current(); if (!meeting) return;
     const byId = new Map(projects.map(project => [project.id,project]));
-    $('linkedProjects').innerHTML = meeting.projectIds.map(id => `<span class="linked-project${byId.has(id) ? '' : ' missing'}"><a href="./?project=${encodeURIComponent(id)}">${esc(byId.get(id)?.name || '已不在工作台的项目')} ↗</a><button data-unlink-project="${esc(id)}" aria-label="取消关联${esc(byId.get(id)?.name || '此项目')}">×</button></span>`).join('');
+    $('linkedProjects').innerHTML = meeting.projectIds.map(id => `<span class="linked-project${byId.has(id) ? '' : ' missing'}"><a data-meeting-project="${esc(id)}" href="./?project=${encodeURIComponent(id)}">${esc(byId.get(id)?.name || '已不在工作台的项目')} →</a><button data-unlink-project="${esc(id)}" aria-label="取消关联${esc(byId.get(id)?.name || '此项目')}">×</button></span>`).join('');
     $('projectReadNotice').textContent = projectError;
     $('projectReadNotice').hidden = !projectError;
     const query = $('projectSearch').value.trim().toLocaleLowerCase();
@@ -328,7 +330,7 @@ async function bootMeetings() {
     row.querySelector('[data-remove-material]').setAttribute('aria-label','删除资料：'+(material.title||'未命名资料'));
   }
   let previewURL=null,previewVersion=0;
-  function releasePreview(){previewVersion++;if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;$('previewBody').replaceChildren();$('previewOpen').removeAttribute('href');}
+  function releasePreview(){previewVersion++;if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;$('meetingPreviewBody').replaceChildren();$('meetingPreviewOpen').removeAttribute('href');}
   async function openMaterial(material,downloadFile=false){
     releasePreview();const version=previewVersion;
     try{
@@ -339,9 +341,9 @@ async function bootMeetings() {
         if(downloadFile){const anchor=document.createElement('a');anchor.href=url;anchor.download=material.fileName;document.body.append(anchor);anchor.click();anchor.remove();const downloadedURL=previewURL;previewURL=null;setTimeout(()=>URL.revokeObjectURL(downloadedURL),1000);return;}
       }
       if(!url)return;
-      $('previewTitle').textContent=material.title||material.fileName||'会议资料';$('previewOpen').href=url;
-      $('previewOpen').textContent=blob?'下载原文件 ↗':'打开原文 ↗';if(blob)$('previewOpen').download=material.fileName;else $('previewOpen').removeAttribute('download');
-      const body=$('previewBody');
+      $('meetingPreviewTitle').textContent=material.title||material.fileName||'会议资料';$('meetingPreviewOpen').href=url;
+      $('meetingPreviewOpen').textContent=blob?'下载原文件 ↗':'打开原文 ↗';if(blob)$('meetingPreviewOpen').download=material.fileName;else $('meetingPreviewOpen').removeAttribute('download');
+      const body=$('meetingPreviewBody');
       if(blob&&['image/png','image/jpeg','image/gif','image/webp','image/avif'].includes(material.mimeType)){
         const image=document.createElement('img');image.src=url;image.alt=material.title||material.fileName;body.append(image);
       }else if(blob&&(/^(text\/(plain|markdown|csv))$/.test(material.mimeType)||/\.(txt|md|csv)$/i.test(material.fileName))){
@@ -361,8 +363,9 @@ async function bootMeetings() {
   function renderEditor() {
     if($('materialPreview').open)$('materialPreview').close();releasePreview();
     const meeting = current(); $('meetingEditor').hidden = !meeting; $('emptyState').hidden = !data || !!meeting;
+    if(data)onSelection(meeting?.id||'');
     if (!meeting) {applyAccess();return;}
-    for (const input of document.querySelectorAll('[data-field]')) {
+    for (const input of $('meetingEditor').querySelectorAll('[data-field]')) {
       const field=input.dataset.field;
       if(input.matches('.rich-editor-input'))setRichEditor(input,{text:meeting[field],html:meeting.richText?.[field]||''});
       else input.value=meeting[field];
@@ -371,63 +374,89 @@ async function bootMeetings() {
     $('projectSearch').value = ''; $('projectPicker').open = false;
     renderProjects(); renderMaterials(); updateFooter();applyAccess();
   }
+  function setRelease(release){
+    sharedRevision=release?.revision||'';
+    onRelease(release);
+  }
+  function selectLinked(id){
+    const meeting=data?.meetings.find(item=>item.id===id);
+    if(!meeting)return false;
+    selected=meeting.id;activeCategory=meetingCategory(meeting);
+    $('meetingSearch').value='';
+    return true;
+  }
   async function load() {
-    if(!flushRichEditors($('meetingEditor')))return;
-    const revision = ++loadRevision;
-    clearTimeout(timer);
+    if(loading||!save())return;
+    loading=true;
     error();
-    data = null; $('meetingList').replaceChildren(); $('meetingCount').textContent = '正在读取…';
-    $('newMeeting').disabled = true; $('exportMeetings').disabled = true; $('openTrash').disabled = true;
-    $('undoDelete').disabled = true; $('exportRaw').disabled = true;
-    $('meetingEditor').hidden = true; $('emptyState').hidden = true; status('正在读取…');
-    let remote, loadError='';
-    try {remote=await readWorkspace('meetings');} catch (failure) {loadError=failure.message;}
-    if (revision!==loadRevision || !showWorkbench()) return;
-    shared?.dispose();shared=null;
-    editableSession=canEditWorkspace();sessionLoaded=true;
-    if (remote && editableSession) {
-      const nextShared=await createWorkspaceSync({kind:'meetings',release:remote,draftKey:MEETING_KEY+':shared:'+currentWorkbenchAccount().name,
-        onStatus:(phase,message)=>{
-          status(message,phase!=='synced');
-          $('saveStatus').title=phase==='conflict'?'点击核对并发布本机版本':'同步会议记录';
-        },onSaved:value=>{sharedRevision=value.revision;}});
-      if (revision!==loadRevision) {nextShared.dispose();return;}
-      shared=nextShared;
-      mountRichEditors($('meetingEditor'),{onError:message=>toast(message)});
+    data=null; $('meetingList').replaceChildren(); $('meetingCount').textContent='正在读取…';
+    $('newMeeting').disabled=true; $('exportMeetings').disabled=true; $('openTrash').disabled=true;
+    $('undoDelete').disabled=true; $('exportRaw').disabled=true;
+    $('meetingEditor').hidden=true; $('emptyState').hidden=true; $('loadError').hidden=true;
+    status('loading');
+    try {
+      const remote=await readWorkspace('meetings');
+      validateMeetings(remote.data);
+      shared?.dispose();shared=null;
+      editableSession=mayEdit();sessionLoaded=true;
+      if (editableSession) {
+        shared=await createWorkspaceSync({kind:'meetings',release:remote,draftKey:MEETING_KEY+':shared:'+currentWorkbenchAccount().name,
+          onStatus:status,onSaved:setRelease});
+        mountRichEditors($('meetingEditor'),{onError:message=>toast(message)});
+      }
+      const currentDraft=shared?.pendingData()||remote.data;
+      validateMeetings(currentDraft);
+      data=enrichMeetingContent(currentDraft);data.deletedItems??=[];
+      if (!selectLinked(requestedMeeting) && !categoryMeetings().some(meeting=>meeting.id===selected)) {
+        selected=categoryMeetings()[0]?.id||null;
+      }
+      $('exportMeetings').disabled=false;
+      setRelease(remote);
+      if(shared)shared.start();
+      else status('reader');
+    } catch(failure) {
+      data=null;
+      shared?.dispose();shared=null;
+      selected=null;
+      $('loadErrorText').textContent=failure.message;
+      $('loadError').hidden=false;
+      setRelease(null);
+      status('unavailable',failure.message);
+    } finally {
+      loading=false;
     }
-    sharedRevision=remote?.revision||'';
-    data=shared?.pendingData() || remote?.data;
-    if (data) {validateMeetings(data);data=enrichMeetingContent(data);data.deletedItems??=[];}
-    dirty=false;
-    $('loadError').hidden=!loadError;
-    $('exportMeetings').disabled=!!loadError;
-    const hasLocalCopy=editableSession && adapter.getItem(MEETING_KEY)!==null;
+    let hasLocalCopy=false;
+    try {hasLocalCopy=mayEdit()&&adapter.getItem(MEETING_KEY)!==null;} catch {}
     $('legacyMeetings').hidden=!hasLocalCopy;
     $('exportRaw').disabled=!hasLocalCopy;
-    if (loadError) {$('loadErrorText').textContent=loadError;status('载入失败',true);selected=null;}
-    else {
-      const rows=categoryMeetings();
-      selected=rows.some(meeting=>meeting.id===selected)?selected:rows[0]?.id||null;
-      if (shared) shared.start();
-      else status('只读');
-    }
     if (!watching) {
       watching=true;
       watchWorkspace('meetings',()=>sharedRevision,next=>{
-        if (dirty || (shared && !shared.acceptRemote(next))) return;
-        if (!shared && canEditWorkspace()) {load();return;}
+        if (loading||dirty||(shared&&!shared.acceptRemote(next))) return;
+        if (!shared&&mayEdit()) {load();return;}
         validateMeetings(next.data);
         data=enrichMeetingContent(next.data);data.deletedItems??=[];
-        sharedRevision=next.revision;
-        if (!current()) selected=categoryMeetings()[0]?.id||null;
+        $('loadError').hidden=true;$('exportMeetings').disabled=false;
+        setRelease(next);
+        if (!shared)status('reader');
+        if (!current() && !selectLinked(requestedMeeting)) selected=categoryMeetings()[0]?.id||null;
         renderList();renderEditor();
       });
     }
-    const linkedId=new URLSearchParams(location.search).get('meeting');
-    const linked=data?.meetings.find(meeting=>meeting.id===linkedId);
-    if(linked){selected=linked.id;activeCategory=meetingCategory(linked);}
     refreshProjects();renderList();renderEditor();
     refreshSharedProjects();
+  }
+  function open(id=''){
+    requestedMeeting=id;
+    if(!data){load();return;}
+    if(id&&id!==selected&&save()&&selectLinked(id)){renderList();renderEditor();}
+    else onSelection(current()?.id||'');
+  }
+  function close(){
+    if(!save())return false;
+    for(const dialog of root.querySelectorAll('dialog[open]'))dialog.close();
+    releasePreview();
+    return true;
   }
   async function refreshSharedProjects() {
     try {
@@ -490,14 +519,8 @@ async function bootMeetings() {
     } catch { if (url) URL.revokeObjectURL(url); toast('导出失败，请重试。当前内容仍在页面中。'); }
   }
   $('newMeeting').onclick = addMeeting; $('createFromEmpty').onclick = addMeeting;
-  $('saveStatus').onclick=()=>{
-    if (!editable()) return;
-    if (shared.conflict()) {
-      if (window.confirm('用本机草稿更新线上会议记录？')) shared.publishDraft();
-    } else if (save()) shared.retry();
-  };
   $('retryLoad').onclick=load;
-  document.querySelectorAll('[data-category]').forEach(button=>{button.onclick=()=>switchCategory(button.dataset.category);button.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const id=e.key==='Home'?'cross-team':e.key==='End'?'internal':activeCategory==='cross-team'?'internal':'cross-team';switchCategory(id);document.querySelector('[data-category="'+id+'"]').focus();};});
+  tabs.forEach(button=>{button.onclick=()=>switchCategory(button.dataset.category);button.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const id=e.key==='Home'?'cross-team':e.key==='End'?'internal':activeCategory==='cross-team'?'internal':'cross-team';switchCategory(id);tabs.find(tab=>tab.dataset.category===id)?.focus();};});
   $('moveMeeting').onclick=()=>{const meeting=current();if(!editable()||!meeting||!save())return;meeting.category=meetingCategory(meeting)==='cross-team'?'internal':'cross-team';activeCategory=meeting.category;changed(true);renderEditor();};
   $('meetingSearch').oninput = renderList; $('projectSearch').oninput = renderProjects;
   $('meetingList').onclick = event => { const remove=event.target.closest('[data-delete-meeting]');if(remove){removeMeeting(remove.dataset.deleteMeeting);return;}const button=event.target.closest('[data-meeting]');if(!button||!save())return;selected=button.dataset.meeting;renderList();renderEditor(); };
@@ -517,7 +540,17 @@ async function bootMeetings() {
     }
   });
   $('projectChoices').onchange = event => { const id = event.target.dataset.project; const meeting = current(); if (!editable() || !id || !meeting) return; meeting.projectIds = event.target.checked ? [...new Set([...meeting.projectIds,id])] : meeting.projectIds.filter(value => value !== id); changed(true); renderProjects(); };
-  $('linkedProjects').onclick = event => { const button = event.target.closest('[data-unlink-project]'); if (!editable() || !button || !current()) return; current().projectIds = current().projectIds.filter(id => id !== button.dataset.unlinkProject); changed(true); renderProjects(); };
+  $('linkedProjects').onclick=event=>{
+    const link=event.target.closest('[data-meeting-project]');
+    if(link&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){
+      event.preventDefault();
+      if(save())onOpenProject(link.dataset.meetingProject);
+      return;
+    }
+    const button=event.target.closest('[data-unlink-project]');
+    if(!editable()||!button||!current())return;
+    current().projectIds=current().projectIds.filter(id=>id!==button.dataset.unlinkProject);changed(true);renderProjects();
+  };
   $('materialLinkForm').onsubmit=event=>{event.preventDefault();const meeting=current();if(!editable()||!meeting)return;const url=safeMeetingURL($('materialLinkInput').value);if(!url){toast('请填写有效的 http 或 https 链接');return;}if(meeting.materials.some(m=>m.url===url)){toast('这份链接已在资料中');return;}const host=new URL(url).hostname;meeting.materials.push({id:uid('material'),title:host.endsWith('feishu.cn')?'飞书会议纪要':host,url});$('materialLinkInput').value='';changed(true);renderMaterials();};
   $('uploadMaterial').onclick=()=>{if(editable())$('meetingFileInput').click();};
   $('meetingFileInput').onchange=async event=>{
@@ -530,25 +563,33 @@ async function bootMeetings() {
     if(button.dataset.removeMaterial){if(!editable()||!save())return;releasePreview();const entry=removeMeetingItem(data,selected,'material',button.dataset.removeMaterial);if(!entry)return;const saved=changed(true);renderMaterials();renderTrash();if(saved)toast('资料已移到回收站',()=>restoreEntry('material',entry.id));$('materialLinkInput').focus();return;}
     const material=current().materials.find(m=>m.id===(button.dataset.previewMaterial||button.dataset.downloadMaterial));if(material)openMaterial(material,!!button.dataset.downloadMaterial);
   };
-  $('closePreview').onclick=()=>$('materialPreview').close();$('materialPreview').onclose=releasePreview;
+  $('closeMeetingPreview').onclick=()=>$('materialPreview').close();$('materialPreview').onclose=releasePreview;
   $('deleteMeeting').onclick=()=>{if(current())removeMeeting(selected);};
   $('undoDelete').onclick=()=>{const entry=trashEntries()[0];if(entry)restoreEntry(entry.kind,entry.id);};
-  $('openTrash').onclick=()=>{if(editable()){renderTrash();$('meetingTrash').showModal();}};
+  $('openTrash').onclick=()=>{if(editable()){$('meetingActions').open=false;renderTrash();$('meetingTrash').showModal();}};
   $('closeTrash').onclick=()=>$('meetingTrash').close();
   $('trashList').onclick=event=>{const button=event.target.closest('[data-restore-id]');if(button)restoreEntry(button.dataset.restoreKind,button.dataset.restoreId);};
-  $('exportMeetings').onclick=async()=>{if(!data||!flushRichEditors($('meetingEditor')))return;try{const backup=clone(data),ids=deletedMeetingFileIds(backup);if(ids.length)backup.embeddedFiles=await files.exportFiles(ids);download(backup,`会议记录${dirty?'-未保存草稿':''}-${new Date().toISOString().slice(0,10)}.json`);}catch(failure){toast('导出未完成：'+failure.message);}};
+  async function exportMeetings(){
+    if(!data||!flushRichEditors($('meetingEditor')))return;
+    $('meetingActions').open=false;
+    try{const backup=clone(data),ids=deletedMeetingFileIds(backup);if(ids.length)backup.embeddedFiles=await files.exportFiles(ids);download(backup,`会议记录${dirty?'-未保存草稿':''}-${new Date().toISOString().slice(0,10)}.json`);}
+    catch(failure){toast('导出未完成：'+failure.message);}
+  }
+  $('exportMeetings').onclick=exportMeetings;
   $('exportRaw').onclick=$('legacyMeetings').onclick=()=>{
-    if (!canEditWorkspace()) return;
+    if (!mayEdit()) return;
+    $('meetingActions').open=false;
     const raw=adapter.getItem(MEETING_KEY);if(raw!==null)download(raw,'会议记录-本机备份.json');
   };
-  document.addEventListener('click',event=>{const link=event.target.closest('a[href]');if(link&&link.target!=='_blank'&&!link.hasAttribute('download')&&!link.getAttribute('href').startsWith('#')&&!save())event.preventDefault();});
   window.addEventListener('beforeunload',event => { if (editable() && (!flushRichEditors($('meetingEditor')) || dirty && !save() || shared.pending())) { event.preventDefault(); event.returnValue = ''; } });
   document.addEventListener('visibilitychange',() => { if (document.visibilityState === 'hidden') save(); });
   window.addEventListener('focus',refreshSharedProjects);
   window.addEventListener('workbench-account-changed',()=>{
-    if (sessionLoaded && editableSession!==canEditWorkspace()) {shared?.dispose();location.reload();}
+    if (sessionLoaded && editableSession!==mayEdit()) {shared?.dispose();location.reload();}
   });
-  load();
+  return {open,close,exportMeetings,
+    retry(){if(!data)load();else if(editable()&&save())shared.retry();},
+    publishDraft(){
+      if(editable()&&shared.conflict()&&save()&&window.confirm('用本机草稿更新线上会议记录？'))shared.publishDraft();
+    }};
 }
-
-if (typeof document !== 'undefined' && document.getElementById('meetingEditor')) bootMeetings();

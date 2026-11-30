@@ -56,11 +56,6 @@ export function mountBoardSyncStatus(button) {
   const account=panel.querySelector('[data-sync-account]'),online=panel.querySelector('[data-sync-online]');
   const publish=panel.querySelector('[data-sync-publish]');
   const resume=panel.querySelector('[data-sync-resume]');
-  const url=new URL(location.href);
-  url.searchParams.delete('draft');
-  url.searchParams.set('view','online');
-  online.href=url.href;
-
   function position() {
     const box=button.getBoundingClientRect(),width=Math.min(326,innerWidth-24);
     panel.style.left=Math.max(12,Math.min(box.right-width,innerWidth-width-12))+'px';
@@ -71,25 +66,35 @@ export function mountBoardSyncStatus(button) {
   panel.addEventListener('toggle',()=>button.setAttribute('aria-expanded',String(panel.matches(':popover-open'))));
   window.addEventListener('resize',()=>{if(panel.matches(':popover-open'))position();},{passive:true});
 
-  function render(local,sync,hasBoard) {
+  function render(local,sync,hasContent,{meetings=false}={}) {
     const phase=sync?.phase||local;
     const info=states[phase]||states.loading;
     const issue=phase==='attention'?(blocked[sync?.status]||{reason:sync?.message||'同步服务暂不可用。',retry:'同步'}):null;
     const waitingToSend=phase==='waiting'&&sync?.message==='等待同步';
     const conflictNote=phase==='conflict'&&sync?.message!=='线上已有新版本，草稿已保留'?sync?.message:'';
-    const retryKind=issue?.retry||info.retry;
+    const retryKind=issue?.retry||info.retry||(meetings&&phase==='unavailable'?'载入':'');
+    const subject=meetings?'会议记录':'画板';
+    const forSubject=text=>text.replaceAll('画板',subject);
+    const url=new URL(location.href);
+    url.searchParams.delete('draft');
+    url.searchParams.set('view','online');
+    if(meetings){url.searchParams.set('section','meetings');url.searchParams.delete('project');}
+    else {url.searchParams.delete('section');url.searchParams.delete('meeting');}
+    online.href=url.href;
 
     button.dataset.savePhase=phase;
-    const badge=info.label||info.title;
+    button.title='查看'+subject+'同步状态';
+    const badge=forSubject(info.label||info.title);
     if (label.textContent!==badge) label.textContent=badge;
-    title.textContent=info.title;
-    description.textContent=waitingToSend?'改动已保存到本机，等待同步到线上。':info.description;
-    reason.textContent=issue?.reason||conflictNote||'';
+    title.textContent=forSubject(info.title);
+    description.textContent=meetings&&phase==='reader'?'当前查看线上会议记录。':
+      waitingToSend?'改动已保存到本机，等待同步到线上。':forSubject(info.description);
+    reason.textContent=forSubject(issue?.reason||conflictNote||'');
     reason.hidden=!reason.textContent;
     retry.hidden=!retryKind;
     retry.dataset.syncRetry=retryKind||'';
     retry.textContent=retryKind?'重试'+retryKind:'';
-    backup.hidden=!(info.backup&&hasBoard);
+    backup.hidden=!(info.backup&&hasContent);
     account.hidden=!issue?.account;
     online.hidden=!info.online;
     publish.hidden=!info.publish;

@@ -89,12 +89,13 @@ export function createWorkbenchViews(api) {
   };
   function renderNav(){
     const state=getState();
-    $('quickBoardNav').innerHTML=[...state.quickBoards].sort((a,b)=>a.rank-b.rank).map(b=>'<button class="sidebar-item'+(state.activeBoard===b.id?' current':'')+'"'+(state.activeBoard===b.id?' aria-current="page"':'')+' data-board-open="'+esc(b.id)+'"><span class="nav-color" style="background:'+esc(b.color)+'"></span><span>'+esc(b.name)+'</span><small>'+b.projectIds.length+'</small></button>').join('') || '<button class="sidebar-item board-start" data-create-board>新建或导入分组</button>';
+    const meetings=Boolean(api.meetingsOpen?.());
+    $('quickBoardNav').innerHTML=[...state.quickBoards].sort((a,b)=>a.rank-b.rank).map(b=>'<button class="sidebar-item'+(!meetings&&state.activeBoard===b.id?' current':'')+'"'+(!meetings&&state.activeBoard===b.id?' aria-current="page"':'')+' data-board-open="'+esc(b.id)+'"><span class="nav-color" style="background:'+esc(b.color)+'"></span><span>'+esc(b.name)+'</span><small>'+b.projectIds.length+'</small></button>').join('') || '<button class="sidebar-item board-start" data-create-board>新建或导入分组</button>';
     $('resultsCount').textContent=state.projects.filter(isHistoryProject).length;
     const overdue=deliveryCases(state).filter(r=>r.state.kind==='overdue'&&!r.removed).length;
     $('deliveryCount').textContent=overdue;$('deliveryCount').hidden=!overdue;
     $('deliveryReminder').hidden=!overdue||state.display!=='boards';$('deliveryReminder').textContent=overdue+' 项计划已超过承诺交付日 · 查看延期记录 →';
-    for(const [id,selected] of [['canvasNav',['canvas','list'].includes(state.display)],['resultsNav',state.display==='results'],['deliveryNav',state.display==='delivery']]){
+    for(const [id,selected] of [['canvasNav',!meetings&&['canvas','list'].includes(state.display)],['resultsNav',!meetings&&state.display==='results'],['deliveryNav',!meetings&&state.display==='delivery'],['meetingsNav',meetings]]){
       $(id).classList.toggle('active',selected);selected?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current');
     }
   }
