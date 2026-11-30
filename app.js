@@ -34,7 +34,7 @@ import {mountDetailResize} from './detail-panel.js';
 import {wheelDelta, enclosedFrameIds, frameContainsCard, moveSelection, centeredCanvasView} from './canvas-gesture.js?v=20261102-nested-frames';
 import {childBadgeMarkup, childProjectRows, childTreeMarkup, childSectionActionsMarkup, createChildProject, parentProjectHintMarkup, parentCardMarkup} from './child-projects.js?v=20261030-direction2';
 import {detailNavigationMarkup,bindDetailNavigation} from './detail-navigation.js?v=20261119-detail-nav';
-import {applyProfessionalColors, colorPickerMarkup, DEFAULT_TAG_COLOR, installColorPickers, tagColorStyle} from './color-presets.js?v=20261030-detail';
+import {applyProfessionalColors, colorPickerMarkup, DEFAULT_TAG_COLOR, frameColorVisual, installColorPickers, tagColorStyle} from './color-presets.js?v=20261030-detail';
 import {moveFramesToEdge} from './frame-layers.js';
 import {orderedTags,renameTag,moveTag,tagFilterMarkup,tagProjectCounts,mountTagEditor} from './tag-editor.js?v=20261030-tag-counts';
 import {mountProjectTagPicker,projectTagTriggerMarkup,projectTagNameKey} from './project-tag-picker.js?v=20261124-tag-picker';
@@ -253,7 +253,7 @@ function renderWorld(options={}){
   const layer=document.createElement('div');layer.className='canvas-frame-layer';world.append(layer);
   for(const [index,f] of state.frames.entries()){
     const el=document.createElement('section');el.className='frame';el.dataset.frame=f.id;el.dataset.tone=f.tone||'sand';
-    el.style.setProperty('--frame-color',f.color||'#b8afa0');if(f.backgroundColor)el.style.setProperty('--frame-background',f.backgroundColor);
+    el.style.setProperty('--frame-color',frameColorVisual(f.backgroundColor||f.color).value);
     Object.assign(el.style,{left:f.x+'px',top:f.y+'px',width:f.w+'px',height:f.h+'px',zIndex:String(index+1)});
     el.innerHTML=frameResizeEdges.map(edge=>'<button type="button" class="frame-resize frame-resize-'+edge+'" data-resize-frame="'+esc(f.id)+'" data-resize-edge="'+edge+'" aria-label="调整'+esc(f.name)+frameEdgeNames[edge]+'" title="拖动'+frameEdgeNames[edge]+'调整大小；方向键微调，Shift 加快"></button>').join('')+
       '<div class="frame-head" data-frame-head="'+esc(f.id)+'" tabindex="0" aria-label="选择分组：'+esc(f.name)+'">'+colorControl(f.backgroundColor||f.color,'data-frame-color',f.id,'调整'+f.name+'背景')+'<strong>'+esc(f.name)+'</strong><span class="frame-count">'+new Set(f.members.map(id=>state.instances.find(i=>i.id===id)?.pid).filter(Boolean)).size+'</span><button data-add-frame="'+esc(f.id)+'" title="向分组引用项目">＋</button><button data-rename-frame="'+esc(f.id)+'">改名</button><button data-remove-frame="'+esc(f.id)+'" title="取消分组，保留项目">取消分组</button></div>';
@@ -366,7 +366,7 @@ function renderSelection(){
   $('frameStyleControls').hidden=!frameCount;
   if(frameCount){
     const selected=state.frames.filter(f=>state.selectedFrames.has(f.id));
-    $('selectedFrameColor').innerHTML=colorPickerMarkup(selected[0].backgroundColor||selected[0].color,'data-selected-frame-color','all','分组背景',{variant:'surface'});
+    $('selectedFrameColor').innerHTML=colorPickerMarkup(selected[0].backgroundColor||selected[0].color,'data-selected-frame-color','all','分组背景',{variant:'frame'});
     for(const [id,edge] of [['bringFrameFront','front'],['sendFrameBack','back']])$(id).disabled=moveFramesToEdge(state.frames,state.selectedFrames,edge).every((f,i)=>f===state.frames[i]);
   }
 

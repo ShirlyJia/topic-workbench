@@ -32,8 +32,15 @@ const tagChoices=tagLevels.flatMap((level,index)=>tagFamilies.map(([name,...tone
   ({name,level,value:tones[index],bold:index===1})));
 export const DEFAULT_TAG_COLOR=tagChoices[0].value;
 const tagSwatches=new Map(tagChoices.map(choice=>[choice.value,choice]));
-const previousTagFamilies=[0,1,4,5,6,7,9,3,8];
-const previousTagSwatches=new Map(COLOR_PRESETS.map(({accent},index)=>[accent,tagChoices[previousTagFamilies[index]]]));
+const previousFamilies=[0,1,4,5,6,7,9,3,8];
+const previousTagSwatches=new Map(COLOR_PRESETS.map(({accent},index)=>[accent,tagChoices[previousFamilies[index]]]));
+const frameChoices=tagFamilies.map(([name,value])=>({name,value}));
+const frameSwatches=new Map(frameChoices.map(choice=>[choice.value,choice]));
+for(const [index,{accent,surface}] of COLOR_PRESETS.entries()){
+  const choice=frameChoices[previousFamilies[index]];
+  frameSwatches.set(accent,choice);
+  frameSwatches.set(surface,choice);
+}
 
 const legacyFamilies = [
   [['#74736c','#8c8981','#b8afa0'],['#e9e8e4'],0],
@@ -59,6 +66,12 @@ export function tagColorVisual(value){
 export function tagColorStyle(value){
   const {value:color,bold}=tagColorVisual(value);
   return '--tag-color:'+color+(bold?';--tag-fill:20%;--tag-edge:34%':'');
+}
+
+export function frameColorVisual(value){
+  if(!hex(value))return frameChoices[0];
+  const color=value.toLowerCase();
+  return frameSwatches.get(color)||frameSwatches.get(oldColors.get(color))||{name:'当前颜色',value:color};
 }
 
 /** Replace only former built-in colors. User-defined colors retain their value. */
@@ -87,28 +100,31 @@ export function accentForSurface(value) {
 
 export function colorChoices(variant='accent'){
   if(variant==='tag')return tagChoices;
+  if(variant==='frame')return frameChoices;
   if(variant==='note')return [{name:'浅黄',value:NOTE_YELLOW},...colorChoices('surface')];
   const key=['accent','surface','ink'].includes(variant)?variant:'accent';
   return COLOR_PRESETS.map(p=>({name:p.name,value:p[key]}));
 }
 
 function pickerSwatch(value,variant){
-  return variant==='tag'?tagColorVisual(value):
-    colorChoices(variant).find(option=>option.value.toLowerCase()===value.toLowerCase())||{name:'当前颜色',value};
+  if(variant==='tag')return tagColorVisual(value);
+  if(variant==='frame')return frameColorVisual(value);
+  return colorChoices(variant).find(option=>option.value.toLowerCase()===value.toLowerCase())||{name:'当前颜色',value};
 }
 const swatchLabel=option=>[option.level,option.name].filter(Boolean).join(' · ');
+const swatchStyle=(value,variant)=>(variant==='frame'?'--frame-color:':'background:')+value;
 
 /** Keep existing custom colors intact until a user chooses a named replacement. */
 export function colorPickerMarkup(value,attribute,id,label,options={}){
   if(!/^data-[a-z][a-z0-9-]*$/.test(attribute))throw Error('颜色控件属性无效');
-  const variant=['accent','surface','ink','note','tag'].includes(options.variant)?options.variant:'accent';
+  const variant=['accent','surface','ink','note','tag','frame'].includes(options.variant)?options.variant:'accent';
   const selected=hex(value)?value:colorChoices(variant)[0].value;
   const swatch=pickerSwatch(selected,variant);
   const key=attribute+':'+id+':'+(options.inputId||'');
   return '<span class="color-control preset-color-control" data-color-control>'+
     '<input type="hidden" data-color-value '+attribute+'="'+esc(id)+'"'+(options.name?' name="'+esc(options.name)+'"':'')+(options.inputId?' id="'+esc(options.inputId)+'"':'')+' value="'+esc(selected)+'">'+
     '<button type="button" class="preset-color-trigger" data-color-trigger data-color-key="'+esc(key)+'" data-color-variant="'+variant+'" data-color-label="'+esc(label)+'" aria-label="'+esc(label)+'" aria-haspopup="menu" aria-expanded="false" title="'+esc(label)+' · '+esc(swatchLabel(swatch))+'">'+
-    '<span class="preset-color-dot" style="background:'+swatch.value+'" aria-hidden="true"></span></button></span>';
+    '<span class="preset-color-dot" style="'+swatchStyle(swatch.value,variant)+'" aria-hidden="true"></span></button></span>';
 }
 
 /** Delegation survives app rerenders. The menu lives outside the transformed canvas. */
@@ -139,10 +155,11 @@ export function installColorPickers(){
     if(!input)return;
     const menu=document.createElement('div');menu.className='preset-color-menu';menu.dataset.colorMenu='';menu.setAttribute('role','menu');menu.setAttribute('aria-label',trigger.dataset.colorLabel||'选择颜色');
     const variant=trigger.dataset.colorVariant,tag=variant==='tag',choices=colorChoices(variant),selected=pickerSwatch(input.value,variant);
+    menu.dataset.colorVariant=variant;
     const custom=!choices.some(p=>p.value.toLowerCase()===selected.value.toLowerCase())&&hex(selected.value);
     const option=p=>'<button type="button" class="preset-color-option" role="menuitemradio" aria-label="'+esc(swatchLabel(p))+'" aria-checked="'+(p.value.toLowerCase()===selected.value.toLowerCase())+'" data-color-choice="'+p.value+'">'+
       (tag?'<span class="tag-color-swatch" style="'+tagColorStyle(p.value)+'">'+esc(p.name)+'</span>':
-        '<span class="preset-color-sample" style="background:'+p.value+'" aria-hidden="true"></span><span>'+esc(p.name)+'</span>')+
+        '<span class="preset-color-sample" style="'+swatchStyle(p.value,variant)+'" aria-hidden="true"></span><span>'+esc(p.name)+'</span>')+
       '<span class="preset-color-check" aria-hidden="true">✓</span></button>';
     if(tag){
       menu.classList.add('tag-color-menu');
@@ -168,8 +185,8 @@ export function installColorPickers(){
       close();
       if(value.toLowerCase()!==input.value.toLowerCase()){
         input.value=value;
-        trigger.querySelector('.preset-color-dot').style.background=value;
-        const swatch=pickerSwatch(value,trigger.dataset.colorVariant);
+        const variant=trigger.dataset.colorVariant,swatch=pickerSwatch(value,variant);
+        trigger.querySelector('.preset-color-dot').style.cssText=swatchStyle(swatch.value,variant);
         trigger.title=(trigger.dataset.colorLabel||'选择颜色')+' · '+swatchLabel(swatch);
         input.dispatchEvent(new Event('change',{bubbles:true}));
       }

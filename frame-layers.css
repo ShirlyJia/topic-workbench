@@ -1,5 +1,11 @@
 .canvas-frame-layer{position:absolute;inset:0;z-index:0;pointer-events:none}
-.canvas-frame-layer .frame{background:color-mix(in srgb,var(--frame-background,color-mix(in srgb,var(--frame-color,#b8afa0) 8%,#fff)) 35%,#fff)!important;border-color:color-mix(in srgb,var(--frame-background,var(--frame-color,#b8afa0)) 75%,#aaa69c)!important}
+.canvas-frame-layer .frame,[data-color-variant=frame] :is(.preset-color-dot,.preset-color-sample){
+  --frame-fill:color-mix(in srgb,var(--frame-color,#687786) 7%,white);
+  --frame-edge:color-mix(in srgb,var(--frame-color,#687786) 34%,#f6f5f1);
+}
+.canvas-frame-layer .frame{background:var(--frame-fill)!important;border-color:var(--frame-edge)!important}
+[data-color-variant=frame] :is(.preset-color-dot,.preset-color-sample){background:var(--frame-fill);border-color:var(--frame-edge)}
+.preset-color-menu[data-color-variant=frame] .preset-color-sample{width:23px}
 .world>.project-card{z-index:2}
 .world>.project-card.dragging{z-index:8}
 .world>.canvas-reference-lines{z-index:1}
