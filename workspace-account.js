@@ -1,4 +1,4 @@
-import {mountWorkspaceLogin} from './workspace-login.js?v=20261127-restore-session';
+import {mountWorkspaceLogin} from './workspace-login.js?v=20261130-connection-resume';
 
 const service = 'https://topic-collaboration-shirly.shirlyjia826.chatgpt.site';
 const sessionKey = 'topic-workbench-account-v1';
@@ -39,14 +39,18 @@ async function serviceRequest(path,{method='GET',token,body,file,asBlob=false,ti
     } catch {
       throw Object.assign(Error(unavailable),{temporary:true});
     }
-    if (response.status===401 && token && token===profileToken) {
-      window.dispatchEvent(new Event('workbench-session-invalid'));
-    }
     if (response.ok && asBlob) return await response.blob();
     const result = await response.json().catch(()=>null);
-    if (!response.ok || !result || typeof result!=='object') {
-      const temporary=response.ok||response.status===408||response.status>=500;
-      throw Object.assign(Error(result?.error || unavailable),{status:response.status,revision:result?.revision,temporary});
+    if (!result || typeof result!=='object' || Array.isArray(result) || (!response.ok && typeof result.error!=='string')) {
+      // A network gateway can return an HTML denial before the application receives the request.
+      throw Object.assign(Error(unavailable),{temporary:true});
+    }
+    if (!response.ok) {
+      if (response.status===401 && token && token===profileToken) {
+        window.dispatchEvent(new Event('workbench-session-invalid'));
+      }
+      const temporary=response.status===408 || response.status===429 || response.status>=500;
+      throw Object.assign(Error(result.error),{status:response.status,revision:result.revision,temporary});
     }
     return result;
   } finally {
@@ -128,7 +132,7 @@ function mountAccount(root) {
   if (gated && (credential() || exchanging)) document.body.classList.add('account-opening');
   const renderLogin = gated ? mountWorkspaceLogin(()=>runAccountAction(false),refresh) : null;
   let user = null, busy = '', error = '', verifiedToken = '', verifiedAt = 0, generation = 0, verifying, expiryTimer;
-  let initialized = false, finishReady, retryTimer, retryDelay = 1500;
+  let initialized = false, finishReady, retryTimer, retryDelay = 1500, reconnecting = false;
   const ready = new Promise(resolve=>{finishReady=resolve;});
 
   function settleInitialAccount() {
@@ -160,7 +164,7 @@ function mountAccount(root) {
     action.classList.toggle('sign-in',!user);
     if (renderLogin) {
       const restoring = !exchanging && !user && Boolean(credential());
-      renderLogin({user,busy,error,opening:exchanging||Boolean(user)||restoring,retry:restoring&&Boolean(error)});
+      renderLogin({user,busy,error,opening:exchanging||Boolean(user)||restoring,retry:restoring&&reconnecting,checking:Boolean(verifying)});
     }
     const token = user ? verifiedToken : '';
     if (profileToken!==token || verifiedProfile?.name!==user?.name || verifiedProfile?.avatar!==user?.avatar || verifiedProfile?.role!==user?.role) {
@@ -203,6 +207,8 @@ function mountAccount(root) {
     clearTimeout(retryTimer);
     const current = credential();
     if (!current) {
+      reconnecting = false;
+      retryDelay = 1500;
       generation++;
       verifying = null;
       user = null;
@@ -214,13 +220,14 @@ function mountAccount(root) {
     if (verifying === current.token || (verifiedToken === current.token && Date.now()-verifiedAt < 30_000)) return;
     verifying = current.token;
     const attempt = ++generation;
-    if (verifiedToken !== current.token) { user = null; error = ''; render(); }
+    if (verifiedToken !== current.token) { user = null; if (!reconnecting) error = ''; render(); }
     try {
       const result = await accountRequest('session',{token:current.token});
       if (attempt !== generation || credential()?.token !== current.token) return;
       if (result.user!==null && (!result.user?.name || !['editor','member'].includes(result.user.role))) {
-        throw Error('账号验证暂不可用，请稍后重试。');
+        throw Object.assign(Error('账号验证暂不可用，请稍后重试。'),{temporary:true});
       }
+      reconnecting = false;
       user = result.user;
       verifiedToken = user ? current.token : '';
       verifiedAt = Date.now();
@@ -230,7 +237,8 @@ function mountAccount(root) {
     } catch (e) {
       if (attempt !== generation || credential()?.token !== current.token) return;
       error = e.message;
-      if (e.status === 401) {
+      reconnecting = e.status !== 401 && e.status !== 403;
+      if (e.status === 401 || e.status === 403) {
         localStorage.removeItem(sessionKey);
         user = null;
         verifiedToken = '';
@@ -240,9 +248,9 @@ function mountAccount(root) {
         verifying = null;
         render();
         settleInitialAccount();
-        if (gated && !user && error && credential()) {
+        if (gated && !user && reconnecting && !document.hidden && credential()) {
           retryTimer = setTimeout(refresh,retryDelay);
-          retryDelay = Math.min(retryDelay*2,15000);
+          retryDelay = Math.min(retryDelay*2,30000);
         }
       }
     }

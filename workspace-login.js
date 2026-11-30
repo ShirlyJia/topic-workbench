@@ -40,13 +40,15 @@ export function mountWorkspaceLogin(action,retryConnection) {
   const retryButton = opening.querySelector('button');
   retryButton.addEventListener('click',retryConnection);
   document.body.prepend(screen,opening);
-  return ({user,busy,error,opening:isOpening,retry})=>{
+  return ({user,busy,error,opening:isOpening,retry,checking})=>{
     document.body.classList.toggle('account-opening',isOpening&&document.body.classList.contains('account-gated'));
     button.disabled = Boolean(busy || user);
     label.textContent = busy || (user ? '正在打开工作台…' : '使用飞书登录');
     status.textContent = error;
     status.hidden = !error;
-    openingStatus.textContent = retry ? '暂时连不上工作台，正在重试。' : '正在打开工作台…';
+    openingStatus.textContent = retry ? '当前网络连不上工作台的登录服务。连接恢复后会自动打开。' : '正在打开工作台…';
+    retryButton.textContent = checking ? '正在连接…' : '重新连接';
+    retryButton.disabled = checking;
     retryButton.hidden = !retry;
   };
 }

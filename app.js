@@ -1633,12 +1633,27 @@ function updateSharedBoard(release) {
   renderAll();
   showPublicationTime(release);
 }
+let boardRetryTimer, boardRetryDelay=1500;
+function retryBoardOnReturn(){
+ if(boardRetryTimer && !document.hidden) loadBoard();
+}
+window.addEventListener('online',retryBoardOnReturn);
+window.addEventListener('focus',retryBoardOnReturn);
+document.addEventListener('visibilitychange',retryBoardOnReturn);
 async function loadBoard(){
  if(boardLoading||state||!currentWorkbenchAccount())return;
+ clearTimeout(boardRetryTimer);
+ boardRetryTimer=undefined;
  boardLoading=true;
  localSavePhase='loading';
- $('loadCaption').textContent='正在载入项目…';
- world.replaceChildren();
+ const retryButton=$('retryBoardLoad');
+ if(retryButton){
+  retryButton.disabled=true;
+  retryButton.textContent='正在连接…';
+ }else{
+  $('loadCaption').textContent='正在载入项目…';
+  world.replaceChildren();
+ }
  refreshSaveStatus();
  try {
   const syncKey = storageKey('topic-workbench-auto-sync');
@@ -1745,6 +1760,10 @@ async function loadBoard(){
   if (!showWorkbench()) return;
   $('loadCaption').textContent='载入失败：'+error.message;localSavePhase='unavailable';refreshSaveStatus();world.innerHTML='<div class="load-error"><h2>项目暂时无法载入</h2><p>'+esc(error.message)+'</p><button id="retryBoardLoad" type="button">重新载入</button></div>';
   $('retryBoardLoad').onclick=()=>{if(state)location.reload();else loadBoard();};
+  if(error.temporary && !state){
+   boardRetryTimer=setTimeout(retryBoardOnReturn,boardRetryDelay);
+   boardRetryDelay=Math.min(boardRetryDelay*2,30000);
+  }
  }finally{boardLoading=false;}
 }
 async function boot(){
