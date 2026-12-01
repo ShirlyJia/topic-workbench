@@ -112,6 +112,17 @@ export function cachedBoardRevision(storage, key) {
   return isRevision(revision) ? revision : null;
 }
 
+export async function readConfirmedLiveBoard(storage, key) {
+  try {
+    const metadata = readLiveBaseline(storage, key);
+    if (!metadata?.ordered || !metadata.fingerprint) return null;
+    const release = validateRelease({...metadata, board: JSON.parse(storage.getItem(key) || 'null')});
+    return await digest(boardFingerprint(release.board)) === metadata.fingerprint ? release : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isOlderThanLiveBaseline(storage, key, release) {
   const previous=readLiveBaseline(storage,key);
   return !!release && Date.parse(release.updatedAt)<Date.parse(previous?.updatedAt);

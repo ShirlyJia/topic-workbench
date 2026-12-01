@@ -74,7 +74,7 @@ export function requestWorkbenchComments(path,options) {
 }
 
 export function requestWorkbenchWorkspace(path,options) {
-  return serviceRequest('workspace/'+path,{...options,token:credential()?.token,unavailable:'暂时连不上工作台保存服务。'});
+  return serviceRequest('workspace/'+path,{timeout:45000,...options,token:credential()?.token,unavailable:'暂时连不上工作台保存服务。'});
 }
 
 export function currentWorkbenchAccount() {

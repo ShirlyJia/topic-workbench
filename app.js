@@ -18,7 +18,7 @@ import { detachSourceMetadata } from './source-detach.js';
 import { displayPriority, visibleNodes, nodeStatus, displayDescription } from './presentation.js';
 import {boardPublication, deployment, storageKey, useBoardEdition} from './deployment-config.js?v=20261105-editions';
 import {showBoardCopies} from './board-publication.js';
-import {SYNC_ORIGIN,boardFingerprint,prepareLiveStorage,rememberLiveBaseline,validateRelease} from './auto-sync.js?v=20261125-workbench-repo';
+import {SYNC_ORIGIN,boardFingerprint,prepareLiveStorage,readConfirmedLiveBoard,rememberLiveBaseline,validateRelease} from './auto-sync.js?v=20261201-workspace-transfer';
 import {richEditorMarkup, mountRichEditors, readRichEditor, richHTML, richHasContent, flushRichEditors, destroyRichEditors} from './rich-text.js?v=20261030-card-preview';
 import {frozenNote,saveFrozenNote} from './frozen-note.js';
 import {freezeCommentPickerMarkup,mountFreezeCommentPickers} from './freeze-comment-picker.js';
@@ -1661,7 +1661,11 @@ async function loadBoard(){
   removeRetiredSession({local:localStorage,session:sessionStorage,location,history});
   const dataKey=storageKey('topic-workbench-live-v1');
   const asRelease=value=>validateRelease({...value,board:value.data});
-  let release=asRelease(await readWorkspace('board'));
+  const cached=await readConfirmedLiveBoard(localStorage,dataKey);
+  const online=await readWorkspace('board',cached?.revision);
+  let release=online.unchanged && online.revision===cached?.revision
+    ? validateRelease({...online,board:cached.board})
+    : asRelease(online);
   if (!showWorkbench()) return;
   useBoardEdition(release.updatedAt.slice(0,10)+'-'+release.revision.slice(0,16));
   if (canEditWorkspace()) await boardPublication.loadDrafts().catch(()=>{});

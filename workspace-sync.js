@@ -106,7 +106,7 @@ export async function createWorkspaceSync({kind,release,draftKey,onStatus=()=>{}
       }
       if (disposed || !canEdit()) return;
       const sent=ticket;
-      const saved=await request(kind,{method:'PUT',body:sent,timeout:22000});
+      const saved=await request(kind,{method:'PUT',body:sent,timeout:75000});
       if (!isRevision(saved.revision)||!Number.isFinite(Date.parse(saved.updatedAt))) throw Error('未收到保存确认。');
       const remote={...saved,data:sent.data};
       setBaseline(remote);
