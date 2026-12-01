@@ -1,6 +1,6 @@
 import {mountWorkspaceLogin} from './workspace-login.js?v=20261130-connection-resume';
 
-const service = 'https://topic-collaboration-shirly.shirlyjia826.chatgpt.site';
+const service = 'https://topic-workbench-link-check.pages.dev';
 const sessionKey = 'topic-workbench-account-v1';
 const verifierKey = sessionKey+':verifier';
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
