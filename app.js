@@ -944,11 +944,22 @@ function followProjectRoute(){
   return true;
 }
 async function copyProjectLink(){
-  if(!state?.detail)return;
+  const project=state?.detail?byId[state.detail]:null;
+  if(!project)return;
   const url=new URL(location.href);url.search='';url.hash='';
   const link=projectRouteURL(url,state.detail,state.detailInstance).href;
-  try{await navigator.clipboard.writeText(link);toast('链接已复制');}
-  catch{window.prompt('复制链接',link);}
+  const title=project.name.trim()||'项目详情';
+  const text=`${title} ${link}`;
+  try{
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/html':new Blob([`<a href="${esc(link)}">${esc(title)}</a>`],{type:'text/html'}),
+      'text/plain':new Blob([text],{type:'text/plain'})
+    })]);
+  }catch{
+    try{await navigator.clipboard.writeText(text);}
+    catch{window.prompt('复制项目标题和链接',text);return;}
+  }
+  toast('已复制项目标题和链接');
 }
 function writeMeetingRoute(id,replace=false){
   const url=new URL(location.href);
