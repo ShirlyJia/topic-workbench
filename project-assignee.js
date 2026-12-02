@@ -56,7 +56,7 @@ async function directoryRequest(origin, connection, url, signal, timeout) {
 }
 
 export function lookupFeishuAssignees(origin, connection, query, signal) {
-  return directoryRequest(origin,connection,'/assignees?'+new URLSearchParams({query}),signal,8000);
+  return directoryRequest(origin,connection,'/assignees?'+new URLSearchParams({query}),signal,18000);
 }
 
 export async function lookupFeishuAvatars(origin, connection, refs) {
