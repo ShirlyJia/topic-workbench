@@ -94,7 +94,7 @@ export function createChildProject(data,parentId,{id,relationId,name,description
   if(!data.projects.some(p=>p.id===parentId))throw Error('所属主项目不存在');
   if(data.projects.some(p=>p.id===id))throw Error('项目标识重复');
   if(typeof richDescription!=='string')throw Error('问题陈述格式无效');
-  const project={id,name:text(name,'标题',{required:true,max:180}),kind:'project',priority:text(priority,'优先级'),description:text(description,'问题陈述'),richText:{description:richDescription},status:'',summary:'',result:'',impact:'',closed:false,closedAt:'',outcome:'',comments:[],customSections:[],tagIds:[],planNodes:[],materials:[]};
+  const project={id,name:text(name,'标题',{required:true,max:180}),createdAt:new Date().toISOString(),kind:'project',priority:text(priority,'优先级'),description:text(description,'问题陈述'),richText:{description:richDescription},status:'',summary:'',result:'',impact:'',closed:false,closedAt:'',outcome:'',comments:[],customSections:[],tagIds:[],planNodes:[],materials:[]};
   project.flow=readProjectFlow(project);setCurrentFlowNode(project,'start');
   const relation=createChildRelation({...data,projects:[...data.projects,project]},parentId,id,{id:relationId,context,richContext});
   return {project,relation};

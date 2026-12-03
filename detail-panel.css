@@ -15,6 +15,8 @@
 .page-heading #loadCaption:empty{display:none}
 .app-shell>.page-heading{min-height:84px;padding-top:22px;padding-bottom:16px}
 .detail-top>span{white-space:nowrap}
+#detail .detail-kind-row{flex-wrap:wrap}
+#detail .detail-created-at{font-size:10px;line-height:1.4;color:#72706a;white-space:nowrap;font-variant-numeric:tabular-nums}
 #detail .detail-top .detail-copy-link{margin-left:auto;width:auto;height:auto;min-height:26px;padding:4px 7px;font-size:11px;white-space:nowrap;color:#46647e}
 #detail .detail-top .detail-comment-shortcut{margin-left:0}
 @media(min-width:761px){.project-detail-open .workbench-view,.project-detail-open.list-view .mobile-list{right:var(--detail-width,560px)}.project-detail-open .gather-panel{left:calc((100% - var(--detail-width,560px))/2);max-width:calc(100% - var(--detail-width,560px) - 28px)}}

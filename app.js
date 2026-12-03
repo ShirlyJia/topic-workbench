@@ -13,7 +13,7 @@ import {mountBoardSyncStatus} from './board-sync-view.js?v=20261130-shell-retry'
 import {findScheduleConflicts,findContentOverlaps} from './workbench-review.js?v=20261102-workdays';
 import { enrichWorkbench, isClosedProject, sortProjectsByPriority, collectDirectionResults, syncFrameBoards } from './workbench-model.js';
 import { createWorkbenchViews, colorControl } from './workbench-views.js?v=20261102-results';
-import { createPersistence } from './persistence.js?v=20261030-comment-interactions';
+import { createPersistence } from './persistence.js?v=20261203-created-at';
 import { detachSourceMetadata } from './source-detach.js';
 import { displayPriority, visibleNodes, nodeStatus, displayDescription } from './presentation.js';
 import {boardPublication, deployment, storageKey, useBoardEdition} from './deployment-config.js?v=20261105-editions';
@@ -32,7 +32,7 @@ import {previewDeliveryUndo, applyDeliveryUndo} from './delivery-undo.js';
 import {resizeFrameBounds, frameResizeEdges, frameEdgeNames} from './frame-resize.js';
 import {mountDetailResize} from './detail-panel.js';
 import {wheelDelta, enclosedFrameIds, frameContainsCard, moveSelection, centeredCanvasView} from './canvas-gesture.js?v=20261102-nested-frames';
-import {childBadgeMarkup, childProjectRows, childTreeMarkup, childSectionActionsMarkup, createChildProject, parentProjectHintMarkup, parentCardMarkup} from './child-projects.js?v=20261030-direction2';
+import {childBadgeMarkup, childProjectRows, childTreeMarkup, childSectionActionsMarkup, createChildProject, parentProjectHintMarkup, parentCardMarkup} from './child-projects.js?v=20261203-created-at';
 import {detailNavigationMarkup,bindDetailNavigation} from './detail-navigation.js?v=20261119-detail-nav';
 import {applyProfessionalColors, colorPickerMarkup, DEFAULT_TAG_COLOR, frameColorVisual, installColorPickers, tagColorStyle} from './color-presets.js?v=20261030-detail';
 import {moveFramesToEdge} from './frame-layers.js';
@@ -732,6 +732,16 @@ function topicDirectionField(project,editable){
   }
   return '<label class="topic-direction-field"><span>议题方向</span><select data-inline="topicDirection" aria-label="议题方向">'+topicDirectionOptions(project.topicDirection)+'</select></label>';
 }
+function projectCreatedAtMarkup(value){
+  if(!value)return '';
+  const date=new Date(value);
+  if(!Number.isFinite(date.getTime()))return '';
+  const {year,month,day,hour,minute}=Object.fromEntries(
+    publicationClock.formatToParts(date).map(({type,value})=>[type,value])
+  );
+  const dayLabel=`${year}-${month}-${day}`;
+  return `<time class="detail-created-at" datetime="${date.toISOString()}" title="创建于 ${dayLabel} ${hour}:${minute}（北京时间）">创建于 ${dayLabel}</time>`;
+}
 function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,updateURL=true,center=false}={}){
   if(meetingsOpen&&!closeMeetingPage({push:false}))return;
   if(canvasEditor?.clear()===false)return;
@@ -747,7 +757,7 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
     canLocate:!isClosedProject(p)&&(mobile()||projectInstances(pid).length>0),locationLabel:mobile()?'在项目列表定位':'在画板定位',placement:instance,
     restoreMarkup:maintainer?detailRestoreMenu(p,availableSections):''});
   const parentHint=parentProjectHintMarkup(p.id,state);
-  let html='<div class="detail-title-tools"><div class="detail-kind-row"><label class="kind-select"><select data-inline="kind" aria-label="项目类型"><option value="project"'+(p.kind!=='direction'?' selected':'')+'>项目</option><option value="direction"'+(p.kind==='direction'?' selected':'')+'>长期方向</option></select></label>'+(parentHint?'<span class="detail-child-label">子项目</span>':'')+'</div>'+navigation+'</div>';
+  let html='<div class="detail-title-tools"><div class="detail-kind-row"><label class="kind-select"><select data-inline="kind" aria-label="项目类型"><option value="project"'+(p.kind!=='direction'?' selected':'')+'>项目</option><option value="direction"'+(p.kind==='direction'?' selected':'')+'>长期方向</option></select></label>'+(parentHint?'<span class="detail-child-label">子项目</span>':'')+projectCreatedAtMarkup(p.createdAt)+'</div>'+navigation+'</div>';
   html+=parentHint+'<div class="project-title-editor">'+inlineText('name','项目标题',p.name,{title:true,rows:1,autogrow:true})+'<button type="button" data-edit-project-title aria-label="修改项目标题">✎ 改标题</button></div>';
   html+='<div class="detail-edit-properties"><label><span>优先级</span>'+priorityControl(p)+'</label>'+topicDirectionField(p,maintainer)+assigneeFieldMarkup(projectAssignees(p),maintainer)+'<label class="free-status"><span>结果状态</span><input class="inline-input" data-inline="outcome" aria-label="结果状态" value="'+esc(p.outcome||'')+'" placeholder="自由填写"></label><label class="lifecycle-control"><span>项目状态</span><select data-project-lifecycle aria-label="项目状态">'+Object.entries(lifecycleLabels).map(([value,label])=>'<option value="'+value+'"'+(projectLifecycle(p)===value?' selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
   html+=flowMarkup(p)+lifecycleLog(p);
@@ -812,7 +822,7 @@ function projectEditor(pid=null){
       if(pid)Object.assign(byId[pid],values);
       else{
         nextId=uid('project');
-        const project={id:nextId,...values,status:'',summary:'',result:'',impact:'',closed:false,closedAt:'',comments:[],customSections:[],tagIds:[],planNodes:[],materials:[]};
+        const project={id:nextId,...values,createdAt:new Date().toISOString(),status:'',summary:'',result:'',impact:'',closed:false,closedAt:'',comments:[],customSections:[],tagIds:[],planNodes:[],materials:[]};
         project.flow=readProjectFlow(project);setCurrentFlowNode(project,'start');
         if(creatingHistory)applyLifecycleForm(project,form);
         state.projects.push(project);

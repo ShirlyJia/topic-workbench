@@ -156,7 +156,7 @@ export function createPersistence({ key = 'topic-workbench-v2', onStatus } = {})
       const path = `projects[${index}]`;
       text(project.name, `${path}.name`);
       references(project.tagIds, tagIds, `${path}.tagIds`);
-      optionalStrings(project, ['kind', 'priority', 'status', 'summary', 'description', 'result', 'outcome', 'closedAt', 'impact', 'commentDraft', 'commentAuthor'], path);
+      optionalStrings(project, ['kind', 'priority', 'status', 'summary', 'description', 'result', 'outcome', 'createdAt', 'closedAt', 'impact', 'commentDraft', 'commentAuthor'], path);
       const validateAssignee = (assignee, assigneePath) => {
         record(assignee, assigneePath);
         text(assignee.name, `${assigneePath}.name`);
