@@ -732,15 +732,22 @@ function topicDirectionField(project,editable){
   }
   return '<label class="topic-direction-field"><span>议题方向</span><select data-inline="topicDirection" aria-label="议题方向">'+topicDirectionOptions(project.topicDirection)+'</select></label>';
 }
-function projectCreatedAtMarkup(value){
+function projectCreatedAtInput(value){
   if(!value)return '';
   const date=new Date(value);
   if(!Number.isFinite(date.getTime()))return '';
   const {year,month,day,hour,minute}=Object.fromEntries(
     publicationClock.formatToParts(date).map(({type,value})=>[type,value])
   );
-  const dayLabel=`${year}-${month}-${day}`;
-  return `<time class="detail-created-at" datetime="${date.toISOString()}" title="创建于 ${dayLabel} ${hour}:${minute}（北京时间）">创建于 ${dayLabel}</time>`;
+  return `${year.padStart(4,'0')}-${month}-${day}T${hour}:${minute}`;
+}
+function projectCreatedAtMarkup(value,editable){
+  const local=projectCreatedAtInput(value);
+  const label=local?`创建于 ${local.replace('T',' ')}（北京时间）`:'补填创建时间';
+  const time=local?`<time class="detail-created-at" datetime="${esc(value)}" title="${label}">创建于 ${local.split('T')[0]}</time>`:'';
+  if(!editable)return time;
+  const action=local?`修改创建时间 · ${label}`:label;
+  return `<button type="button" class="detail-created-at" data-edit-created-at aria-label="${action}" title="${action}">${time||label}</button>`;
 }
 function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,updateURL=true,center=false}={}){
   if(meetingsOpen&&!closeMeetingPage({push:false}))return;
@@ -757,7 +764,7 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
     canLocate:!isClosedProject(p)&&(mobile()||projectInstances(pid).length>0),locationLabel:mobile()?'在项目列表定位':'在画板定位',placement:instance,
     restoreMarkup:maintainer?detailRestoreMenu(p,availableSections):''});
   const parentHint=parentProjectHintMarkup(p.id,state);
-  let html='<div class="detail-title-tools"><div class="detail-kind-row"><label class="kind-select"><select data-inline="kind" aria-label="项目类型"><option value="project"'+(p.kind!=='direction'?' selected':'')+'>项目</option><option value="direction"'+(p.kind==='direction'?' selected':'')+'>长期方向</option></select></label>'+(parentHint?'<span class="detail-child-label">子项目</span>':'')+projectCreatedAtMarkup(p.createdAt)+'</div>'+navigation+'</div>';
+  let html='<div class="detail-title-tools"><div class="detail-kind-row"><label class="kind-select"><select data-inline="kind" aria-label="项目类型"><option value="project"'+(p.kind!=='direction'?' selected':'')+'>项目</option><option value="direction"'+(p.kind==='direction'?' selected':'')+'>长期方向</option></select></label>'+(parentHint?'<span class="detail-child-label">子项目</span>':'')+projectCreatedAtMarkup(p.createdAt,maintainer)+'</div>'+navigation+'</div>';
   html+=parentHint+'<div class="project-title-editor">'+inlineText('name','项目标题',p.name,{title:true,rows:1,autogrow:true})+'<button type="button" data-edit-project-title aria-label="修改项目标题">✎ 改标题</button></div>';
   html+='<div class="detail-edit-properties"><label><span>优先级</span>'+priorityControl(p)+'</label>'+topicDirectionField(p,maintainer)+assigneeFieldMarkup(projectAssignees(p),maintainer)+'<label class="free-status"><span>结果状态</span><input class="inline-input" data-inline="outcome" aria-label="结果状态" value="'+esc(p.outcome||'')+'" placeholder="自由填写"></label><label class="lifecycle-control"><span>项目状态</span><select data-project-lifecycle aria-label="项目状态">'+Object.entries(lifecycleLabels).map(([value,label])=>'<option value="'+value+'"'+(projectLifecycle(p)===value?' selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
   html+=flowMarkup(p)+lifecycleLog(p);
@@ -806,6 +813,26 @@ function applyLifecycleForm(project,form){
 function lifecycleEditor(pid,kind){
   const p=byId[pid];if(!p)return;
   editor('更新项目状态',lifecycleFields(kind,p),form=>{const ok=mutate(()=>applyLifecycleForm(byId[pid],form),'项目状态已更新',{rollbackOnSaveFailure:true});if(ok&&state.display==='results')workbench?.setHistoryFilter(form.get('recordLifecycle'));return ok;});
+}
+function projectCreatedAtEditor(pid){
+  const initial=projectCreatedAtInput(byId[pid]?.createdAt);
+  editor(initial?'修改创建时间':'补填创建时间',field('createdAt','创建时间（北京时间）',initial,'datetime-local'),form=>{
+    const local=form.get('createdAt');
+    if(local===initial)return true;
+    const project=byId[pid];
+    if(!project)throw Error('项目已不存在。');
+    let timestamp='';
+    if(local){
+      const date=new Date(local+'+08:00');
+      if(!Number.isFinite(date.getTime()))throw Error('请填写有效的创建时间。');
+      timestamp=date.toISOString();
+      if(projectCreatedAtInput(timestamp)!==local)throw Error('请填写有效的创建时间。');
+    }
+    return mutate(()=>{
+      if(timestamp)project.createdAt=timestamp;
+      else delete project.createdAt;
+    },'创建时间已更新',{rollbackOnSaveFailure:true});
+  });
 }
 document.addEventListener('click',e=>{const button=e.target.closest('[data-select-freeze-comment]');if(!button||!canMaintain()||!flushInline())return;lifecycleEditor(button.dataset.selectFreezeComment,'frozen');const picker=$('editorFields').querySelector('[data-freeze-comment-picker]');if(picker)picker.open=true;});
 document.addEventListener('change',e=>{if(e.target.matches('[name="recordLifecycle"]'))$('editorFields').querySelectorAll('[data-lifecycle-fields]').forEach(section=>section.hidden=!section.dataset.lifecycleFields.split(' ').includes(e.target.value));});
@@ -1142,9 +1169,10 @@ function bindProjectContent(){
     $('commentForm')?.querySelector('[data-inline="commentDraft"]').focus();
   });
   $('detailBody').addEventListener('click',e=>{
-    const action=e.target.closest('[data-edit-project-title],[data-section-rename],[data-move-section],[data-hide-section],[data-restore-section],[data-toggle-closed],[data-delete-section],[data-delete-comment],[data-pin-comment],[data-action="section-add"]');if(!action)return;if(!flushInline())return;
+    const action=e.target.closest('[data-edit-project-title],[data-edit-created-at],[data-section-rename],[data-move-section],[data-hide-section],[data-restore-section],[data-toggle-closed],[data-delete-section],[data-delete-comment],[data-pin-comment],[data-action="section-add"]');if(!action)return;if(!flushInline())return;
     const p=byId[state.detail],pid=p.id;
     if(action.hasAttribute('data-edit-project-title')){const title=$('detailBody').querySelector('[data-inline="name"]');title?.focus();title?.select();return;}
+    if(action.hasAttribute('data-edit-created-at')){projectCreatedAtEditor(pid);return;}
     if(action.hasAttribute('data-section-rename')){focusDetailSection(action.dataset.sectionRename,true);return;}
     if(action.hasAttribute('data-move-section')){const key=action.dataset.moveSection,step=Number(action.dataset.step),keys=[...$('detailBody').querySelectorAll('[data-detail-section]')].map(el=>el.dataset.detailSection);mutate(()=>moveDetailSection(p,key,step,keys));focusDetailSection(key);return;}
     if(action.hasAttribute('data-hide-section')){const key=action.dataset.hideSection,title=detailSectionTitle(p,key),keys=[...$('detailBody').querySelectorAll('[data-detail-section]')].map(el=>el.dataset.detailSection),index=keys.indexOf(key),next=keys[index+1]||keys[index-1];if(mutate(()=>setDetailSectionHidden(p,key,true))){focusDetailSection(next);detailUndo('已隐藏「'+title+'」，内容保留',()=>{if(!flushInline()||!byId[pid])return;mutate(()=>setDetailSectionHidden(byId[pid],key,false),'栏目已加回');if(state.detail===pid)focusDetailSection(key);});}return;}

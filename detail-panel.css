@@ -16,7 +16,10 @@
 .app-shell>.page-heading{min-height:84px;padding-top:22px;padding-bottom:16px}
 .detail-top>span{white-space:nowrap}
 #detail .detail-kind-row{flex-wrap:wrap}
-#detail .detail-created-at{font-size:10px;line-height:1.4;color:#72706a;white-space:nowrap;font-variant-numeric:tabular-nums}
+#detail .detail-created-at,#editorFields input[name="createdAt"]{--date-ink:#72706a}
+#detail .detail-created-at{font-size:10px;line-height:1.4;color:var(--date-ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+#detail button.detail-created-at{min-height:24px;padding:0 3px;border-radius:3px}
+#detail button.detail-created-at:hover{text-decoration:underline;text-underline-offset:2px}
 #detail .detail-top .detail-copy-link{margin-left:auto;width:auto;height:auto;min-height:26px;padding:4px 7px;font-size:11px;white-space:nowrap;color:#46647e}
 #detail .detail-top .detail-comment-shortcut{margin-left:0}
 @media(min-width:761px){.project-detail-open .workbench-view,.project-detail-open.list-view .mobile-list{right:var(--detail-width,560px)}.project-detail-open .gather-panel{left:calc((100% - var(--detail-width,560px))/2);max-width:calc(100% - var(--detail-width,560px) - 28px)}}
