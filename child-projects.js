@@ -1,5 +1,6 @@
 import {readProjectFlow,setCurrentFlowNode} from './project-flow.js';
 import {isClosedProject} from './workbench-model.js';
+import {todayDate} from './delivery-model.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const treeIcon='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="7.5" y="2" width="5" height="4" rx="1"/><path d="M10 6v4M4 13v-3h12v3"/><rect x="1.5" y="13" width="5" height="4" rx="1"/><rect x="13.5" y="13" width="5" height="4" rx="1"/></svg>';
@@ -94,7 +95,7 @@ export function createChildProject(data,parentId,{id,relationId,name,description
   if(!data.projects.some(p=>p.id===parentId))throw Error('所属主项目不存在');
   if(data.projects.some(p=>p.id===id))throw Error('项目标识重复');
   if(typeof richDescription!=='string')throw Error('问题陈述格式无效');
-  const project={id,name:text(name,'标题',{required:true,max:180}),createdAt:new Date().toISOString(),kind:'project',priority:text(priority,'优先级'),description:text(description,'问题陈述'),richText:{description:richDescription},status:'',summary:'',result:'',impact:'',closed:false,closedAt:'',outcome:'',comments:[],customSections:[],tagIds:[],planNodes:[],materials:[]};
+  const project={id,name:text(name,'标题',{required:true,max:180}),createdAt:todayDate(),kind:'project',priority:text(priority,'优先级'),description:text(description,'问题陈述'),richText:{description:richDescription},status:'',summary:'',result:'',impact:'',closed:false,closedAt:'',outcome:'',comments:[],customSections:[],tagIds:[],planNodes:[],materials:[]};
   project.flow=readProjectFlow(project);setCurrentFlowNode(project,'start');
   const relation=createChildRelation({...data,projects:[...data.projects,project]},parentId,id,{id:relationId,context,richContext});
   return {project,relation};

@@ -25,14 +25,14 @@ import {freezeCommentPickerMarkup,mountFreezeCommentPickers} from './freeze-comm
 import {projectLifecycle,isHistoryProject,lifecycleLabels,lifecycleField,lifecycleConclusionLabel,lifecycleDate} from './project-lifecycle.js';
 import {readProjectFlow, setCurrentFlowNode, setProjectClosed, setProjectLifecycle} from './project-flow.js';
 import {flowMarkup, mountProjectFlow} from './project-flow-view.js?v=20261125-autosave';
-import {reconcileDelivery, recordDeliveryLifecycle, deliveryCases, todayDate} from './delivery-model.js';
+import {reconcileDelivery, recordDeliveryLifecycle, deliveryCases, isDeliveryDate, todayDate} from './delivery-model.js';
 import {deliveryCardMarkup, deliveryPlanMarkup} from './delivery-view.js';
 import {createDeliveryController} from './delivery-controller.js?v=20261030-dates';
 import {previewDeliveryUndo, applyDeliveryUndo} from './delivery-undo.js';
 import {resizeFrameBounds, frameResizeEdges, frameEdgeNames} from './frame-resize.js';
 import {mountDetailResize} from './detail-panel.js';
 import {wheelDelta, enclosedFrameIds, frameContainsCard, moveSelection, centeredCanvasView} from './canvas-gesture.js?v=20261102-nested-frames';
-import {childBadgeMarkup, childProjectRows, childTreeMarkup, childSectionActionsMarkup, createChildProject, parentProjectHintMarkup, parentCardMarkup} from './child-projects.js?v=20261203-created-at';
+import {childBadgeMarkup, childProjectRows, childTreeMarkup, childSectionActionsMarkup, createChildProject, parentProjectHintMarkup, parentCardMarkup} from './child-projects.js?v=20261203-created-date';
 import {detailNavigationMarkup,bindDetailNavigation} from './detail-navigation.js?v=20261119-detail-nav';
 import {applyProfessionalColors, colorPickerMarkup, DEFAULT_TAG_COLOR, frameColorVisual, installColorPickers, tagColorStyle} from './color-presets.js?v=20261030-detail';
 import {moveFramesToEdge} from './frame-layers.js';
@@ -732,22 +732,18 @@ function topicDirectionField(project,editable){
   }
   return '<label class="topic-direction-field"><span>议题方向</span><select data-inline="topicDirection" aria-label="议题方向">'+topicDirectionOptions(project.topicDirection)+'</select></label>';
 }
-function projectCreatedAtInput(value){
-  if(!value)return '';
-  const date=new Date(value);
-  if(!Number.isFinite(date.getTime()))return '';
-  const {year,month,day,hour,minute}=Object.fromEntries(
-    publicationClock.formatToParts(date).map(({type,value})=>[type,value])
-  );
-  return `${year.padStart(4,'0')}-${month}-${day}T${hour}:${minute}`;
+function projectCreatedDate(value){
+  if(dateOnly(value)===value)return isDeliveryDate(value)?value:'';
+  const timestamp=Date.parse(value);
+  return Number.isFinite(timestamp)?todayDate(timestamp):'';
 }
 function projectCreatedAtMarkup(value,editable){
-  const local=projectCreatedAtInput(value);
-  const label=local?`创建于 ${local.replace('T',' ')}（北京时间）`:'补填创建时间';
-  const time=local?`<time class="detail-created-at" datetime="${esc(value)}" title="${label}">创建于 ${local.split('T')[0]}</time>`:'';
+  const date=projectCreatedDate(value);
+  const label=date?`创建于 ${date}`:'补填创建日期';
+  const time=date?`<time class="detail-created-at" datetime="${esc(date)}">${esc(label)}</time>`:'';
   if(!editable)return time;
-  const action=local?`修改创建时间 · ${label}`:label;
-  return `<button type="button" class="detail-created-at" data-edit-created-at aria-label="${action}" title="${action}">${time||label}</button>`;
+  const action=date?`修改创建日期 · ${label}`:label;
+  return `<button type="button" class="detail-created-at" data-edit-created-at aria-label="${esc(action)}" title="${esc(action)}">${time||label}</button>`;
 }
 function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,updateURL=true,center=false}={}){
   if(meetingsOpen&&!closeMeetingPage({push:false}))return;
@@ -815,23 +811,17 @@ function lifecycleEditor(pid,kind){
   editor('更新项目状态',lifecycleFields(kind,p),form=>{const ok=mutate(()=>applyLifecycleForm(byId[pid],form),'项目状态已更新',{rollbackOnSaveFailure:true});if(ok&&state.display==='results')workbench?.setHistoryFilter(form.get('recordLifecycle'));return ok;});
 }
 function projectCreatedAtEditor(pid){
-  const initial=projectCreatedAtInput(byId[pid]?.createdAt);
-  editor(initial?'修改创建时间':'补填创建时间',field('createdAt','创建时间（北京时间）',initial,'datetime-local'),form=>{
-    const local=form.get('createdAt');
-    if(local===initial)return true;
+  const initial=projectCreatedDate(byId[pid]?.createdAt);
+  editor(initial?'修改创建日期':'补填创建日期',field('createdAt','创建日期',initial,'date'),form=>{
+    const date=form.get('createdAt');
+    if(date===initial)return true;
     const project=byId[pid];
     if(!project)throw Error('项目已不存在。');
-    let timestamp='';
-    if(local){
-      const date=new Date(local+'+08:00');
-      if(!Number.isFinite(date.getTime()))throw Error('请填写有效的创建时间。');
-      timestamp=date.toISOString();
-      if(projectCreatedAtInput(timestamp)!==local)throw Error('请填写有效的创建时间。');
-    }
+    if(date&&!isDeliveryDate(date))throw Error('请填写有效的创建日期。');
     return mutate(()=>{
-      if(timestamp)project.createdAt=timestamp;
+      if(date)project.createdAt=date;
       else delete project.createdAt;
-    },'创建时间已更新',{rollbackOnSaveFailure:true});
+    },'创建日期已更新',{rollbackOnSaveFailure:true});
   });
 }
 document.addEventListener('click',e=>{const button=e.target.closest('[data-select-freeze-comment]');if(!button||!canMaintain()||!flushInline())return;lifecycleEditor(button.dataset.selectFreezeComment,'frozen');const picker=$('editorFields').querySelector('[data-freeze-comment-picker]');if(picker)picker.open=true;});
@@ -849,7 +839,7 @@ function projectEditor(pid=null){
       if(pid)Object.assign(byId[pid],values);
       else{
         nextId=uid('project');
-        const project={id:nextId,...values,createdAt:new Date().toISOString(),status:'',summary:'',result:'',impact:'',closed:false,closedAt:'',comments:[],customSections:[],tagIds:[],planNodes:[],materials:[]};
+        const project={id:nextId,...values,createdAt:todayDate(),status:'',summary:'',result:'',impact:'',closed:false,closedAt:'',comments:[],customSections:[],tagIds:[],planNodes:[],materials:[]};
         project.flow=readProjectFlow(project);setCurrentFlowNode(project,'start');
         if(creatingHistory)applyLifecycleForm(project,form);
         state.projects.push(project);
