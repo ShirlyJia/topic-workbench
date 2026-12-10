@@ -2,8 +2,8 @@ import {readProjectFlow, renameFlowNode, insertFlowNode, removeFlowNode, moveFlo
 import {isFlowMemberRef} from './project-assignee.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const titleWidth = value => Math.max(28, Math.min(190, [...String(value)].reduce((sum,c)=>sum+(/[\u0000-\u00ff]/.test(c)?7:13),0)+4));
-const ellipsis='<span aria-hidden="true">···</span>';
+const titleWidth = value => Math.max(28, Math.min(190, [...String(value)].reduce((sum,c)=>sum+(/[\u0000-\u00ff]/.test(c)?6:12),0)+4));
+const ellipsis='<span class="flow-menu-dots" aria-hidden="true"></span>';
 const dot='<span class="flow-dot" aria-hidden="true"></span>';
 
 function flowOwners(node,editable) {
@@ -33,7 +33,7 @@ function contents(project,editable) {
     (editable?'<div id="projectFlowSettings" class="flow-options" popover="manual" role="dialog" aria-labelledby="projectFlowSettingsTitle" hidden></div><p class="flow-save-error" role="status" hidden></p>':'');
 }
 
-function settingsMarkup(node,index,total,current,manage) {
+function settingsMarkup(node,index,total,current) {
   const id=esc(node.id),people=node.assignees||[],linked=people.some(person=>isFlowMemberRef(person.ref));
   const owners=esc(people.map(person=>person.name).join('、'));
   return '<header class="flow-settings-head"><h3 id="projectFlowSettingsTitle">'+esc(node.title)+'</h3>'+
@@ -44,12 +44,12 @@ function settingsMarkup(node,index,total,current,manage) {
     '<label class="flow-setting flow-reminder-setting"><span><span class="flow-setting-title">飞书提醒</span>'+
       '<small id="projectFlowReminderHint">'+(linked?'进入此节点时通知负责人':'选择飞书成员后可开启')+'</small></span>'+
       '<input type="checkbox" role="switch" aria-label="进入时飞书提醒" aria-describedby="projectFlowReminderHint" data-flow-reminder="'+id+'"'+(node.notifyOnEntry?' checked':'')+(linked?'':' disabled')+'></label>'+
-    '<details class="flow-management"'+(manage?' open':'')+'><summary>节点管理</summary><div class="flow-management-actions">'+
-      '<button type="button" data-flow-rename="'+id+'">重命名</button><button type="button" data-flow-add="'+id+'">添加下一节点</button>'+
+    '<div class="flow-node-actions"><div class="flow-edit-actions" role="group" aria-label="节点操作">'+
+      '<button type="button" data-flow-rename="'+id+'">改名</button><button type="button" data-flow-add="'+id+'">添加下一节点</button>'+
       '<button type="button" data-flow-move="'+id+'" data-step="-1"'+(index===0?' disabled':'')+'>前移</button>'+
       '<button type="button" data-flow-move="'+id+'" data-step="1"'+(index===total-1?' disabled':'')+'>后移</button></div>'+
-      '<label class="flow-setting flow-ending-setting" title="进入此节点时结束项目"><span>设为结束节点</span><input type="checkbox" data-flow-closing="'+id+'"'+(node.closesProject?' checked':'')+'></label>'+
-      '<button type="button" class="flow-remove-button" data-flow-remove="'+id+'">删除节点</button></details>';
+      '<div class="flow-action-footer"><label class="flow-setting flow-ending-setting" title="进入此节点时结束项目"><input type="checkbox" data-flow-closing="'+id+'"'+(node.closesProject?' checked':'')+'><span>结束节点</span></label>'+
+      '<button type="button" class="flow-remove-button" data-flow-remove="'+id+'">删除节点</button></div></div>';
 }
 
 export function flowMarkup(project,{editable=true}={}) {
@@ -63,7 +63,7 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
   const owner=host.dataset.projectFlow, controller=new AbortController();
   let committing=false, destroyed=false, dragging=null, saveTimer;
   const project=()=>{const value=getProject();return value?.id===owner?value:null;};
-  const listen=(name,fn,options)=>host.addEventListener(name,fn,{...options,signal:controller.signal});
+  const listen=(name,fn)=>host.addEventListener(name,fn,{signal:controller.signal});
   const error=message=>{const target=host.querySelector('.flow-save-error');if(target){target.textContent=message;target.hidden=!message;}if(message)toast(message);};
   const settings=()=>host.querySelector('.flow-options');
   const optionButton=id=>[...host.querySelectorAll('[data-flow-options]')].find(button=>button.dataset.flowOptions===id);
@@ -130,8 +130,9 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     const panel=settings(),keepOpen=!panel.hidden&&panel.dataset.node===id;
     const saved=change('move',id,p=>moveFlowNode(p,id,next),{focus:keepOpen?null:id});
     if(saved&&keepOpen){
-      showOptions(id,{manage:true});
-      const nextAction=settings().querySelector('[data-step="'+step+'"]:enabled')||settings().querySelector('summary');
+      showOptions(id);
+      const panel=settings();
+      const nextAction=panel.querySelector('[data-step="'+step+'"]:enabled')||panel.querySelector('[data-flow-move]:enabled');
       nextAction?.focus({preventScroll:true});
     }
     return saved;
@@ -158,7 +159,7 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     const viewport=window.visualViewport,padding=10,gap=6;
     const left=(viewport?.offsetLeft||0)+padding,top=(viewport?.offsetTop||0)+padding;
     const right=left+(viewport?.width||innerWidth)-2*padding,bottom=top+(viewport?.height||innerHeight)-2*padding;
-    const width=Math.min(286,right-left);
+    const width=Math.min(262,right-left);
     const nodeLeft=trigger.closest('[data-flow-node]').getBoundingClientRect().left;
     panel.style.width=width+'px';
     panel.style.left=Math.max(left,Math.min(Math.max(nodeLeft,rail.left),right-width))+'px';
@@ -168,7 +169,7 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     const y=placeBelow?anchor.bottom+gap:anchor.top-gap-panel.offsetHeight;
     panel.style.top=Math.max(top,Math.min(y,bottom-panel.offsetHeight))+'px';
   }
-  function showOptions(id,{focus=false,manage=false}={}) {
+  function showOptions(id,{focus=false}={}) {
     const value=project(),trigger=optionButton(id);
     if(!value||!trigger)return;
     const flow=readProjectFlow(value),index=flow.nodes.findIndex(node=>node.id===id);
@@ -176,7 +177,7 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     closeOptions();
     const panel=settings();
     panel.dataset.node=id;
-    panel.innerHTML=settingsMarkup(flow.nodes[index],index,flow.nodes.length,id===flow.currentId,manage);
+    panel.innerHTML=settingsMarkup(flow.nodes[index],index,flow.nodes.length,id===flow.currentId);
     trigger.scrollIntoView({block:'nearest',inline:'nearest'});
     panel.hidden=false;
     if(typeof panel.showPopover==='function')panel.showPopover();
@@ -247,7 +248,7 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     const reminder=input.hasAttribute('data-flow-reminder'),id=reminder?input.dataset.flowReminder:input.dataset.flowClosing;
     const update=reminder?setFlowNodeReminder:setFlowNodeClosing;
     if(change(reminder?'reminder':'closing',id,p=>update(p,id,checked))){
-      showOptions(id,{manage:!reminder});
+      showOptions(id);
       settings().querySelector(reminder?'[data-flow-reminder]':'[data-flow-closing]')?.focus({preventScroll:true});
     }else input.checked=!checked;
   });
@@ -269,7 +270,6 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     if(target&&target!==id&&index>=0)change('move',id,p=>moveFlowNode(p,id,index),{focus:id});
   });
   listen('dragend',()=>{dragging=null;host.querySelectorAll('.dragging,.drop-target').forEach(el=>el.classList.remove('dragging','drop-target'));});
-  listen('toggle',event=>{if(event.target.matches?.('.flow-management'))positionOptions();},{capture:true});
   const signal=controller.signal;
   function dismissOutside(event){
     const panel=settings(),target=event.target;

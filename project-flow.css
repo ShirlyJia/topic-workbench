@@ -1,5 +1,5 @@
 /* Project steps and the settings anchored to the selected step. */
-.project-flow{position:relative;min-width:0;margin:3px 0 9px;color:#606960;font-size:12px}
+.project-flow{position:relative;min-width:0;margin:3px 0 9px;color:#606960;font-size:11px}
 .flow-rail{--flow-gap:14px;display:flex;align-items:center;gap:var(--flow-gap);max-width:100%;overflow-x:auto;padding:3px 1px 5px;scrollbar-width:thin;scrollbar-color:#e3e6df transparent}
 .flow-node,.flow-add-slot{position:relative;flex:none}
 .flow-node:has(+.flow-node)::after{content:"";position:absolute;top:50%;left:100%;width:var(--flow-gap);height:1px;background:#dee3db;pointer-events:none}
@@ -9,12 +9,13 @@
 .project-flow button{font:inherit}
 .project-flow .flow-dot-button,.project-flow .flow-options-toggle{display:grid;place-items:center;flex:none;padding:0;border:0;border-radius:4px;background:transparent;color:#68746a;cursor:pointer}
 .project-flow .flow-dot-button{width:25px;height:29px}
-.project-flow .flow-options-toggle{width:27px;height:26px;margin-left:1px;font-size:16px;line-height:1;letter-spacing:.65px}
+.project-flow .flow-options-toggle{width:27px;height:26px;margin-left:1px}
+.flow-menu-dots{width:2px;height:2px;border-radius:50%;background:currentColor;box-shadow:-3px 0 currentColor,3px 0 currentColor}
 .project-flow .flow-dot-button:hover,.project-flow .flow-options-toggle:is(:hover,[aria-expanded=true]){background:#e4ebe2;color:#36553c}
 .flow-dot{width:8px;height:8px;border:1px solid #a6b3a6;border-radius:50%;background:#fff;flex:none}
 .flow-node.passed .flow-dot{background:#aebcaf;border-color:#aebcaf}
 .flow-node.current .flow-dot{background:#618465;border-color:#618465;box-shadow:0 0 0 3px #6184651f}
-.project-flow .flow-title{display:block;min-width:28px;max-width:190px;padding:0 2px;margin:0;border:0;border-radius:2px;background:transparent;color:inherit;font:inherit;font-weight:550;line-height:27px;outline:0;box-shadow:none}
+.project-flow .flow-title{display:block;min-width:28px;max-width:190px;padding:0 2px;margin:0;border:0;border-radius:2px;background:transparent;color:inherit;font:inherit;font-weight:500;line-height:27px;outline:0;box-shadow:none}
 .project-flow .flow-title:focus{background:#fff;box-shadow:inset 0 -1px #8ca78f}
 .project-flow .flow-title[aria-invalid=true]{box-shadow:inset 0 -1px #b96f61}
 .flow-node-label{display:flex;align-items:center;gap:8px;max-width:215px;padding:4px 7px;overflow-wrap:anywhere;font-weight:550}
@@ -23,51 +24,49 @@
 .project-flow button.flow-owners:hover{background:#dfe9e0;color:#344e3b}
 .project-flow .flow-add-button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:32px;padding:0 8px;border:0;border-radius:5px;background:transparent;color:#59685d;cursor:pointer;white-space:nowrap}
 .project-flow .flow-add-button:hover{background:#edf2ed;color:#345039}
-.flow-add-button [aria-hidden]{font-size:17px;line-height:1}
-.project-flow :is(button,summary,input[type=checkbox]):focus-visible{outline:2px solid #6b9180;outline-offset:1px}
+.flow-add-button [aria-hidden]{font-size:14px;line-height:1}
+.project-flow :is(button,input[type=checkbox]):focus-visible{outline:2px solid #6b9180;outline-offset:1px}
 .flow-save-error{margin:3px 2px;color:#a05c4d;font-size:11px;line-height:1.5}
 .project-flow [hidden]{display:none!important}
 .flow-node.dragging{opacity:.45}
 .flow-node.drop-target .flow-pill{outline:1px dashed #7e9e80;outline-offset:2px}
 
-.project-flow .flow-options{position:fixed;inset:auto;box-sizing:border-box;width:286px;margin:0;padding:7px;border:1px solid #dce5de;border-radius:9px;background:#fff;color:#354238;box-shadow:0 6px 18px #283d2d16;overflow:auto;scrollbar-width:thin;z-index:95}
+.project-flow .flow-options{position:fixed;inset:auto;box-sizing:border-box;width:262px;margin:0;padding:7px;border:1px solid #dce5de;border-radius:9px;background:#fff;color:#354238;box-shadow:0 6px 18px #283d2d16;overflow:auto;scrollbar-width:thin;z-index:95}
 .flow-settings-head{display:flex;align-items:center;gap:7px;min-height:31px;padding:2px 4px 7px 6px;border-bottom:1px solid #edf0eb}
-.flow-settings-head h3{flex:1;min-width:0;margin:0;color:#303d33;font-size:14px;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
+.flow-settings-head h3{flex:1;min-width:0;margin:0;color:#303d33;font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
 .flow-settings-current{flex:none;color:#54765c;font-size:10px;white-space:nowrap}
-.project-flow .flow-settings-close{flex:0 0 25px;width:25px;height:25px;padding:0;border:0;border-radius:4px;background:transparent;color:#64716a;font-size:17px;cursor:pointer}
+.project-flow .flow-settings-close{flex:0 0 25px;width:25px;height:25px;padding:0;border:0;border-radius:4px;background:transparent;color:#64716a;font-size:15px;cursor:pointer}
 .project-flow .flow-settings-close:hover{background:#edf2ee;color:#334938}
 .project-flow .flow-setting{display:flex;align-items:center;gap:9px;min-height:36px;padding:5px 7px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit}
 .project-flow .flow-owner-setting{width:100%;margin-top:4px;text-align:left;cursor:pointer}
-.project-flow .flow-owner-setting:hover,.flow-management summary:hover{background:#f1f5f0}
+.project-flow .flow-owner-setting:hover{background:#f1f5f0}
 .flow-setting-title{display:block;font-weight:600}
 .flow-owner-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#4f6b57;text-align:right;white-space:nowrap}
 .flow-setting-chevron{color:#76877b;font-size:16px;line-height:1}
-.flow-reminder-setting,.flow-ending-setting{justify-content:space-between}
-.flow-reminder-setting small{display:block;margin-top:2px;color:#6e786f;font-size:11px;line-height:1.45}
+.flow-reminder-setting{justify-content:space-between}
+.flow-reminder-setting small{display:block;margin-top:2px;color:#6e786f;font-size:10px;line-height:1.45}
 .project-flow [data-flow-reminder]{position:relative;appearance:none;flex:0 0 31px;width:31px;height:17px;margin:0;border:1px solid #a1ada1;border-radius:10px;background:#e4e9e3;cursor:pointer}
 .project-flow [data-flow-reminder]::before{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #62766542}
 .project-flow [data-flow-reminder]:checked{border-color:#52795b;background:#608966}
 .project-flow [data-flow-reminder]:checked::before{transform:translateX(14px)}
 .project-flow [data-flow-reminder]:disabled{opacity:.58;cursor:default}
-.flow-management{margin-top:5px;border-top:1px solid #edf0eb}
-.flow-management summary{display:flex;align-items:center;justify-content:space-between;min-height:32px;padding:4px 7px;border-radius:4px;color:#5b695e;list-style:none;cursor:pointer}
-.flow-management summary::-webkit-details-marker{display:none}
-.flow-management summary::after{content:"";width:6px;height:6px;margin-right:2px;border:solid #77867a;border-width:0 1px 1px 0;transform:rotate(45deg)}
-.flow-management[open] summary::after{transform:rotate(225deg)}
-.flow-management-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:1px 3px 4px}
-.project-flow .flow-management-actions button,.project-flow .flow-remove-button{min-height:30px;padding:4px 6px;border:0;border-radius:4px;background:transparent;color:#536358;text-align:left;cursor:pointer}
-.project-flow .flow-management-actions button:enabled:hover{background:#edf2ee;color:#344e3a}
-.project-flow .flow-management-actions button:disabled{color:#a3aaa3;cursor:default}
-.project-flow .flow-ending-setting{min-height:32px}
+.flow-node-actions{margin-top:5px;border-top:1px solid #edf0eb}
+.flow-edit-actions{display:flex;flex-wrap:wrap;align-items:center;gap:3px;padding:4px 2px}
+.project-flow .flow-edit-actions button,.project-flow .flow-remove-button{min-height:28px;padding:4px 7px;border:0;border-radius:4px;background:transparent;color:#536358;white-space:nowrap;cursor:pointer}
+.project-flow .flow-edit-actions button:enabled:hover{background:#edf2ee;color:#344e3a}
+.project-flow .flow-edit-actions button:disabled{color:#959f96;cursor:default}
+.flow-action-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;border-top:1px solid #edf0eb;padding-top:3px}
+.project-flow .flow-ending-setting{min-height:29px}
 .flow-ending-setting input{margin:0;accent-color:#608269}
-.project-flow .flow-remove-button{width:100%;margin-top:2px;border-top:1px solid #edf0eb;border-radius:0;color:#945849}
-.project-flow .flow-remove-button:hover{border-radius:4px;background:#faf0ed;color:#7d3e31}
+.project-flow .flow-remove-button{color:#945849}
+.project-flow .flow-remove-button:hover{background:#faf0ed;color:#7d3e31}
 @media(max-width:760px){
   .flow-rail{--flow-gap:10px}
   .flow-pill{min-height:38px}
-  .project-flow .flow-title{font-size:13px}
+  .project-flow .flow-title{font-size:12px}
   .project-flow .flow-dot-button,.project-flow .flow-options-toggle{height:31px}
   .project-flow .flow-options-toggle{width:29px}
   .flow-node+.flow-add-slot .flow-add-label{display:none}
-  .project-flow .flow-setting,.flow-management summary{min-height:40px}
+  .project-flow .flow-setting{min-height:36px}
+  .project-flow .flow-edit-actions button,.project-flow .flow-remove-button{min-height:34px}
 }
