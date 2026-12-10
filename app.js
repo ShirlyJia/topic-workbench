@@ -41,7 +41,7 @@ import {mountProjectTagPicker,projectTagTriggerMarkup,projectTagNameKey} from '.
 import {projectAssignees,assigneeListMarkup,assigneeFieldMarkup,lookupFeishuAssignees,lookupFeishuAvatars,mountAssigneePicker} from './project-assignee.js?v=20261202-assignee-retry';
 import {referenceLinesMarkup, clonePlacement, removePlacement} from './canvas-references.js?v=20261102-remove-reference';
 import {fitCardPreviews} from './card-preview.js?v=20261030-two-line-previews';
-import {createProjectList} from './project-list.js?v=20261127-topic-directions';
+import {createProjectList} from './project-list.js?v=20261210-attention-areas';
 import {directionFocusModel,directionIcon} from './direction-focus.js?v=20261030-direction2';
 import {topicDirections,topicDirectionLabel} from './topic-directions.js?v=20261127-topic-directions';
 import {createSignedComments} from './signed-comments.js?v=20261127-login-entry';
@@ -196,7 +196,7 @@ function cardElement(p,instance=null,{showCategoryTags=!instance}={}){const el=d
   const current=instance?state.instances.find(i=>i.id===instance.id):null,project=byId[p.id];if(!project||project.kind!=='direction'||instance&&!current)return;
   if(current){current.childrenExpanded=!current.childrenExpanded;save(false);}else if(expandedDirectionTrees.has(p.id))expandedDirectionTrees.delete(p.id);else expandedDirectionTrees.add(p.id);
   el.innerHTML=cardMarkup(project,{instance:current,showCategoryTags});if(instance)fitCardPreviews(world,state.frames);syncActiveProject();el.querySelector('[data-toggle-children]')?.focus({preventScroll:true});
-});el.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.target.closest('button,select,input,textarea,a,[contenteditable="true"]')){e.preventDefault();e.stopPropagation();openDetail(p.id,instance?.id);}});return el;}
+});el.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.target.closest('button,select,input,textarea,a,[contenteditable="true"]')){e.preventDefault();e.stopPropagation();openDetail(p.id,el.dataset.instance);}});return el;}
 let hoveredProject = null;
 function setHoveredProject(pid) {
   if (pid === hoveredProject) return;
@@ -687,7 +687,10 @@ function locateDetailProject(pid){
     card=cards.find(el=>el.dataset.instance===placement)||cards[0];
     if(card)centerOnBoxes([{x:card.offsetLeft,y:card.offsetTop,w:card.offsetWidth,h:card.offsetHeight}],{maxScale:1.12,persist:false});
   }else if(state.display==='list'){
-    const find=()=>[...$('mobileList').querySelectorAll('.project-card')].find(el=>el.dataset.pid===pid);
+    const find=()=>{
+      const cards=[...$('mobileList').querySelectorAll('.project-card')].filter(el=>el.dataset.pid===pid);
+      return cards.find(el=>el.dataset.instance===placement)||cards[0];
+    };
     card=find();
     if(!card&&projectList?.clearFilters()!==false){renderMobile();card=find();}
     const group=card?.closest('.project-list-group');
@@ -1406,7 +1409,7 @@ $('editorFields').addEventListener('click',e=>{
   }
 });
 
-document.addEventListener('click',e=>{const direction=e.target.closest('[data-focus-direction]');if(direction){if(clickSuppressed)return;const id=direction.dataset.focusDirection;if(!['canvas','list'].includes(state.display))navigate('canvas');setDirectionFocus(state.focusDirection===id?'':id);return;}const parent=e.target.closest('[data-card-parent]');if(parent){openDetail(parent.dataset.cardParent);return;}const child=e.target.closest('[data-open-children]');if(child&&!child.closest('#world')){showChildren(child.dataset.openChildren);return;}const b=e.target.closest('[data-open]');if(b&&!b.closest('#world'))openDetail(b.dataset.open);});
+document.addEventListener('click',e=>{const direction=e.target.closest('[data-focus-direction]');if(direction){if(clickSuppressed)return;const id=direction.dataset.focusDirection;if(!['canvas','list'].includes(state.display))navigate('canvas');setDirectionFocus(state.focusDirection===id?'':id);return;}const parent=e.target.closest('[data-card-parent]');if(parent){openDetail(parent.dataset.cardParent);return;}const child=e.target.closest('[data-open-children]');if(child&&!child.closest('#world')){showChildren(child.dataset.openChildren);return;}const b=e.target.closest('[data-open]');if(b&&!b.closest('#world'))openDetail(b.dataset.open,b.closest('[data-instance]')?.dataset.instance);});
 window.addEventListener('beforeunload',e=>{if(!flushInline()||!flushRichEditors($('editorFields'))||dirty||(canMaintain()&&cloudSync?.pending())){e.preventDefault();e.returnValue='';}});
 for(const [id,display] of [['canvasView','canvas'],['listView','list']]){
   $(id).addEventListener('click',()=>navigate(display,null,{keepFilters:['canvas','list'].includes(state.display)}));

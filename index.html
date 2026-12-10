@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="card-surfaces.css?v=20261127-card-topics">
   <link rel="stylesheet" href="detail-density.css?v=20261113-comment-pool">
   <link rel="stylesheet" href="detail-navigation.css?v=20261119-detail-nav">
-  <link rel="stylesheet" href="project-list.css?v=20261030-two-line-previews">
+  <link rel="stylesheet" href="project-list.css?v=20261210-attention-areas">
   <link rel="stylesheet" href="canvas-navigation.css?v=20261102-pan-fit">
   <link rel="stylesheet" href="date-styles.css?v=20261030-dates">
   <link rel="stylesheet" href="workspace-header.css?v=20261127-durable-sync">
@@ -138,11 +138,12 @@
     <div id="searchEmpty" class="empty" hidden><strong>没有匹配的项目</strong><p>试试其他议题方向、关键词，或清除筛选。</p></div>
     <div id="mobileList" class="mobile-list">
       <div class="project-list-toolbar" role="region" aria-label="项目列表筛选与排序">
+        <div id="listAreaFilters" class="list-area-filters" role="group" aria-label="关注区筛选" hidden></div>
         <div class="list-filter-controls"><label><span class="sr-only">分组筛选</span><select id="listGroupFilter" aria-label="分组筛选"><option value="">全部分组</option></select></label><label><span class="sr-only">优先级筛选</span><select id="listPriorityFilter" aria-label="优先级筛选"><option value="">全部优先级</option></select></label></div>
         <div class="list-sort-controls"><span>排序</span><label><span class="sr-only">项目排序方式</span><select id="listSort" aria-label="项目排序方式"><option value="canvas">画板顺序</option><option value="manual">手动顺序</option><option value="priority">优先级</option><option value="delivery">承诺交付日</option><option value="name">项目名称</option></select></label><button id="listSortDirection" type="button" aria-label="升序，点击改为降序" hidden>↑</button></div>
         <span id="listProjectCount" aria-live="polite"></span><span id="listOrderStatus" class="sr-only" role="status"></span>
       </div>
-      <div id="projectListGroups"></div><div id="listEmpty" class="project-list-empty" hidden><strong>没有匹配的项目</strong><p>调整分组、优先级或标签筛选。</p></div>
+      <div id="projectListGroups"></div><div id="listEmpty" class="project-list-empty" hidden><strong>没有匹配的项目</strong><p>换个筛选条件，或清除筛选。</p></div>
     </div>
     <div id="workbenchView" class="workbench-view" hidden></div>
     <div id="gatherMask" class="gather-mask" hidden></div>
@@ -214,6 +215,7 @@
     "./canvas-items.js?v=20261030-detail": "./canvas-items.js?v=20261130-outline-title",
     "./canvas-editor.js?v=20261030-detail": "./canvas-editor.js?v=20261130-outline-title",
     "./canvas-item-view.js": "./canvas-item-view.js?v=20261130-outline-title",
+    "./project-list-model.js": "./project-list-model.js?v=20261210-attention-areas",
     "./deployment-config.js": "./deployment-config.js?v=20261105-sync",
     "./deployment-config.js?v=20261105-editions": "./deployment-config.js?v=20261105-sync",
     "./delivery-model.js": "./delivery-model.js?v=20261112-lifecycle",
@@ -239,6 +241,6 @@
 }
   </script>
   <script type="module" src="workspace-account.js?v=20261210-flow-reminders"></script>
-  <script type="module" src="app.js?v=20261210-flow-reminders"></script>
+  <script type="module" src="app.js?v=20261210-attention-areas"></script>
 </body>
 </html>

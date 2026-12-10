@@ -1,6 +1,8 @@
 import {isClosedProject} from './workbench-model.js';
 import {displayPriority} from './presentation.js';
 import {deliveryState} from './delivery-model.js';
+import {attentionAreaNames,canvasAttentionAreas} from './canvas-attention-areas.js';
+import {enclosedFrameIds} from './canvas-gesture.js';
 
 export const UNGROUPED = '__ungrouped__';
 export const NO_PRIORITY = '__no_priority__';
@@ -9,7 +11,7 @@ const position = (a,b) => (a.y||0)-(b.y||0)||(a.x||0)-(b.x||0);
 const rankBy = order => new Map(order.map((id,index)=>[id,index]));
 export function listPreferences(value={}) {
   const input=value&&typeof value==='object'?value:{};
-  return {groupId:typeof input.groupId==='string'?input.groupId:'',priority:typeof input.priority==='string'?input.priority:'',
+  return {areaId:typeof input.areaId==='string'?input.areaId:'',groupId:typeof input.groupId==='string'?input.groupId:'',priority:typeof input.priority==='string'?input.priority:'',
     sort:['canvas','manual','priority','delivery','name'].includes(input.sort)?input.sort:'canvas',descending:input.descending===true,
     groupOrder:ids(input.groupOrder),projectOrder:Object.fromEntries(Object.entries(input.projectOrder||{}).map(([id,order])=>[id,ids(order)])),collapsed:ids(input.collapsed)};
 }
@@ -53,11 +55,55 @@ export function projectListGroups(data,options={}) {
   }
   return groups;
 }
+function listFramesWithDirectMembers(frames) {
+  return frames.map(frame=>{
+    const enclosed=new Set(enclosedFrameIds(frames,frame));
+    const nested=frames.filter(child=>enclosed.has(child.id)&&(child.w<frame.w||child.h<frame.h));
+    if(!nested.length)return frame;
+    const members=new Set(nested.flatMap(child=>child.members||[]));
+    return {...frame,members:(frame.members||[]).filter(member=>!members.has(member))};
+  });
+}
+
+export function projectListAreas(data,options,groups=projectListGroups(data,options)) {
+  const attention=canvasAttentionAreas(data);
+  if(!attention.ids.length)return [{id:'',groups}];
+  const placements=data.instances||[];
+  const assigned=new Set(placements.map(instance=>instance.pid));
+  const areaPlacements=new Map([...attention.ids,'other'].map(id=>[id,[]]));
+  for(const placement of placements)areaPlacements.get(attention.locate(placement)).push(placement);
+  const sections=[...attention.ids,'other'].map(id=>{
+    const instances=areaPlacements.get(id),instanceIds=new Set(instances.map(instance=>instance.id));
+    const projectIds=new Set(instances.map(instance=>instance.pid));
+    const projects=(data.projects||[]).filter(project=>projectIds.has(project.id)||(id==='other'&&!assigned.has(project.id)));
+    const frames=(data.frames||[]).filter(frame=>(frame.members||[]).some(member=>instanceIds.has(member)));
+    const scope={projects,instances,frames};
+    const frameChoices=projectListGroups(scope,options).filter(group=>group.rows.length);
+    const areaGroups=options?.groupId?frameChoices:projectListGroups({...scope,frames:listFramesWithDirectMembers(frames)},options).filter(group=>group.rows.length);
+    return {id,name:attentionAreaNames[id],groups:areaGroups,frameChoices};
+  });
+  // An empty but explicitly selected frame can still be opened from canvas navigation.
+  const selectedEmpty=groups.find(group=>group.id===options?.groupId&&!group.rows.length);
+  if(selectedEmpty)sections.at(-1).groups.push(selectedEmpty);
+  return sections.filter(area=>area.id!=='other'||area.groups.length);
+}
+
 export function matchesListFilters(project,data,prefs) {
   const priority=displayPriority(project);
   if(prefs.priority&&(prefs.priority===NO_PRIORITY?!!priority:priority!==prefs.priority))return false;
+  if(!prefs.groupId&&!prefs.areaId)return true;
+  let instances=(data.instances||[]).filter(i=>i.pid===project.id);
+  if(prefs.areaId){
+    const areas=canvasAttentionAreas(data);
+    if(areas.ids.includes(prefs.areaId)||(areas.ids.length&&prefs.areaId==='other')){
+      if(instances.length){
+        instances=instances.filter(instance=>areas.locate(instance)===prefs.areaId);
+        if(!instances.length)return false;
+      }else if(prefs.areaId!=='other')return false;
+    }
+  }
   if(!prefs.groupId)return true;
-  const placements=new Set((data.instances||[]).filter(i=>i.pid===project.id).map(i=>i.id));
+  const placements=new Set(instances.map(instance=>instance.id));
   if(prefs.groupId===UNGROUPED)return !(data.frames||[]).some(f=>(f.members||[]).some(id=>placements.has(id)));
   const frame=(data.frames||[]).find(f=>f.id===prefs.groupId);
   return !frame||(frame.members||[]).some(id=>placements.has(id));
