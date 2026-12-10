@@ -7,7 +7,7 @@ import {enrichProjectContent} from './project-content.js';
 import {orderedComments,moveComment,setCommentPinned,mountCommentSorting} from './comment-order.js';
 import {DETAIL_SECTION_TITLES, detailLayout, detailSectionTitle, visibleDetailSections, moveDetailSection, setDetailSectionHidden, renameDetailSection, removeCustomSection, restoreCustomSection} from './project-detail-layout.js';
 import {applyDomainTags} from './category-tags.js';
-import {currentWorkbenchAccount,openWorkbenchAccount,showWorkbench,workbenchAccountReady} from './workspace-account.js?v=20261127-login-entry';
+import {currentWorkbenchAccount,openWorkbenchAccount,requestWorkbenchWorkspace,showWorkbench,workbenchAccountReady} from './workspace-account.js?v=20261127-login-entry';
 import {canEditWorkspace,createWorkspaceSync,readWorkspace,watchWorkspace} from './workspace-sync.js?v=20261127-durable-sync';
 import {mountBoardSyncStatus} from './board-sync-view.js?v=20261130-shell-retry';
 import {findScheduleConflicts,findContentOverlaps} from './workbench-review.js?v=20261102-workdays';
@@ -23,8 +23,8 @@ import {richEditorMarkup, mountRichEditors, readRichEditor, richHTML, richHasCon
 import {frozenNote,saveFrozenNote} from './frozen-note.js';
 import {freezeCommentPickerMarkup,mountFreezeCommentPickers} from './freeze-comment-picker.js';
 import {projectLifecycle,isHistoryProject,lifecycleLabels,lifecycleField,lifecycleConclusionLabel,lifecycleDate} from './project-lifecycle.js';
-import {readProjectFlow, setCurrentFlowNode, setProjectClosed, setProjectLifecycle} from './project-flow.js';
-import {flowMarkup, mountProjectFlow} from './project-flow-view.js?v=20261125-autosave';
+import {readProjectFlow, setCurrentFlowNode, setProjectClosed, setProjectLifecycle, setFlowNodeAssignees} from './project-flow.js';
+import {flowMarkup, mountProjectFlow} from './project-flow-view.js?v=20261210-flow-reminders';
 import {reconcileDelivery, recordDeliveryLifecycle, deliveryCases, isDeliveryDate, todayDate} from './delivery-model.js';
 import {deliveryCardMarkup, deliveryPlanMarkup} from './delivery-view.js';
 import {createDeliveryController} from './delivery-controller.js?v=20261030-dates';
@@ -763,7 +763,7 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
   let html='<div class="detail-title-tools"><div class="detail-kind-row"><label class="kind-select"><select data-inline="kind" aria-label="项目类型"><option value="project"'+(p.kind!=='direction'?' selected':'')+'>项目</option><option value="direction"'+(p.kind==='direction'?' selected':'')+'>长期方向</option></select></label>'+(parentHint?'<span class="detail-child-label">子项目</span>':'')+projectCreatedAtMarkup(p.createdAt,maintainer)+'</div>'+navigation+'</div>';
   html+=parentHint+'<div class="project-title-editor">'+inlineText('name','项目标题',p.name,{title:true,rows:1,autogrow:true})+'<button type="button" data-edit-project-title aria-label="修改项目标题">✎ 改标题</button></div>';
   html+='<div class="detail-edit-properties"><label><span>优先级</span>'+priorityControl(p)+'</label>'+topicDirectionField(p,maintainer)+assigneeFieldMarkup(projectAssignees(p),maintainer)+'<label class="free-status"><span>结果状态</span><input class="inline-input" data-inline="outcome" aria-label="结果状态" value="'+esc(p.outcome||'')+'" placeholder="自由填写"></label><label class="lifecycle-control"><span>项目状态</span><select data-project-lifecycle aria-label="项目状态">'+Object.entries(lifecycleLabels).map(([value,label])=>'<option value="'+value+'"'+(projectLifecycle(p)===value?' selected':'')+'>'+label+'</option>').join('')+'</select></label></div>';
-  html+=flowMarkup(p)+lifecycleLog(p);
+  html+=flowMarkup(p,{editable:maintainer})+lifecycleLog(p);
   const deliverySummary=deliveryCardMarkup(p);if(deliverySummary)html+='<div class="detail-delivery-summary">'+deliverySummary+'<button type="button" data-delivery-plan-jump>查看交付计划 ↓</button></div>';
   html+=(maintainer||p.tagIds.length)?'<div class="detail-tags">'+detailTagContents(p,maintainer)+'</div>':'';
   html+=sectionKeys.map(key=>projectSectionMarkup(p,detailBlocks.find(block=>block.key===key),sectionKeys)).join('');
@@ -1356,6 +1356,29 @@ if(canMaintain())mountAssigneePicker({
       const field=$('detailBody').querySelector('.detail-assignee-field');
       if(field)field.outerHTML=assigneeFieldMarkup(people,canMaintain());
     }
+  }
+});
+if(canMaintain())mountAssigneePicker({
+  root:$('detailBody'),
+  flowNodes:true,
+  getProject:button=>{
+    const project=canMaintain()&&!$('detail').hidden?byId[state.detail]:null;
+    const node=project&&readProjectFlow(project).nodes.find(item=>item.id===button.dataset.flowAssignee);
+    return node?{id:project.id,assignees:node.assignees}:null;
+  },
+  beforeOpen:flushInline,
+  recentStorageKey:storageKey('topic-workbench-recent-flow-assignees:'+currentWorkbenchAccount().name),
+  knownPeople:()=>[],
+  lookup:async(query,signal)=>{
+    try{return await requestWorkbenchWorkspace('flow-assignees?'+new URLSearchParams({query}),{signal,timeout:12000});}
+    catch{throw Error('暂时无法查询飞书成员，可手动记录姓名。');}
+  },
+  assign:(pid,people,button)=>{
+    if(state.detail!==pid)return false;
+    const nodeId=button.dataset.flowAssignee,fromOptions=button.closest('.flow-options');
+    const saved=mutateFlow(pid,()=>setFlowNodeAssignees(byId[pid],nodeId,people),'');
+    if(saved&&fromOptions)flowEditor?.showOptions(nodeId);
+    return saved;
   }
 });
 projectTagPicker=mountProjectTagPicker({root:$('detail'),getProject:()=>canMaintain()&&!$('detail').hidden?byId[state.detail]:null,getTags:()=>state.tagDefinitions,edit:editProjectTags});

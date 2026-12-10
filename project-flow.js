@@ -1,5 +1,6 @@
 import {isClosedProject} from './workbench-model.js';
 import {projectLifecycle,recordProjectLifecycle,lifecycleToday,lifecycleLabels} from './project-lifecycle.js';
+import {assigneeNameLimit,isAssigneeAvatar,isFlowMemberRef} from './project-assignee.js';
 
 /** Project-owned, optional progress notes. Node order never imposes a workflow. */
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -10,6 +11,9 @@ const defaultNodes = () => [
   {id:'doing', title:'进行中', closesProject:false},
   {id:'closed', title:'已关闭', closesProject:true}
 ];
+const assigneeLimit=8;
+const entryIdPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const uniqueMembers=people=>[...new Set(people.map(person=>person.ref).filter(isFlowMemberRef))];
 
 export function validateProjectFlow(flow, path = 'flow') {
   if (flow === undefined) return true;
@@ -19,9 +23,18 @@ export function validateProjectFlow(flow, path = 'flow') {
     if (!object(node) || typeof node.id !== 'string' || !node.id.trim() || ids.has(node.id)) throw Error(`${path} 节点标识无效或重复`);
     if (typeof node.title !== 'string' || !node.title.trim()) throw Error(`${path} 节点名称不能为空`);
     if (typeof node.closesProject !== 'boolean') throw Error(`${path} 节点结束标记必须为布尔值`);
+    if (node.assignees!==undefined && (!Array.isArray(node.assignees)||node.assignees.length>assigneeLimit || node.assignees.some(person=>
+      !object(person)||typeof person.name!=='string'||!person.name.trim()||person.name.length>assigneeNameLimit||
+      (person.ref!==undefined&&!isFlowMemberRef(person.ref))||(person.avatar!==undefined&&!isAssigneeAvatar(person.avatar))||
+      Object.keys(person).some(key=>!['name','ref','avatar'].includes(key))))) throw Error(`${path} 节点负责人无效（最多 ${assigneeLimit} 人）`);
+    if (node.notifyOnEntry!==undefined && (typeof node.notifyOnEntry!=='boolean'||(node.notifyOnEntry&&!uniqueMembers(node.assignees||[]).length))) throw Error(`${path} 飞书提醒需要已登录工作台的负责人`);
     ids.add(node.id);
   }
   if (flow.currentId !== null && (typeof flow.currentId !== 'string' || !ids.has(flow.currentId))) throw Error(`${path} 当前节点不存在`);
+  const entry=flow.reminderEntry;
+  if(entry!==undefined && (!object(entry)||typeof entry.id!=='string'||!entryIdPattern.test(entry.id)||!ids.has(entry.nodeId)||entry.nodeId!==flow.currentId||
+    !Number.isSafeInteger(entry.at)||entry.at<=0||!Array.isArray(entry.recipients)||!entry.recipients.length||entry.recipients.length>assigneeLimit||
+    !entry.recipients.every(isFlowMemberRef)||new Set(entry.recipients).size!==entry.recipients.length)) throw Error(`${path} 流转提醒无效`);
   return true;
 }
 
@@ -88,6 +101,7 @@ export function removeFlowNode(project, id) {
       .filter(({node}) => node.closesProject === removed.closesProject)
       .sort((a,b) => Math.abs(a.position-index)-Math.abs(b.position-index) || a.position-b.position);
     flow.currentId = candidates[0]?.node.id ?? null;
+    delete flow.reminderEntry;
   }
   saveFlow(project, flow);
   return true;
@@ -115,13 +129,46 @@ export function setFlowNodeClosing(project, id, closesProject) {
   return true;
 }
 
+export function setFlowNodeAssignees(project,id,people){
+  const flow=readProjectFlow(project),node=flow.nodes.find(item=>item.id===id);
+  if(!node)return false;
+  if(people.length)node.assignees=clone(people);else delete node.assignees;
+  if(!uniqueMembers(people).length){
+    delete node.notifyOnEntry;
+    if(flow.currentId===id)delete flow.reminderEntry;
+  }
+  saveFlow(project,flow);
+  return true;
+}
+
+export function setFlowNodeReminder(project,id,enabled){
+  const flow=readProjectFlow(project),node=flow.nodes.find(item=>item.id===id);
+  if(!node)return false;
+  if(enabled)node.notifyOnEntry=true;
+  else{
+    delete node.notifyOnEntry;
+    if(flow.currentId===id)delete flow.reminderEntry;
+  }
+  saveFlow(project,flow);
+  return true;
+}
+
+function enterFlowNode(flow,id){
+  if(flow.currentId===id)return;
+  flow.currentId=id;
+  delete flow.reminderEntry;
+  const node=flow.nodes.find(item=>item.id===id);
+  if(!node?.notifyOnEntry)return;
+  flow.reminderEntry={id:globalThis.crypto.randomUUID(),nodeId:id,at:Date.now(),recipients:uniqueMembers(node.assignees)};
+}
+
 /** Selecting a node is an explicit progress action; it is not a transition gate. */
 export function setCurrentFlowNode(project, id, {date} = {}) {
   const flow = readProjectFlow(project), node = flow.nodes.find(item => item.id === id);
   if (!node) return false;
   const from=projectLifecycle(project);
   const closedAt = node.closesProject ? closingDate(project,date) : project.closedAt;
-  flow.currentId = id;
+  enterFlowNode(flow,id);
   saveFlow(project, flow);
   project.closed = node.closesProject;
   if (node.closesProject) project.closedAt = closedAt;
@@ -141,11 +188,11 @@ export function setProjectClosed(project, closed, {date, idFactory, record=true}
       target = {id:nodeId(flow,idFactory),title:'已关闭',closesProject:true};
       flow.nodes.push(target);
     }
-    flow.currentId = target.id;
+    enterFlowNode(flow,target.id);
   } else if (!current || current.closesProject) {
     const currentIndex = flow.nodes.findIndex(node => node.id === flow.currentId);
     const before = flow.nodes.slice(0,currentIndex < 0 ? flow.nodes.length : currentIndex).filter(node => !node.closesProject);
-    flow.currentId = before.at(-1)?.id ?? flow.nodes.find(node => !node.closesProject)?.id ?? null;
+    enterFlowNode(flow,before.at(-1)?.id ?? flow.nodes.find(node => !node.closesProject)?.id ?? null);
   }
   saveFlow(project, flow);
   project.closed = closed;

@@ -1,18 +1,28 @@
-import {readProjectFlow, renameFlowNode, insertFlowNode, removeFlowNode, moveFlowNode, setCurrentFlowNode, setFlowNodeClosing} from './project-flow.js';
+import {readProjectFlow, renameFlowNode, insertFlowNode, removeFlowNode, moveFlowNode, setCurrentFlowNode, setFlowNodeClosing, setFlowNodeReminder} from './project-flow.js';
+import {isFlowMemberRef} from './project-assignee.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const titleWidth = value => Math.max(28, Math.min(190, [...String(value)].reduce((sum,c)=>sum+(/[\u0000-\u00ff]/.test(c)?7:13),0)+4));
 
-function contents(project) {
+function flowOwners(node,editable) {
+  const people=node.assignees||[];
+  if(!people.length)return '';
+  const title=esc('负责人 · '+people.map(person=>person.name).join('、'));
+  const caption=esc(people[0].name)+(people.length>1?' +'+(people.length-1):'');
+  if(!editable)return '<span class="flow-owners" title="'+title+'">'+caption+'</span>';
+  return '<button type="button" class="flow-owners" data-flow-assignee="'+esc(node.id)+'" title="'+title+'" aria-label="'+esc(node.title)+' · '+title+'">'+caption+'</button>';
+}
+
+function contents(project,editable) {
   const flow=readProjectFlow(project), current=flow.nodes.findIndex(node=>node.id===flow.currentId);
-  if(!flow.nodes.length)return '<button type="button" class="flow-empty-add" data-flow-add="">＋ 添加流程节点</button><p class="flow-save-error" role="status" hidden></p>';
+  if(!flow.nodes.length)return editable?'<button type="button" class="flow-empty-add" data-flow-add="">＋ 添加流程节点</button><p class="flow-save-error" role="status" hidden></p>':'';
   return '<div class="flow-rail" role="list" aria-label="项目流程节点">'+flow.nodes.map((node,index)=>{
     const active=node.id===flow.currentId, passed=current>=0&&index<current;
     const name=esc(node.title), id=esc(node.id);
     return '<div class="flow-node'+(active?' current':'')+(passed?' passed':'')+'" role="listitem" data-flow-node="'+id+'">'+
       '<div class="flow-pill"><button type="button" class="flow-dot-button" data-flow-current="'+id+'" aria-label="设为当前节点：'+name+'" aria-pressed="'+active+'" title="'+(node.closesProject?'切换到这里并结束项目':'切换到这里继续跟进')+'"><span class="flow-dot" aria-hidden="true"></span></button>'+ 
       '<input class="flow-title" data-flow-title="'+id+'" aria-label="节点名称：'+name+'" title="直接修改名称；Enter 新增下一个节点" value="'+name+'" maxlength="120" style="width:'+titleWidth(node.title)+'px">'+
-      '<button type="button" class="flow-drag-handle" data-flow-drag="'+id+'" draggable="true" aria-label="拖动排序：'+name+'" title="拖动排序；也可按 Alt + 左右方向键">⠿</button></div>'+ 
+      flowOwners(node,editable)+'<button type="button" class="flow-drag-handle" data-flow-drag="'+id+'" draggable="true" aria-label="拖动排序：'+name+'" title="拖动排序；也可按 Alt + 左右方向键">⠿</button></div>'+
       '<div class="flow-node-tools"><button type="button" data-flow-add="'+id+'" aria-label="在'+name+'后新增节点" title="新增后续节点（Enter）">＋</button>'+ 
       '<button type="button" data-flow-move="'+id+'" data-step="-1" aria-label="前移节点：'+name+'" title="前移"'+(index===0?' disabled':'')+'>‹</button>'+ 
       '<button type="button" data-flow-move="'+id+'" data-step="1" aria-label="后移节点：'+name+'" title="后移"'+(index===flow.nodes.length-1?' disabled':'')+'>›</button>'+ 
@@ -21,14 +31,14 @@ function contents(project) {
   }).join('')+'</div><div class="flow-options" hidden></div><p class="flow-save-error" role="status" hidden></p>';
 }
 
-export function flowMarkup(project) {
-  return '<section class="project-flow" data-project-flow="'+esc(project.id)+'" aria-label="项目流程">'+contents(project)+'</section>';
+export function flowMarkup(project,{editable=true}={}) {
+  return '<section class="project-flow" data-project-flow="'+esc(project.id)+'" aria-label="项目流程"'+(editable?'':' data-flow-readonly')+'>'+contents(project,editable)+'</section>';
 }
 
 /** Owns only the embedded strip. Project facts and persistence remain with the app. */
 export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=()=>{},onPendingChange=()=>{},canAutoSave=()=>true}={}) {
   const host=root?.matches?.('[data-project-flow]')?root:root?.querySelector('[data-project-flow]');
-  if(!host)return {flush:()=>true,destroy:()=>{}};
+  if(!host||host.hasAttribute('data-flow-readonly'))return {flush:()=>true,destroy:()=>{}};
   const owner=host.dataset.projectFlow, controller=new AbortController();
   let committing=false, destroyed=false, dragging=null, saveTimer;
   const project=()=>{const value=getProject();return value?.id===owner?value:null;};
@@ -37,7 +47,7 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
   function refresh(focusId=null,select=false) {
     const value=project();if(!value||destroyed||!host.isConnected)return;
     const rail=host.querySelector('.flow-rail'),scroll=rail?.scrollLeft||0;
-    host.innerHTML=contents(value);
+    host.innerHTML=contents(value,true);
     const nextRail=host.querySelector('.flow-rail');if(nextRail)nextRail.scrollLeft=scroll;
     const input=[...host.querySelectorAll('[data-flow-title]')].find(el=>el.dataset.flowTitle===focusId);
     if(input){input.focus({preventScroll:true});if(select)input.select();input.scrollIntoView({block:'nearest',inline:'nearest'});}
@@ -98,7 +108,13 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     host.querySelectorAll('[data-flow-options]').forEach(button=>button.setAttribute('aria-expanded',String(!wasOpen&&button.dataset.flowOptions===id)));
     if(wasOpen){panel.hidden=true;return;}
     panel.dataset.node=id;panel.hidden=false;
-    panel.innerHTML='<span>'+esc(node.title)+'</span><label title="设为结束节点后，点击它的圆点会结束项目"><input type="checkbox" data-flow-closing="'+esc(id)+'"'+(node.closesProject?' checked':'')+'>结束节点</label><button type="button" data-flow-remove="'+esc(id)+'">删除节点</button><button type="button" data-flow-close-options aria-label="关闭节点选项">×</button>';
+    const linked=(node.assignees||[]).some(person=>isFlowMemberRef(person.ref)), nodeId=esc(id);
+    panel.innerHTML='<span class="flow-options-title">'+esc(node.title)+'</span>'+
+      '<button type="button" data-flow-assignee="'+nodeId+'">'+(node.assignees?.length?'修改负责人':'选择负责人')+'</button>'+
+      '<label title="'+(linked?'保存节点切换后，提醒该节点的飞书负责人':'先选择已登录过工作台的飞书成员')+'"><input type="checkbox" data-flow-reminder="'+nodeId+'"'+(node.notifyOnEntry?' checked':'')+(linked?'':' disabled')+'>进入时飞书提醒</label>'+
+      (linked?'':'<small class="flow-reminder-hint">先选飞书成员</small>')+
+      '<label title="设为结束节点后，点击它的圆点会结束项目"><input type="checkbox" data-flow-closing="'+nodeId+'"'+(node.closesProject?' checked':'')+'>结束节点</label>'+
+      '<button type="button" data-flow-remove="'+nodeId+'">删除节点</button><button type="button" data-flow-close-options aria-label="关闭节点选项">×</button>';
   }
   function scheduleSave(input) {
     clearTimeout(saveTimer);
@@ -140,7 +156,7 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
   // Keep a pointer click from disappearing when the title's blur commit runs.
   listen('mousedown',event=>{if(event.target.closest('button[data-flow-add],button[data-flow-move],button[data-flow-options],button[data-flow-current],button[data-flow-remove]'))event.preventDefault();});
   listen('click',event=>{
-    const button=event.target.closest('button');if(!button)return;
+    const button=event.target.closest('button');if(!button||button.hasAttribute('data-flow-assignee'))return;
     event.stopPropagation();
     if(button.hasAttribute('data-flow-add')){add(button.dataset.flowAdd);return;}
     if(button.hasAttribute('data-flow-current')){change('current',button.dataset.flowCurrent,p=>setCurrentFlowNode(p,button.dataset.flowCurrent));return;}
@@ -150,9 +166,13 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     if(button.hasAttribute('data-flow-close-options')){host.querySelector('.flow-options').hidden=true;host.querySelectorAll('[data-flow-options]').forEach(el=>el.setAttribute('aria-expanded','false'));}
   });
   listen('change',event=>{
-    const input=event.target.closest('[data-flow-closing]');if(!input)return;
+    const input=event.target.closest('[data-flow-closing],[data-flow-reminder]');if(!input)return;
     const checked=input.checked;
-    if(!change('closing',input.dataset.flowClosing,p=>setFlowNodeClosing(p,input.dataset.flowClosing,checked)))input.checked=!checked;
+    const reminder=input.hasAttribute('data-flow-reminder'),id=reminder?input.dataset.flowReminder:input.dataset.flowClosing;
+    const update=reminder?setFlowNodeReminder:setFlowNodeClosing;
+    if(change(reminder?'reminder':'closing',id,p=>update(p,id,checked))){
+      if(reminder){options(id);host.querySelector('[data-flow-reminder]')?.focus();}
+    }else input.checked=!checked;
   });
   listen('dragstart',event=>{
     const handle=event.target.closest('[data-flow-drag]');if(!handle)return;
@@ -171,5 +191,5 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     if(target&&target!==id&&index>=0)change('move',id,p=>moveFlowNode(p,id,index),{focus:id});
   });
   listen('dragend',()=>{dragging=null;host.querySelectorAll('.dragging,.drop-target').forEach(el=>el.classList.remove('dragging','drop-target'));});
-  return {flush,destroy(){destroyed=true;clearTimeout(saveTimer);controller.abort();}};
+  return {flush,showOptions:options,destroy(){destroyed=true;clearTimeout(saveTimer);controller.abort();}};
 }

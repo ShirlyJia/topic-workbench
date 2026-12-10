@@ -24,7 +24,7 @@ function credential() {
   }
 }
 
-async function serviceRequest(path,{method='GET',token,body,file,asBlob=false,timeout=12000,unavailable='账号验证暂不可用，请稍后重试。'}={}) {
+async function serviceRequest(path,{method='GET',token,body,file,asBlob=false,timeout=12000,signal,unavailable='账号验证暂不可用，请稍后重试。'}={}) {
   const headers = {};
   if (token) headers.Authorization = 'Bearer '+token;
   if (body) headers['Content-Type'] = 'application/json';
@@ -35,7 +35,7 @@ async function serviceRequest(path,{method='GET',token,body,file,asBlob=false,ti
     let response;
     try {
       response = await fetch(service+'/api/'+path,{method,headers,body:file || (body && JSON.stringify(body)),
-        cache:'no-store',credentials:'omit',signal:controller.signal});
+        cache:'no-store',credentials:'omit',signal:signal?AbortSignal.any([signal,controller.signal]):controller.signal});
     } catch {
       throw Object.assign(Error(unavailable),{temporary:true});
     }

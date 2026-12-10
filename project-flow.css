@@ -29,6 +29,14 @@
 .project-flow .flow-empty-add{font:inherit;font-size:11px;color:#91958a;padding:8px 2px;border:0;background:transparent;cursor:pointer}
 .flow-save-error{margin:3px 4px;color:#a56e54;font-size:11px;line-height:1.5}
 .project-flow [hidden]{display:none!important}
+.project-flow .flow-owners{display:block;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 5px;margin-left:2px;border:0;border-left:1px solid #dee3db;background:transparent;color:#657168;font:inherit;font-size:10px;line-height:16px}
+.project-flow button.flow-owners{cursor:pointer}
+.project-flow button.flow-owners:hover,.project-flow button.flow-owners:focus-visible{background:#eaf0e8;color:#364b3b}
+.project-flow [data-flow-reminder]:disabled{opacity:.5}
+.flow-reminder-hint{color:#85867f;font-size:10px}
+.project-flow [data-flow-assignee]:focus-visible{outline:1px solid #839eaf;outline-offset:2px}
+.project-flow[data-flow-readonly] .flow-node-tools,.project-flow[data-flow-readonly] .flow-drag-handle{display:none}
+.project-flow[data-flow-readonly] .flow-rail{padding-bottom:7px}
 .flow-node.dragging{opacity:.4}.flow-node.drop-target .flow-pill{border-color:#8f9f87;outline:1px dashed #a8b49f;outline-offset:3px}
 @media(hover:none){.flow-node-tools{opacity:.7}.flow-drag-handle{display:none!important}}
 @media(max-width:760px){.flow-rail{gap:20px}.flow-node:not(:last-child):after{width:20px}.project-flow .flow-title{font-size:13px}.flow-node-tools button{min-height:25px}.flow-rail{padding-bottom:30px}}
