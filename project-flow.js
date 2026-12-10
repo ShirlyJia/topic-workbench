@@ -32,7 +32,7 @@ export function validateProjectFlow(flow, path = 'flow') {
   }
   if (flow.currentId !== null && (typeof flow.currentId !== 'string' || !ids.has(flow.currentId))) throw Error(`${path} 当前节点不存在`);
   const entry=flow.reminderEntry;
-  if(entry!==undefined && (!object(entry)||typeof entry.id!=='string'||!entryIdPattern.test(entry.id)||!ids.has(entry.nodeId)||entry.nodeId!==flow.currentId||
+  if(entry!==undefined && (!object(entry)||typeof entry.id!=='string'||!entryIdPattern.test(entry.id)||typeof entry.nodeId!=='string'||!entry.nodeId||
     !Number.isSafeInteger(entry.at)||entry.at<=0||!Array.isArray(entry.recipients)||!entry.recipients.length||entry.recipients.length>assigneeLimit||
     !entry.recipients.every(isFlowMemberRef)||new Set(entry.recipients).size!==entry.recipients.length)) throw Error(`${path} 流转提醒无效`);
   return true;
@@ -42,7 +42,10 @@ export function validateProjectFlow(flow, path = 'flow') {
 export function readProjectFlow(project) {
   if (project?.flow !== undefined) {
     validateProjectFlow(project.flow);
-    return clone(project.flow);
+    const flow=clone(project.flow);
+    // An older editor can move the project while preserving this newer field.
+    if(flow.reminderEntry?.nodeId!==flow.currentId)delete flow.reminderEntry;
+    return flow;
   }
   return {nodes:defaultNodes(), currentId:isClosedProject(project) ? 'closed' : 'doing'};
 }
