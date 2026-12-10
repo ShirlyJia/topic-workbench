@@ -10,6 +10,13 @@
 .preset-color-sample{width:17px;height:17px;flex:none;border:1px solid #00000012;border-radius:4px}
 .preset-color-check{margin-left:auto;visibility:hidden;color:#3370ff;font-size:12px}
 .preset-color-option[aria-checked=true] .preset-color-check{visibility:visible}
+.preset-color-menu[data-color-variant=outline]{width:150px;padding:5px;border-color:#e3e1db;box-shadow:0 4px 16px #37352f12}
+.preset-color-menu[data-color-variant=outline] .preset-color-option{gap:9px;padding:5px 7px!important}
+.preset-color-menu[data-color-variant=outline] .preset-color-option:is(:hover,:focus-visible,[aria-checked=true]){background:#f3f2ee}
+.preset-color-menu[data-color-variant=outline] .preset-color-check{color:#516772}
+[data-color-variant=outline] :is(.preset-color-sample,.preset-color-dot){border:2px dashed currentColor;border-radius:3px}
+.preset-color-menu[data-color-variant=outline] .preset-color-sample{width:23px;height:13px}
+.preset-color-trigger[data-color-variant=outline] .preset-color-dot{width:15px!important}
 .canvas-item-tools .preset-color-control{width:28px;flex-basis:28px;height:28px;background:#fff;border:1px solid #e0dcd3;border-radius:4px}
 .frame-head .preset-color-control{opacity:1}
 .frame-head .preset-color-trigger{min-width:0;min-height:0}

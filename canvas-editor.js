@@ -38,9 +38,10 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
     const item=current(),bar=$('canvasItemTools'),state=getState();
     bar.hidden=!item||!canEdit()||state.display!=='canvas'||state.mode==='gather';
     if(bar.hidden)return;
-    const line=isLine(item);bar.innerHTML='';
+    const line=isLine(item),outline=item.type==='outline',note=item.type==='note';bar.innerHTML='';
     const name=document.createElement('span');name.className='canvas-tool-label';name.textContent=labels[item.type];bar.append(name);
-    bar.insertAdjacentHTML('beforeend',colorPickerMarkup(item.color,'data-canvas-style','color',item.type==='note'?'便签颜色':'画板元素颜色',{variant:item.type==='note'?'note':'ink'}));
+    const colorLabel=outline?'虚线框颜色':note?'便签颜色':'画板元素颜色';
+    bar.insertAdjacentHTML('beforeend',colorPickerMarkup(item.color,'data-canvas-style','color',colorLabel,{variant:outline?'outline':note?'note':'ink'}));
     if(line||hasText(item)){
       const options=line?[[1,'细'],[2,'标准'],[4,'粗'],[6,'加粗']]:[[14,'14'],[18,'18'],[24,'24'],[32,'32'],[40,'40'],[56,'56']];
       const property=line?'strokeWidth':'fontSize',value=item[property];if(!options.some(([v])=>v===value))options.push([value,String(value)]);
@@ -49,7 +50,7 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
     }
     if(line){const shape=document.createElement('select');shape.setAttribute('aria-label','线条样式');shape.dataset.canvasStyle='type';[['line','线条'],['arrow','箭头']].forEach(([v,label])=>shape.append(new Option(label,v,false,item.type===v)));bar.append(shape);}
     const button=(action,label)=>{const el=document.createElement('button');el.type='button';el.dataset.canvasAction=action;el.textContent=label;bar.append(el);};
-    if(item.type==='outline')button('edit','编辑标题');else if(hasText(item))button('edit','编辑文字');
+    if(outline)button('edit','编辑标题');else if(hasText(item))button('edit','编辑文字');
     button('duplicate','复制');button('delete','删除');button('done','完成');
   }
   function edit(id){

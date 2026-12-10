@@ -2,10 +2,11 @@
 export const CANVAS_ITEM_LABELS = Object.freeze({text:'文字',note:'便签',line:'线条',arrow:'箭头',outline:'虚线框'});
 const lineTypes = new Set(['line','arrow']);
 export const NOTE_YELLOW = '#f7e8ab';
+export const DEFAULT_OUTLINE_COLOR = '#6f8393';
 const boxDefaults = {
   text:{w:260,h:72,text:'',color:'#37352f',fontSize:24},
   note:{w:240,h:180,text:'',color:NOTE_YELLOW,fontSize:18},
-  outline:{w:280,h:160,color:'#6f8393'}
+  outline:{w:280,h:160,color:DEFAULT_OUTLINE_COLOR}
 };
 
 /** Restore existing notes once; later manual colour choices remain user-owned. */

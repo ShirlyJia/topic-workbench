@@ -1,4 +1,4 @@
-import {NOTE_YELLOW} from './canvas-items.js?v=20261030-detail';
+import {DEFAULT_OUTLINE_COLOR,NOTE_YELLOW} from './canvas-items.js?v=20261030-detail';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hex=value=>/^#[0-9a-f]{6}$/i.test(value||'');
 
@@ -14,6 +14,22 @@ export const COLOR_PRESETS=Object.freeze([
   {name:'青色',accent:'#14a89d',surface:'#e6f7f4',ink:'#087f76'},
   {name:'粉色',accent:'#e8529c',surface:'#fff0f6',ink:'#b83280'}
 ].map(Object.freeze));
+
+// Keep the old ink presets as aliases for existing outlines.
+const outlineChoices=[
+  ['暖灰','#817b73'],
+  ['雾蓝',DEFAULT_OUTLINE_COLOR],
+  ['苔绿','#728373'],
+  ['砂金','#938057'],
+  ['陶棕','#a17b65'],
+  ['砖红','#a36e66'],
+  ['烟紫','#867698'],
+  ['湖青','#678483'],
+  ['藕粉','#9d788a']
+].map(([name,value])=>({name,value}));
+const outlineSwatches=new Map(outlineChoices.flatMap((choice,index)=>[
+  [choice.value,choice],[COLOR_PRESETS[index].ink,choice]
+]));
 
 const tagFamilies=[
   ['石墨','#687786','#424e5e'],
@@ -74,6 +90,11 @@ export function frameColorVisual(value){
   return frameSwatches.get(color)||frameSwatches.get(oldColors.get(color))||{name:'当前颜色',value:color};
 }
 
+export function outlineColorVisual(value){
+  const color=hex(value)?value.toLowerCase():DEFAULT_OUTLINE_COLOR;
+  return outlineSwatches.get(color)||{name:'当前颜色',value:color};
+}
+
 /** Replace only former built-in colors. User-defined colors retain their value. */
 export function applyProfessionalColors(input) {
   const data = JSON.parse(JSON.stringify(input));
@@ -101,6 +122,7 @@ export function accentForSurface(value) {
 export function colorChoices(variant='accent'){
   if(variant==='tag')return tagChoices;
   if(variant==='frame')return frameChoices;
+  if(variant==='outline')return outlineChoices;
   if(variant==='note')return [{name:'浅黄',value:NOTE_YELLOW},...colorChoices('surface')];
   const key=['accent','surface','ink'].includes(variant)?variant:'accent';
   return COLOR_PRESETS.map(p=>({name:p.name,value:p[key]}));
@@ -109,16 +131,21 @@ export function colorChoices(variant='accent'){
 function pickerSwatch(value,variant){
   if(variant==='tag')return tagColorVisual(value);
   if(variant==='frame')return frameColorVisual(value);
+  if(variant==='outline')return outlineColorVisual(value);
   return colorChoices(variant).find(option=>option.value.toLowerCase()===value.toLowerCase())||{name:'当前颜色',value};
 }
 const swatchLabel=option=>[option.level,option.name].filter(Boolean).join(' · ');
-const swatchStyle=(value,variant)=>(variant==='frame'?'--frame-color:':'background:')+value;
+function swatchStyle(value,variant){
+  if(variant==='frame')return '--frame-color:'+value;
+  if(variant==='outline')return 'color:'+value;
+  return 'background:'+value;
+}
 
 /** Keep existing custom colors intact until a user chooses a named replacement. */
 export function colorPickerMarkup(value,attribute,id,label,options={}){
   if(!/^data-[a-z][a-z0-9-]*$/.test(attribute))throw Error('颜色控件属性无效');
-  const variant=['accent','surface','ink','note','tag','frame'].includes(options.variant)?options.variant:'accent';
-  const selected=hex(value)?value:colorChoices(variant)[0].value;
+  const variant=['accent','surface','ink','note','tag','frame','outline'].includes(options.variant)?options.variant:'accent';
+  const selected=hex(value)?value:variant==='outline'?DEFAULT_OUTLINE_COLOR:colorChoices(variant)[0].value;
   const swatch=pickerSwatch(selected,variant);
   const key=attribute+':'+id+':'+(options.inputId||'');
   return '<span class="color-control preset-color-control" data-color-control>'+

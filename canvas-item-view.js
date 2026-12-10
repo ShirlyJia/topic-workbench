@@ -1,5 +1,6 @@
 /** Rendering only. Canvas objects remain independent of project facts. */
 import {CANVAS_ITEM_LABELS as labels} from './canvas-items.js';
+import {outlineColorVisual} from './color-presets.js';
 
 const NS='http://www.w3.org/2000/svg';
 const safeColor=(value,fallback)=>/^#[0-9a-f]{6}$/i.test(value||'')?value:fallback;
@@ -51,7 +52,7 @@ export function renderCanvasItem(item,{selected=false,editable=false}={}){
       Object.assign(button.style,{left:hx+'px',top:hy+'px'});element.append(button);
     }
   }else{
-    const note=type==='note',color=safeColor(item.color,note?'#fff3bf':'#37352f');
+    const note=type==='note',color=outline?outlineColorVisual(item.color).value:safeColor(item.color,note?'#fff3bf':'#37352f');
     Object.assign(element.style,{left:finite(item.x)+'px',top:finite(item.y)+'px',width:Math.max(1,finite(item.w,240))+'px',height:Math.max(1,finite(item.h,160))+'px',color:note?contrastText(color):color});
     if(outline){
       if(editable)element.title='拖动边线移动，双击编辑标题';

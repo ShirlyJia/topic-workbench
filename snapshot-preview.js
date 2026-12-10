@@ -1,6 +1,7 @@
 import {assigneeListMarkup,projectAssignees} from './project-assignee.js?v=20261126-multi-assignees';
 import {orderedComments} from './comment-order.js';
 import {readProjectFlow} from './project-flow.js';
+import {outlineColorVisual} from './color-presets.js';
 import {isClosedProject} from './workbench-model.js';
 import {richHTML} from './rich-text.js?v=20261030-comment-interactions';
 /** A pure, read-only projection of one saved snapshot. No DOM handlers or storage access. */
@@ -90,8 +91,8 @@ function annotationInk(value) {
 }
 
 function annotationSVG(item) {
+  if(item.type==='outline')return `<g class="snapshot-canvas-outline"><title>虚线框</title><rect x="${n(item.x)}" y="${n(item.y)}" width="${n(item.w)}" height="${n(item.h)}" rx="4" fill="none" stroke="${outlineColorVisual(item.color).value}" stroke-width="2" stroke-dasharray="6 6"/></g>`;
   const tone=color(item.color,item.type==='note'?'#f7edc3':'#575149');
-  if(item.type==='outline')return `<g class="snapshot-canvas-outline"><title>虚线框</title><rect x="${n(item.x)}" y="${n(item.y)}" width="${n(item.w)}" height="${n(item.h)}" rx="4" fill="none" stroke="${tone}" stroke-width="2" stroke-dasharray="6 6"/></g>`;
   if (['line','arrow'].includes(item.type)) {
     const width=finite(item.strokeWidth)?Math.max(1,Math.min(12,item.strokeWidth)):2;
     const dx=item.x2-item.x,dy=item.y2-item.y,length=Math.hypot(dx,dy);
