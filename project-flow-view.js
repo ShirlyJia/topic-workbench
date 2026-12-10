@@ -18,7 +18,8 @@ function flowOwners(node,editable) {
 function contents(project,editable) {
   const flow=readProjectFlow(project), current=flow.nodes.findIndex(node=>node.id===flow.currentId);
   if(!editable&&!flow.nodes.length)return '';
-  const addButton=editable?'<button type="button" class="flow-add-button" data-flow-add="" aria-label="添加节点"><span aria-hidden="true">+</span><span class="flow-add-label">添加节点</span></button>':'';
+  const addButton=editable?'<button type="button" class="flow-add-button" data-flow-add="" aria-label="添加节点" title="添加节点"><span class="flow-add-symbol" aria-hidden="true">＋</span>'+
+    (flow.nodes.length?'':'<span>添加节点</span>')+'</button>':'';
   return '<div class="flow-rail" role="list" aria-label="项目流程节点">'+flow.nodes.map((node,index)=>{
     const active=node.id===flow.currentId, passed=current>=0&&index<current;
     const name=esc(node.title), id=esc(node.id);
@@ -39,15 +40,16 @@ function settingsMarkup(node,index,total,current) {
   return '<header class="flow-settings-head"><h3 id="projectFlowSettingsTitle">'+esc(node.title)+'</h3>'+
     (current?'<span class="flow-settings-current">当前节点</span>':'')+
     '<button type="button" class="flow-settings-close" data-flow-close-options aria-label="关闭节点设置">×</button></header>'+
-    '<button type="button" class="flow-setting flow-owner-setting" data-flow-assignee="'+id+'" aria-label="'+(people.length?'修改负责人':'选择负责人')+'"'+(owners?' aria-description="'+owners+'"':'')+'>'+
+    '<div class="flow-settings-fields"><button type="button" class="flow-setting flow-owner-setting" data-flow-assignee="'+id+'" aria-label="'+(people.length?'修改负责人':'选择负责人')+'"'+(owners?' aria-description="'+owners+'"':'')+'>'+
       '<span class="flow-setting-title">负责人</span><span class="flow-owner-value"'+(owners?' title="'+owners+'"':'')+'>'+(owners||'选择')+'</span><span class="flow-setting-chevron" aria-hidden="true">›</span></button>'+
     '<label class="flow-setting flow-reminder-setting"><span><span class="flow-setting-title">飞书提醒</span>'+
       '<small id="projectFlowReminderHint">'+(linked?'进入此节点时通知负责人':'选择飞书成员后可开启')+'</small></span>'+
-      '<input type="checkbox" role="switch" aria-label="进入时飞书提醒" aria-describedby="projectFlowReminderHint" data-flow-reminder="'+id+'"'+(node.notifyOnEntry?' checked':'')+(linked?'':' disabled')+'></label>'+
+      '<input type="checkbox" role="switch" aria-label="进入时飞书提醒" aria-describedby="projectFlowReminderHint" data-flow-reminder="'+id+'"'+(node.notifyOnEntry?' checked':'')+(linked?'':' disabled')+'></label></div>'+
     '<div class="flow-node-actions"><div class="flow-edit-actions" role="group" aria-label="节点操作">'+
-      '<button type="button" data-flow-rename="'+id+'">改名</button><button type="button" data-flow-add="'+id+'">添加下一节点</button>'+
-      '<button type="button" data-flow-move="'+id+'" data-step="-1"'+(index===0?' disabled':'')+'>前移</button>'+
-      '<button type="button" data-flow-move="'+id+'" data-step="1"'+(index===total-1?' disabled':'')+'>后移</button></div>'+
+      '<button type="button" data-flow-rename="'+id+'">改名</button><div class="flow-symbol-actions">'+
+      '<button type="button" data-flow-add="'+id+'" aria-label="添加下一节点" title="添加下一节点"><span aria-hidden="true">＋</span></button>'+
+      '<button type="button" data-flow-move="'+id+'" data-step="-1" aria-label="前移" title="前移"'+(index===0?' disabled':'')+'><span aria-hidden="true">‹</span></button>'+
+      '<button type="button" data-flow-move="'+id+'" data-step="1" aria-label="后移" title="后移"'+(index===total-1?' disabled':'')+'><span aria-hidden="true">›</span></button></div></div>'+
       '<div class="flow-action-footer"><label class="flow-setting flow-ending-setting" title="进入此节点时结束项目"><input type="checkbox" data-flow-closing="'+id+'"'+(node.closesProject?' checked':'')+'><span>结束节点</span></label>'+
       '<button type="button" class="flow-remove-button" data-flow-remove="'+id+'">删除节点</button></div></div>';
 }
