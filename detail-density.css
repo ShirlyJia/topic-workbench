@@ -14,11 +14,6 @@
 #detail .detail-edit-properties select{padding:3px 5px}
 #detail .project-lifecycle{padding:3px 6px}
 #detail .project-flow{margin:0 0 6px}
-#detail .flow-rail{gap:18px;padding:3px 1px 20px}
-#detail .flow-node:not(:last-child):after{top:14px;width:18px}
-#detail .flow-pill{min-height:28px;padding:1px 5px}
-#detail .project-flow .flow-title{line-height:22px}
-#detail .flow-node-tools{top:29px}
 #detail .detail-delivery-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;margin:0 0 10px;padding:8px 10px;border-color:#ecece7;background:#fafaf8}
 #detail .detail-delivery-summary .delivery-card-date{padding:0;margin:0;border:0}
 #detail .detail-delivery-summary .delivery-card-date time{font-size:14px;line-height:1.5}
@@ -79,5 +74,4 @@
   #detail .detail-delivery-summary{grid-template-columns:minmax(0,1fr);gap:4px}
   #detail .detail-delivery-summary>button{justify-self:start}
   #detail .comment-pool .comment-entry>.inline-field{margin-left:0}
-  #detail .flow-rail{padding-bottom:25px}
 }

@@ -361,8 +361,10 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
     selected = [];
     original.clear();
     options.replaceChildren();
-    const next=[...root.querySelectorAll(triggerSelector)].find(button=>!flowNodes||button.dataset.flowAssignee===trigger?.dataset.flowAssignee);
-    (trigger?.isConnected?trigger:next)?.focus({preventScroll:true});
+    const candidates=[...root.querySelectorAll(triggerSelector)].filter(button=>
+      (!flowNodes||button.dataset.flowAssignee===trigger?.dataset.flowAssignee)&&!button.closest('[hidden]'));
+    const next=trigger?.closest('.flow-options')?candidates.find(button=>button.closest('.flow-options'))||candidates[0]:candidates[0];
+    (trigger?.isConnected&&!trigger.closest('[hidden]')?trigger:next)?.focus({preventScroll:true});
     trigger=null;
   });
 }
