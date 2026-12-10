@@ -7,7 +7,7 @@
 #detail .detail-toolbar>button,#detail .detail-menu>.menu-trigger{font-size:11px;padding:3px 5px}
 #detail .inline-title textarea{font-size:21px;line-height:1.35;font-weight:600;letter-spacing:-.35px;padding:4px 8px}
 #detail .project-title-editor>button{top:-7px}
-#detail .detail-project-overview{--overview-line:#e8e9e2;--overview-muted:#716f63;container-type:inline-size;margin:0 0 14px;padding:10px 12px 9px;border:1px solid var(--overview-line);border-radius:9px;background:#fbfcf9}
+#detail .detail-project-overview{--overview-line:#eae8e3;--overview-muted:var(--muted);container-type:inline-size;margin:0 0 14px;padding:10px 12px 9px;border:1px solid var(--overview-line);border-radius:9px;background:transparent}
 #detail[data-lifecycle=frozen] .detail-project-overview{--overview-line:#dbe7ee;--overview-muted:#5d7585;background:#f7fafc}
 #detail .detail-project-overview .detail-edit-properties{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px 10px;align-items:start;margin:0}
 #detail .detail-project-overview .detail-edit-properties>*{display:flex;grid-column:span 2;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;margin:0}
