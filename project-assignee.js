@@ -37,7 +37,7 @@ export function assigneeFieldMarkup(people, editable) {
   const badges = assigneeListMarkup(people,editable?2:Infinity);
   const value = editable ? '<button type="button" data-assignee-trigger aria-haspopup="dialog" aria-label="'+esc(label)+'">'+
     (badges || '<span class="assignee-empty">＋ 选择</span>')+'</button>' : badges;
-  return '<div class="detail-assignee-field"><span>负责人</span>'+value+'</div>';
+  return '<div class="detail-assignee-field"><span>项目负责人</span>'+value+'</div>';
 }
 
 async function directoryRequest(origin, connection, url, signal, timeout) {

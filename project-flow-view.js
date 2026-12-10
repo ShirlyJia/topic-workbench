@@ -20,42 +20,42 @@ function contents(project,editable) {
   if(!editable&&!flow.nodes.length)return '';
   const addButton=editable?'<button type="button" class="flow-add-button" data-flow-add="" aria-label="添加节点" title="添加节点"><span class="flow-add-symbol" aria-hidden="true">＋</span>'+
     (flow.nodes.length?'':'<span>添加节点</span>')+'</button>':'';
-  return '<div class="flow-rail" role="list" aria-label="项目流程节点">'+flow.nodes.map((node,index)=>{
+  return '<div class="flow-strip"><span class="flow-strip-label">项目流程</span><div class="flow-rail" role="list" aria-label="项目流程节点">'+flow.nodes.map((node,index)=>{
     const active=node.id===flow.currentId, passed=current>=0&&index<current;
     const name=esc(node.title), id=esc(node.id);
     return '<div class="flow-node'+(active?' current':'')+(passed?' passed':'')+'" role="listitem" data-flow-node="'+id+'">'+
       '<div class="flow-pill">'+(editable?
         '<button type="button" class="flow-dot-button" data-flow-current="'+id+'" aria-label="设为当前节点：'+name+'" aria-pressed="'+active+'" title="'+(node.closesProject?'切到此节点并结束项目':'设为当前节点')+'">'+dot+'</button>'+
         '<input class="flow-title" data-flow-title="'+id+'" aria-label="节点名称：'+name+'" title="点击改名，按 Enter 添加下一节点" value="'+name+'" maxlength="120" style="width:'+titleWidth(node.title)+'px">'+
-        flowOwners(node,true)+'<button type="button" class="flow-options-toggle" data-flow-options="'+id+'" data-flow-drag="'+id+'" draggable="true" aria-haspopup="dialog" aria-controls="projectFlowSettings" aria-label="'+name+'的节点设置" title="节点设置，按住可拖动排序" aria-expanded="false">'+ellipsis+'</button>'
+        flowOwners(node,true)+'<button type="button" class="flow-options-toggle" data-flow-options="'+id+'" data-flow-drag="'+id+'" draggable="true" aria-controls="projectFlowSettings" aria-label="'+name+'的节点设置" title="节点设置，按住可拖动排序" aria-expanded="false">'+ellipsis+'</button>'
         :'<span class="flow-node-label"'+(active?' aria-current="step"':'')+'>'+dot+name+'</span>'+flowOwners(node,false))+
       '</div></div>';
-  }).join('')+(addButton?'<div class="flow-add-slot" role="listitem">'+addButton+'</div>':'')+'</div>'+
-    (editable?'<div id="projectFlowSettings" class="flow-options" popover="manual" role="dialog" aria-labelledby="projectFlowSettingsTitle" hidden></div><p class="flow-save-error" role="status" hidden></p>':'');
+  }).join('')+(addButton?'<div class="flow-add-slot" role="listitem">'+addButton+'</div>':'')+'</div></div>'+
+    (editable?'<div id="projectFlowSettings" class="flow-options" role="region" aria-labelledby="projectFlowSettingsTitle" hidden></div><p class="flow-save-error" role="status" hidden></p>':'');
 }
 
 function settingsMarkup(node,index,total,current) {
   const id=esc(node.id),people=node.assignees||[],linked=people.some(person=>isFlowMemberRef(person.ref));
   const owners=esc(people.map(person=>person.name).join('、'));
-  return '<header class="flow-settings-head"><h3 id="projectFlowSettingsTitle">'+esc(node.title)+'</h3>'+
-    (current?'<span class="flow-settings-current">当前节点</span>':'')+
-    '<button type="button" class="flow-settings-close" data-flow-close-options aria-label="关闭节点设置">×</button></header>'+
+  return '<header class="flow-settings-head"><div class="flow-settings-title"><h3 id="projectFlowSettingsTitle" title="'+esc(node.title)+'">'+esc(node.title)+'</h3>'+
+    (current?'<span class="flow-settings-current">当前节点</span>':'')+'</div>'+
+    '<div class="flow-edit-actions" role="group" aria-label="节点操作"><button type="button" data-flow-rename="'+id+'">改名</button>'+
+    '<div class="flow-symbol-actions"><button type="button" data-flow-add="'+id+'" aria-label="添加下一节点" title="添加下一节点"><span aria-hidden="true">＋</span></button>'+
+    '<button type="button" data-flow-move="'+id+'" data-step="-1" aria-label="前移" title="前移"'+(index===0?' disabled':'')+'><span aria-hidden="true">‹</span></button>'+
+    '<button type="button" data-flow-move="'+id+'" data-step="1" aria-label="后移" title="后移"'+(index===total-1?' disabled':'')+'><span aria-hidden="true">›</span></button></div>'+
+    '<button type="button" class="flow-settings-close" data-flow-close-options aria-label="关闭节点设置">×</button></div></header>'+
     '<div class="flow-settings-fields"><button type="button" class="flow-setting flow-owner-setting" data-flow-assignee="'+id+'" aria-label="'+(people.length?'修改负责人':'选择负责人')+'"'+(owners?' aria-description="'+owners+'"':'')+'>'+
-      '<span class="flow-setting-title">负责人</span><span class="flow-owner-value"'+(owners?' title="'+owners+'"':'')+'>'+(owners||'选择')+'</span><span class="flow-setting-chevron" aria-hidden="true">›</span></button>'+
+      '<span class="flow-setting-title">节点负责人</span><span class="flow-owner-value"'+(owners?' title="'+owners+'"':'')+'>'+(owners||'选择')+'</span><span class="flow-setting-chevron" aria-hidden="true">›</span></button>'+
     '<label class="flow-setting flow-reminder-setting"><span><span class="flow-setting-title">飞书提醒</span>'+
       '<small id="projectFlowReminderHint">'+(linked?'进入此节点时通知负责人':'选择飞书成员后可开启')+'</small></span>'+
       '<input type="checkbox" role="switch" aria-label="进入时飞书提醒" aria-describedby="projectFlowReminderHint" data-flow-reminder="'+id+'"'+(node.notifyOnEntry?' checked':'')+(linked?'':' disabled')+'></label></div>'+
-    '<div class="flow-node-actions"><div class="flow-edit-actions" role="group" aria-label="节点操作">'+
-      '<button type="button" data-flow-rename="'+id+'">改名</button><div class="flow-symbol-actions">'+
-      '<button type="button" data-flow-add="'+id+'" aria-label="添加下一节点" title="添加下一节点"><span aria-hidden="true">＋</span></button>'+
-      '<button type="button" data-flow-move="'+id+'" data-step="-1" aria-label="前移" title="前移"'+(index===0?' disabled':'')+'><span aria-hidden="true">‹</span></button>'+
-      '<button type="button" data-flow-move="'+id+'" data-step="1" aria-label="后移" title="后移"'+(index===total-1?' disabled':'')+'><span aria-hidden="true">›</span></button></div></div>'+
-      '<div class="flow-action-footer"><label class="flow-setting flow-ending-setting" title="进入此节点时结束项目"><input type="checkbox" data-flow-closing="'+id+'"'+(node.closesProject?' checked':'')+'><span>结束节点</span></label>'+
-      '<button type="button" class="flow-remove-button" data-flow-remove="'+id+'">删除节点</button></div></div>';
+    '<div class="flow-action-footer"><label class="flow-setting flow-ending-setting" title="进入此节点时结束项目"><input type="checkbox" data-flow-closing="'+id+'"'+(node.closesProject?' checked':'')+'><span>结束节点</span></label>'+
+      '<button type="button" class="flow-remove-button" data-flow-remove="'+id+'">删除节点</button></div>';
 }
 
 export function flowMarkup(project,{editable=true}={}) {
-  return '<section class="project-flow" data-project-flow="'+esc(project.id)+'" aria-label="项目流程"'+(editable?'':' data-flow-readonly')+'>'+contents(project,editable)+'</section>';
+  const inner=contents(project,editable);
+  return inner?'<section class="project-flow" data-project-flow="'+esc(project.id)+'" aria-label="项目流程"'+(editable?'':' data-flow-readonly')+'>'+inner+'</section>':'';
 }
 
 /** Owns only the embedded strip. Project facts and persistence remain with the app. */
@@ -144,32 +144,8 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     if(!panel||panel.hidden)return;
     const trigger=optionButton(panel.dataset.node);
     trigger?.setAttribute('aria-expanded','false');
-    if(typeof panel.hidePopover==='function'&&panel.matches(':popover-open'))panel.hidePopover();
     panel.hidden=true;
     if(restoreFocus)trigger?.focus({preventScroll:true});
-  }
-  function positionOptions() {
-    const panel=settings();
-    if(!panel||panel.hidden)return;
-    const trigger=optionButton(panel.dataset.node);
-    if(!trigger){closeOptions();return;}
-    const anchor=trigger.getBoundingClientRect(),rail=trigger.closest('.flow-rail').getBoundingClientRect();
-    const scroller=host.closest('.detail-body')?.getBoundingClientRect();
-    if(anchor.right<=rail.left||anchor.left>=rail.right||(scroller&&(anchor.bottom<=scroller.top||anchor.top>=scroller.bottom))){
-      closeOptions();return;
-    }
-    const viewport=window.visualViewport,padding=10,gap=6;
-    const left=(viewport?.offsetLeft||0)+padding,top=(viewport?.offsetTop||0)+padding;
-    const right=left+(viewport?.width||innerWidth)-2*padding,bottom=top+(viewport?.height||innerHeight)-2*padding;
-    const width=Math.min(262,right-left);
-    const nodeLeft=trigger.closest('[data-flow-node]').getBoundingClientRect().left;
-    panel.style.width=width+'px';
-    panel.style.left=Math.max(left,Math.min(Math.max(nodeLeft,rail.left),right-width))+'px';
-    const below=bottom-anchor.bottom-gap,above=anchor.top-top-gap;
-    const placeBelow=below>=panel.scrollHeight||below>=above;
-    panel.style.maxHeight=Math.min(bottom-top,Math.max(130,placeBelow?below:above))+'px';
-    const y=placeBelow?anchor.bottom+gap:anchor.top-gap-panel.offsetHeight;
-    panel.style.top=Math.max(top,Math.min(y,bottom-panel.offsetHeight))+'px';
   }
   function showOptions(id,{focus=false}={}) {
     const value=project(),trigger=optionButton(id);
@@ -182,9 +158,6 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     panel.innerHTML=settingsMarkup(flow.nodes[index],index,flow.nodes.length,id===flow.currentId);
     trigger.scrollIntoView({block:'nearest',inline:'nearest'});
     panel.hidden=false;
-    if(typeof panel.showPopover==='function')panel.showPopover();
-    positionOptions();
-    if(panel.hidden)return;
     trigger.setAttribute('aria-expanded','true');
     if(focus)panel.querySelector('[data-flow-assignee]')?.focus({preventScroll:true});
   }
@@ -237,7 +210,7 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     if(button.hasAttribute('data-flow-options')){
       const id=button.dataset.flowOptions,panel=settings();
       if(!panel.hidden&&panel.dataset.node===id)closeOptions(true);
-      else if(flush())showOptions(id,{focus:true});
+      else if(flush())showOptions(id,{focus:event.detail===0});
       return;
     }
     if(button.hasAttribute('data-flow-rename')){closeOptions();focusTitle(button.dataset.flowRename,true);return;}
@@ -272,19 +245,5 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     if(target&&target!==id&&index>=0)change('move',id,p=>moveFlowNode(p,id,index),{focus:id});
   });
   listen('dragend',()=>{dragging=null;host.querySelectorAll('.dragging,.drop-target').forEach(el=>el.classList.remove('dragging','drop-target'));});
-  const signal=controller.signal;
-  function dismissOutside(event){
-    const panel=settings(),target=event.target;
-    if(!panel||panel.hidden||panel.contains(target)||target.closest?.('.assignee-dialog[open]'))return;
-    const trigger=target.closest?.('[data-flow-options]');
-    if(!trigger||!host.contains(trigger))closeOptions();
-  }
-  document.addEventListener('pointerdown',dismissOutside,{capture:true,signal});
-  document.addEventListener('focusin',dismissOutside,{signal});
-  window.addEventListener('resize',positionOptions,{passive:true,signal});
-  window.addEventListener('scroll',event=>{if(event.target!==settings())positionOptions();},{capture:true,passive:true,signal});
-  window.visualViewport?.addEventListener('resize',positionOptions,{passive:true,signal});
-  const resize=typeof ResizeObserver==='function'?new ResizeObserver(positionOptions):null;
-  resize?.observe(host);
-  return {flush,showOptions,destroy(){destroyed=true;clearTimeout(saveTimer);closeOptions();resize?.disconnect();controller.abort();}};
+  return {flush,showOptions,destroy(){destroyed=true;clearTimeout(saveTimer);closeOptions();controller.abort();}};
 }
