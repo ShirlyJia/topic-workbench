@@ -81,6 +81,10 @@ export function currentWorkbenchAccount() {
   return credential()?.token===profileToken ? verifiedProfile : null;
 }
 
+export async function workbenchViewScope() {
+  return currentWorkbenchAccount()?hash('workbench-canvas-view:'+profileToken):'';
+}
+
 export function showWorkbench() {
   if (!currentWorkbenchAccount()) return false;
   document.body.classList.remove('account-gated','account-opening');
