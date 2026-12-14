@@ -72,5 +72,8 @@ button.card-parent-trigger:hover,button.card-parent-trigger:focus-visible{backgr
 #detail[data-lifecycle="frozen"] .detail-child-label{background:#e0edf3;color:#4d6978}
 
 .related-card strong > .related-project-title{min-width:0;color:inherit;font:inherit;overflow-wrap:anywhere}
-.related-card .lifecycle-badge.child-frozen-badge{margin-inline-start:4px;padding:0 5px;background:#edf3f6}
-.related-card .lifecycle-badge.child-frozen-badge::before{content:none}
+.related-card .lifecycle-badge.child-project-status{margin-inline-start:4px;padding:0 5px}
+.related-card .child-project-status::before{content:none}
+.related-card .child-project-status.active{color:#66645e;background:#f1f1ee}
+.related-card .child-project-status.completed{color:#2d734c}
+.related-card .child-project-status.frozen{background:#edf3f6}

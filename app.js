@@ -639,8 +639,9 @@ function inlineRelations(pid){
     const rows = links.map(relation => {
       const project = byId[relation[other]];
       const name = esc(project.name);
-      const title = isChild && projectLifecycle(project) === 'frozen'
-        ? '<span class="related-project-title">'+name+' <span class="lifecycle-badge frozen child-frozen-badge">'+lifecycleLabels.frozen+'</span></span>'
+      const lifecycle = projectLifecycle(project);
+      const title = isChild
+        ? '<span class="related-project-title">'+name+' <span class="lifecycle-badge child-project-status '+lifecycle+'">'+lifecycleLabels[lifecycle]+'</span></span>'
         : name;
       const closed = isClosedProject(project);
       const summary = closed ? project.result : displayDescription(project.description);
