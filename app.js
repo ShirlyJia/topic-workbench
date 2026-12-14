@@ -10,7 +10,6 @@ import {applyDomainTags} from './category-tags.js';
 import {currentWorkbenchAccount,openWorkbenchAccount,requestWorkbenchWorkspace,showWorkbench,workbenchAccountReady,workbenchViewScope} from './workspace-account.js?v=20261127-login-entry';
 import {canEditWorkspace,createWorkspaceSync,readWorkspace,watchWorkspace} from './workspace-sync.js?v=20261127-durable-sync';
 import {mountBoardSyncStatus} from './board-sync-view.js?v=20261214-draft-recovery';
-import {findScheduleConflicts,findContentOverlaps} from './workbench-review.js?v=20261102-workdays';
 import { enrichWorkbench, isClosedProject, sortProjectsByPriority, collectDirectionResults, syncFrameBoards } from './workbench-model.js';
 import { createWorkbenchViews, colorControl } from './workbench-views.js?v=20261102-results';
 import { createPersistence } from './persistence.js?v=20261203-created-at';
@@ -1176,12 +1175,6 @@ function bindInlineEditing(){
 }
 
 function toggleSidebar(force){if(mobile()){const open=typeof force==='boolean'?force:!document.body.classList.contains('sidebar-open');document.body.classList.toggle('sidebar-open',open);$('sidebarBackdrop').hidden=!open;$('toggleSidebar').setAttribute('aria-expanded',String(open));}else{const open=typeof force==='boolean'?force:document.body.classList.contains('sidebar-collapsed');document.body.classList.toggle('sidebar-collapsed',!open);$('toggleSidebar').setAttribute('aria-expanded',String(open));}}
-function reviewPanel(){
-  const data=documentData(),dates=findScheduleConflicts(data),links=findContentOverlaps(data);
-  const schedule=dates.map(r=>'<div class="review-row"><strong>'+esc(r.owner)+' · <time>'+esc(r.overlap.start)+'</time>'+(r.overlap.end!==r.overlap.start?' 至 <time>'+esc(r.overlap.end)+'</time>':'')+'</strong>'+r.items.map(i=>'<button type="button" data-review-project="'+esc(i.projectId)+'">'+esc(i.projectName)+' · '+esc(i.nodeTitle)+(i.dateConfirmed?'':' · 日期未确认')+'</button>').join('')+'<p>'+esc(r.reason)+'</p></div>').join('')||'<p class="muted">现有明确负责人及日期中，未发现同日或重叠安排。</p>';
-  const related=links.map(r=>'<div class="review-row"><button type="button" data-review-project="'+esc(r.projectId)+'">'+esc(r.projectName)+'</button><p>'+esc((r.parents||r.boards||[]).map(x=>x.name).join(' / '))+'</p></div>').join('')||'<p class="muted">暂无共享关联需要查看。</p>';
-  editor('待核对事项','<h3>排期 / 资源</h3>'+schedule+'<h3>关联 / 范围</h3><p class="muted">同一项目可以出现在多处。这里帮助核对各处范围，由你决定是否合并或调整安排。</p>'+related,()=>true,'关闭');
-}
 function detailTagContents(project,editable){
   return (editable?projectTagTriggerMarkup:'')+'<span class="project-tag-chips">'+rankedTagIds(project.tagIds).map(id=>tagMarkup(id,editable)).join('')+'</span>';
 }
@@ -1312,18 +1305,6 @@ $('newTagColorControl').innerHTML=colorPickerMarkup(DEFAULT_TAG_COLOR,'data-new-
 for(const [id,edge] of [['bringFrameFront','front'],['sendFrameBack','back']])$(id).addEventListener('click',()=>{if(!state.selectedFrames.size)return;mutate(()=>state.frames=moveFramesToEdge(state.frames,state.selectedFrames,edge),'',{keepDetail:true,rollbackOnSaveFailure:true});});
 mountDetailResize({panel:$('detail'),handle:$('detailResize'),container:document.querySelector('.workspace'),key:storageKey('topic-workbench-detail-width'),onResize:()=>{document.querySelector('.app-shell').style.setProperty('--detail-width',$('detail').style.getPropertyValue('--detail-width'));if(state?.detail)resizeInlineFields();}});
 bindDetailNavigation($('detailBody'));$('detailBack').addEventListener('click',goBackDetail);bindInlineEditing();bindProjectContent();bindHoverMenus();bindDeliveryActions();$('jumpComments').addEventListener('click',()=>{if(!flushInline())return;const p=byId[state.detail];if(p&&detailLayout(p).hidden.includes('comments'))mutate(()=>setDetailSectionHidden(p,'comments',false));const composer=$('detailBody').querySelector('[data-signed-new],#commentForm:not([hidden]),[data-signed-login]');(composer||$('detailBody').querySelector('.comment-entries'))?.scrollIntoView({block:'center',behavior:'smooth'});(composer?.querySelector('.rich-editor-input')||composer)?.focus({preventScroll:true});});$('detailSaveStatus').addEventListener('click',()=>{if(flushInline())save(false);});
-$('reviewIssues').addEventListener('click',reviewPanel);
-$('editorFields').addEventListener('click',e=>{
-  const button=e.target.closest('[data-review-project]');
-  if (!button || !canMaintain()) return;
-  try {
-    $('editorDialog').close();
-    openDetail(button.dataset.reviewProject);
-  } catch(error) {
-    toast(error.message);
-  }
-});
-
 document.addEventListener('click',e=>{const direction=e.target.closest('[data-focus-direction]');if(direction){if(clickSuppressed)return;const id=direction.dataset.focusDirection;if(!['canvas','list'].includes(state.display))navigate('canvas');setDirectionFocus(state.focusDirection===id?'':id);return;}const parent=e.target.closest('[data-card-parent]');if(parent){openDetail(parent.dataset.cardParent);return;}const child=e.target.closest('[data-open-children]');if(child&&!child.closest('#world')){showChildren(child.dataset.openChildren);return;}const b=e.target.closest('[data-open]');if(b&&!b.closest('#world'))openDetail(b.dataset.open,b.closest('[data-instance]')?.dataset.instance);});
 window.addEventListener('beforeunload',e=>{flushViewSave();if(!flushInline()||!flushRichEditors($('editorFields'))||dirty||(canMaintain()&&cloudSync?.pending())){e.preventDefault();e.returnValue='';}});
 for(const [id,display] of [['canvasView','canvas'],['listView','list']]){

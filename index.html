@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="rich-text.css?v=20261123-citation-plain">
   <link rel="stylesheet" href="project-flow.css?v=20261210-neutral-overview">
   <link rel="stylesheet" href="delivery.css">
-  <link rel="stylesheet" href="workbench.css?v=20261127-retire-snapshots">
+  <link rel="stylesheet" href="workbench.css?v=20261214-workspace-tools">
   <link rel="stylesheet" href="canvas-items.css?v=20261210-outline-colors">
   <link rel="stylesheet" href="canvas-references.css?v=20261102-pan-fit"><link rel="stylesheet" href="child-projects.css?v=20261214-child-status">
   <link rel="stylesheet" href="workspace-polish.css?v=20261113-comment-pool">
@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="workspace-account.css?v=20261126-account">
   <link rel="stylesheet" href="signed-comments.css?v=20261126-signed-comments">
   <link rel="stylesheet" href="project-lifecycle.css?v=20261113-frozen-style">
-  <link rel="stylesheet" href="viewer-mode.css?v=20261127-retire-snapshots">
+  <link rel="stylesheet" href="viewer-mode.css?v=20261214-workspace-tools">
   <link rel="stylesheet" href="action-board.css?v=20261123-action-focus">
   <link rel="stylesheet" href="global-search.css?v=20261214-board-only">
   <link rel="stylesheet" href="workspace-login.css?v=20261127-restore-session">
@@ -61,7 +61,6 @@
       <button type="button" id="saveStatus" class="save-status workspace-save-status" data-save-phase="loading"><span id="saveStatusLabel" aria-live="polite">正在载入</span></button>
       <div class="workspace-tools" id="workspaceTools" role="group" aria-label="画板操作">
         <button type="button" id="undo" class="plain-button" title="撤销" aria-label="撤销" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4-4 4 4 4M3 8h9a4 4 0 0 1 0 8H9"/></svg></button>
-        <button type="button" id="reviewIssues" class="plain-button" title="待核对" aria-label="待核对"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 17V4m0 1c3-3 6 2 10 0v7c-4 2-7-3-10 0"/></svg><span>待核对</span></button>
         <button type="button" id="help" class="plain-button" title="操作说明与快捷键" aria-label="帮助"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 1 1 3 1.6c-.7.4-1 .9-1 1.9m0 2.6h.01"/></svg></button>
       </div>
       <div id="workspaceAccount" class="workspace-account"></div>
@@ -191,6 +190,6 @@
 }
   </script>
   <script type="module" src="workspace-account.js?v=20261210-canvas-view"></script>
-  <script type="module" src="app.js?v=20261214-draft-recovery"></script>
+  <script type="module" src="app.js?v=20261214-workspace-tools"></script>
 </body>
 </html>

@@ -186,13 +186,10 @@
   .detail-body{padding:0 18px 32px;}.inline-title textarea{font-size:22px;}
   .detail-edit-properties{gap:12px;}.priority-editor{font-size:11px;}
   .unset-priority{display:block;}.board-page-head{gap:8px;}.board-actions>button{padding:5px;font-size:11px;}
-  #reviewIssues {font-size:10px;padding:4px;}.app-header{gap:7px;}
+  .app-header{gap:7px;}
   .breadcrumb {display:none;}.tag-list{gap:3px;}
 }
 
-.review-row {border:1px solid #e9e4dc;padding:12px;border-radius:4px;margin:10px 0;font-size:12px;}
-.review-row>button {display:block;text-align:left;padding:5px 0;color:#647989;}
-.review-row p {color:#8a8073;line-height:1.7;margin:5px 0;}
 @media(max-width:760px){
   .database-toolbar{display:grid;grid-template-columns:1fr auto;gap:7px 12px;height:auto;flex-basis:auto;padding:0 0 8px;}
   .view-tabs{grid-column:1;grid-row:1;min-height:34px;gap:18px;}
