@@ -3,14 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>会议记录 · 基模-落地牵引项目管理</title>
+  <title>基模-落地牵引项目管理</title>
   <script>
-    const meetingPage = new URL('./', location.href);
-    meetingPage.search = location.search;
-    meetingPage.searchParams.set('section', 'meetings');
-    meetingPage.hash = location.hash;
-    location.replace(meetingPage.href);
+    const workbench = new URL('./', location.href);
+    workbench.search = location.search;
+    workbench.hash = location.hash;
+    location.replace(workbench.href);
   </script>
 </head>
-<body><a href="./?section=meetings">打开会议记录</a></body>
+<body><a href="./">打开工作台</a></body>
 </html>

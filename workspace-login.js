@@ -11,7 +11,7 @@ export function mountWorkspaceLogin(action,retryConnection) {
       </div>
       <div class="workbench-login-identity">
         <h1 id="workbenchLoginTitle">基模-落地<br>牵引项目管理</h1>
-        <p>查看项目进展、双周会与交付成果。</p>
+        <p>查看项目进展与交付成果。</p>
       </div>
       <div class="workbench-login-diagram" aria-hidden="true">
         <i></i><i></i><i></i>

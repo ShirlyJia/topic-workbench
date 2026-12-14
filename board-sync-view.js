@@ -66,30 +66,26 @@ export function mountBoardSyncStatus(button) {
   panel.addEventListener('toggle',()=>button.setAttribute('aria-expanded',String(panel.matches(':popover-open'))));
   window.addEventListener('resize',()=>{if(panel.matches(':popover-open'))position();},{passive:true});
 
-  function render(local,sync,hasContent,{meetings=false}={}) {
+  function render(local,sync,hasContent) {
     const phase=sync?.phase||local;
     const info=states[phase]||states.loading;
     const issue=phase==='attention'?(blocked[sync?.status]||{reason:sync?.message||'同步服务暂不可用。',retry:'同步'}):null;
     const waitingToSend=phase==='waiting'&&sync?.message==='等待同步';
     const conflictNote=phase==='conflict'&&sync?.message!=='线上已有新版本，草稿已保留'?sync?.message:'';
     const retryKind=issue?.retry||info.retry;
-    const subject=meetings?'会议记录':'画板';
-    const forSubject=text=>text.replaceAll('画板',subject);
     const url=new URL(location.href);
     url.searchParams.delete('draft');
     url.searchParams.set('view','online');
-    if(meetings){url.searchParams.set('section','meetings');url.searchParams.delete('project');}
-    else {url.searchParams.delete('section');url.searchParams.delete('meeting');}
+    url.searchParams.delete('section');
     online.href=url.href;
 
     button.dataset.savePhase=phase;
-    button.title='查看'+subject+'同步状态';
-    const badge=forSubject(info.label||info.title);
+    button.title='查看画板同步状态';
+    const badge=info.label||info.title;
     if (label.textContent!==badge) label.textContent=badge;
-    title.textContent=forSubject(info.title);
-    description.textContent=meetings&&phase==='reader'?'当前查看线上会议记录。':
-      waitingToSend?'改动已保存到本机，等待同步到线上。':forSubject(info.description);
-    reason.textContent=forSubject(issue?.reason||conflictNote||'');
+    title.textContent=info.title;
+    description.textContent=waitingToSend?'改动已保存到本机，等待同步到线上。':info.description;
+    reason.textContent=issue?.reason||conflictNote||'';
     reason.hidden=!reason.textContent;
     retry.hidden=!retryKind;
     retry.dataset.syncRetry=retryKind||'';

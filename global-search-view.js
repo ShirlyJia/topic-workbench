@@ -1,6 +1,6 @@
 import {queryWords,searchIndex} from './global-search.js';
 
-export function mountGlobalSearch({input,getIndex,getStatus=()=>'',onQuery,onOpen}) {
+export function mountGlobalSearch({input,getIndex,onQuery,onOpen}) {
   const host=input.closest('.search-wrap'),panel=document.createElement('div');
   panel.id='globalSearchResults';panel.className='global-search-results';panel.hidden=true;host.append(panel);
   input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-controls','globalSearchList');input.setAttribute('aria-expanded','false');
@@ -19,10 +19,10 @@ export function mountGlobalSearch({input,getIndex,getStatus=()=>'',onQuery,onOpe
     clearTimeout(timer);timer=null;if(composing)return;
     const query=input.value;onQuery(query);if(!query.trim()){close();return;}
     rows=searchIndex(getIndex(),query);panel.replaceChildren();
-    const count=document.createElement('div');count.className='global-search-count';count.setAttribute('role','status');count.textContent=rows.length?`${rows.length} 条结果`:'未找到相关内容';if(getStatus()){const status=document.createElement('span');status.className='global-search-notice';status.textContent=getStatus();count.append(status);}panel.append(count);
+    const count=document.createElement('div');count.className='global-search-count';count.setAttribute('role','status');count.textContent=rows.length?`${rows.length} 条结果`:'未找到相关内容';panel.append(count);
     const list=document.createElement('div');list.id='globalSearchList';list.setAttribute('role','listbox');list.setAttribute('aria-label','全局搜索结果');panel.append(list);
     rows.forEach((row,index)=>{const button=document.createElement('button');button.type='button';button.id='globalSearchOption'+index;button.className='global-search-result';button.setAttribute('role','option');button.setAttribute('aria-selected','false');
-      const title=document.createElement('strong'),meta=document.createElement('small'),snippet=document.createElement('span');highlight(title,row.title);meta.textContent=[({project:'项目',frame:'分组',board:'看板',meeting:'会议'})[row.type],row.meta].filter(Boolean).join(' · ');highlight(snippet,(row.matchLabel?row.matchLabel+'：':'')+row.excerpt);button.append(meta,title,snippet);button.addEventListener('click',()=>open(index));button.addEventListener('pointerenter',()=>select(index));list.append(button);});
+      const title=document.createElement('strong'),meta=document.createElement('small'),snippet=document.createElement('span');highlight(title,row.title);meta.textContent=[({project:'项目',frame:'分组',board:'看板'})[row.type],row.meta].filter(Boolean).join(' · ');highlight(snippet,(row.matchLabel?row.matchLabel+'：':'')+row.excerpt);button.append(meta,title,snippet);button.addEventListener('click',()=>open(index));button.addEventListener('pointerenter',()=>select(index));list.append(button);});
     panel.hidden=false;input.setAttribute('aria-expanded','true');select(-1);
   }
   input.addEventListener('input',()=>{clearTimeout(timer);if(!composing)timer=setTimeout(render,100);});

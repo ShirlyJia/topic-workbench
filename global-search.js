@@ -15,7 +15,7 @@ const segment=(label,value,section='',weight=1)=>({label,text:plainText(value),s
 const materials=rows=>(rows||[]).map(m=>segment('资料',[m.title,m.name,m.fileName,m.url].filter(Boolean).join(' '),'materials'));
 function entry(type,id,title,meta,segments){const parts=segments.filter(s=>s.text);return {type,id,title:title||'未命名',meta,segments:parts,text:[title,...parts.map(s=>s.text)].join(' ')};}
 
-export function buildSearchIndex(data, meetings=[]) {
+export function buildSearchIndex(data) {
   const tags=new Map((data.tagDefinitions||data.tags||[]).map(t=>[t.id,t.name]));
   const projects=new Map((data.projects||[]).map(p=>[p.id,p]));
   const frames=data.frames||[],boards=data.quickBoards||[],placements=data.instances||[];
@@ -47,7 +47,6 @@ export function buildSearchIndex(data, meetings=[]) {
       result.push(entry('annotation',i.id,plainText(i.text).slice(0,60)||'空白便签',i.type==='note'?'画板便签':'画板文字',[segment('内容',[i.text,i.html].filter(Boolean).join(' '))]));
     }
   }
-  for(const m of meetings)result.push(entry('meeting',m.id,m.title,[m.category==='internal'?'落地内部':'基模-落地',m.date].filter(Boolean).join(' · '),[segment('会议',m.title,'',6),segment('日期',m.date),segment('会议记录',[m.richText?.notes||m.notes,m.conclusions].filter(Boolean).join(' ')),segment('后续跟进',m.richText?.followUp||m.followUp),...materials(m.materials)]));
   return result;
 }
 
