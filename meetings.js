@@ -2,7 +2,6 @@ import {MEETING_CATEGORIES, meetingCategory, enrichMeetingContent} from './meeti
 import {createMeetingFiles,MAX_MEETING_FILE_BYTES} from './meeting-files.js';
 import {removeMeetingItem, restoreMeetingItem, restoreMeetingById} from './meeting-trash.js';
 import {deployment, storageKey} from './deployment-config.js?v=20261105-editions';
-import {richEditorMarkup, mountRichEditors, readRichEditor, setRichEditor, flushRichEditors} from './rich-text.js?v=20261030-comment-interactions';
 /** Independent meeting notes. The project store is read-only here. */
 export const MEETING_KEY = storageKey('topic-workbench-meetings-v1');
 export const PROJECT_KEY = storageKey('topic-workbench-v2');
@@ -237,15 +236,10 @@ export async function mountMeetings(root,{onStatus,onRelease,onSelection,onOpenP
   const categoryMeetings=()=>data?data.meetings.filter(m=>meetingCategory(m)===activeCategory).sort((a,b)=>b.date.localeCompare(a.date)||b.updatedAt.localeCompare(a.updatedAt)):[];
   const current = () => data?.meetings.find(meeting => meeting.id === selected);
   const visibleMeetings=()=>categoryMeetings().filter(meeting=>meetingMatches(meeting,$('meetingSearch').value));
-  $('meetingNotesHost').innerHTML=richEditorMarkup({label:'会议记录',placeholder:'讨论要点、已明确的结论；可直接粘贴图片…',attrs:'id="meetingNotes" data-field="notes"'});
   function applyAccess() {
     const allowed=editable();
     document.body.classList.toggle('meeting-reader',!allowed);
     $('meetingEditor').querySelectorAll('input[data-field],input[data-material]').forEach(input=>input.readOnly=!allowed);
-    $('meetingEditor').querySelectorAll('.rich-editor-input').forEach(input=>{
-      input.contentEditable=String(allowed);
-      input.setAttribute('aria-readonly',String(!allowed));
-    });
     $('newMeeting').disabled=!allowed || !data;
   }
   function toast(message, action) {
@@ -257,7 +251,6 @@ export async function mountMeetings(root,{onStatus,onRelease,onSelection,onOpenP
   function error(message = '') { $('meetingSaveMessage').textContent = message; $('meetingSaveMessage').hidden = !message; }
   function save() {
     clearTimeout(timer);
-    if(!flushRichEditors($('meetingEditor')))return false;
     if (!data || !dirty) return !dirty;
     try {
       if (!editable()) return false;
@@ -366,9 +359,7 @@ export async function mountMeetings(root,{onStatus,onRelease,onSelection,onOpenP
     if(data)onSelection(meeting?.id||'');
     if (!meeting) {applyAccess();return;}
     for (const input of $('meetingEditor').querySelectorAll('[data-field]')) {
-      const field=input.dataset.field;
-      if(input.matches('.rich-editor-input'))setRichEditor(input,{text:meeting[field],html:meeting.richText?.[field]||''});
-      else input.value=meeting[field];
+      input.value=meeting[input.dataset.field];
     }
     $('meetingCategoryLabel').textContent=categoryLabel(meetingCategory(meeting));$('moveMeeting').textContent='移到'+categoryLabel(meetingCategory(meeting)==='cross-team'?'internal':'cross-team');$('materialLinkInput').value='';
     $('projectSearch').value = ''; $('projectPicker').open = false;
@@ -402,7 +393,6 @@ export async function mountMeetings(root,{onStatus,onRelease,onSelection,onOpenP
       if (editableSession) {
         shared=await createWorkspaceSync({kind:'meetings',release:remote,draftKey:MEETING_KEY+':shared:'+currentWorkbenchAccount().name,
           onStatus:status,onSaved:setRelease});
-        mountRichEditors($('meetingEditor'),{onError:message=>toast(message)});
       }
       const currentDraft=shared?.pendingData()||remote.data;
       validateMeetings(currentDraft);
@@ -527,11 +517,9 @@ export async function mountMeetings(root,{onStatus,onRelease,onSelection,onOpenP
   $('meetingEditor').addEventListener('input',event => {
     const meeting = current(); if (!editable() || !meeting) return;
     const field = event.target.dataset.field;
-    if (field && TEXT_FIELDS.includes(field)) {
-      if(event.target.matches('.rich-editor-input')){
-        const value=readRichEditor(event.target);meeting[field]=value.text;meeting.richText??={};meeting.richText[field]=value.html;
-      }else meeting[field] = event.target.value;
-      changed(); if (['title','date'].includes(field)) renderList(); return;
+    if (field==='title'||field==='date') {
+      meeting[field]=event.target.value;
+      changed();return;
     }
     const materialId = event.target.dataset.material;
     if (materialId) {
@@ -570,7 +558,7 @@ export async function mountMeetings(root,{onStatus,onRelease,onSelection,onOpenP
   $('closeTrash').onclick=()=>$('meetingTrash').close();
   $('trashList').onclick=event=>{const button=event.target.closest('[data-restore-id]');if(button)restoreEntry(button.dataset.restoreKind,button.dataset.restoreId);};
   async function exportMeetings(){
-    if(!data||!flushRichEditors($('meetingEditor')))return;
+    if(!data)return;
     $('meetingActions').open=false;
     try{const backup=clone(data),ids=deletedMeetingFileIds(backup);if(ids.length)backup.embeddedFiles=await files.exportFiles(ids);download(backup,`会议记录${dirty?'-未保存草稿':''}-${new Date().toISOString().slice(0,10)}.json`);}
     catch(failure){toast('导出未完成：'+failure.message);}
@@ -581,7 +569,7 @@ export async function mountMeetings(root,{onStatus,onRelease,onSelection,onOpenP
     $('meetingActions').open=false;
     const raw=adapter.getItem(MEETING_KEY);if(raw!==null)download(raw,'会议记录-本机备份.json');
   };
-  window.addEventListener('beforeunload',event => { if (editable() && (!flushRichEditors($('meetingEditor')) || dirty && !save() || shared.pending())) { event.preventDefault(); event.returnValue = ''; } });
+  window.addEventListener('beforeunload',event => { if (editable() && (dirty && !save() || shared.pending())) { event.preventDefault(); event.returnValue = ''; } });
   document.addEventListener('visibilitychange',() => { if (document.visibilityState === 'hidden') save(); });
   window.addEventListener('focus',refreshSharedProjects);
   window.addEventListener('workbench-account-changed',()=>{
