@@ -20,9 +20,6 @@
 .sync-status-actions :is(button,a):hover{background:#ebece7}
 .sync-status-actions [data-sync-publish]{background:transparent;color:#87583c}
 .sync-status-actions [data-sync-publish]:hover{background:#f9f3eb}
-.workspace-settings .local-board-copies{width:100%;margin-top:2px;border-top:1px solid #eeede8;padding-top:10px;font-size:13px;color:#66645d}
-.local-board-copies summary{width:fit-content;cursor:pointer}
-.local-board-copies a{display:block;width:fit-content;margin:8px 0 0 14px;color:#4e6476}
 .workspace-tools{display:flex;align-items:center;gap:2px;padding-left:7px;border-left:1px solid #eeede9}
 .workspace-tools button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:28px;height:28px;padding:4px 6px;white-space:nowrap}
 .workspace-tools svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}

@@ -9,7 +9,7 @@ import {DETAIL_SECTION_TITLES, detailLayout, detailSectionTitle, visibleDetailSe
 import {applyDomainTags} from './category-tags.js';
 import {currentWorkbenchAccount,openWorkbenchAccount,requestWorkbenchWorkspace,showWorkbench,workbenchAccountReady,workbenchViewScope} from './workspace-account.js?v=20261127-login-entry';
 import {canEditWorkspace,createWorkspaceSync,readWorkspace,watchWorkspace} from './workspace-sync.js?v=20261127-durable-sync';
-import {mountBoardSyncStatus} from './board-sync-view.js?v=20261214-board-only';
+import {mountBoardSyncStatus} from './board-sync-view.js?v=20261214-draft-recovery';
 import {findScheduleConflicts,findContentOverlaps} from './workbench-review.js?v=20261102-workdays';
 import { enrichWorkbench, isClosedProject, sortProjectsByPriority, collectDirectionResults, syncFrameBoards } from './workbench-model.js';
 import { createWorkbenchViews, colorControl } from './workbench-views.js?v=20261102-results';
@@ -17,8 +17,7 @@ import { createPersistence } from './persistence.js?v=20261203-created-at';
 import { detachSourceMetadata } from './source-detach.js';
 import { displayPriority, visibleNodes, nodeStatus, displayDescription } from './presentation.js';
 import {boardPublication, deployment, storageKey, useBoardEdition} from './deployment-config.js?v=20261105-editions';
-import {showBoardCopies} from './board-publication.js';
-import {SYNC_ORIGIN,boardFingerprint,prepareLiveStorage,readConfirmedLiveBoard,rememberLiveBaseline,validateRelease} from './auto-sync.js?v=20261201-workspace-transfer';
+import {SYNC_ORIGIN,boardFingerprint,prepareLiveStorage,readConfirmedLiveBoard,rememberLiveBaseline,validateRelease} from './auto-sync.js?v=20261214-draft-recovery';
 import {richEditorMarkup, mountRichEditors, readRichEditor, richHTML, richHasContent, flushRichEditors, destroyRichEditors} from './rich-text.js?v=20261030-card-preview';
 import {frozenNote,saveFrozenNote} from './frozen-note.js';
 import {freezeCommentPickerMarkup,mountFreezeCommentPickers} from './freeze-comment-picker.js';
@@ -76,7 +75,7 @@ const saveStatusLabels={
   incomplete:'待补齐',reader:'可留言',draft:'本机旧稿',recovery:'需要恢复',unavailable:'未载入'
 };
 let cloudSync = null, directoryConnection = '';
-let viewingArchive=false,needsDraftReview=false;
+let viewingArchive=false,needsDraftReview=false,recoveryDraftId='';
 let localMaintainer = false, searchEntries = [], projectSearchText = new Map();
 const canMaintain = () => localMaintainer && canEditWorkspace();
 function refreshSearchIndex(){searchEntries=buildSearchIndex(state);projectSearchText=new Map(searchEntries.filter(r=>r.type==='project').map(r=>[r.id,r.text]));}
@@ -92,7 +91,7 @@ function refreshSaveStatus(){
     else if(dirty||document.querySelector(pendingInputs))local='saving';
   }
   const sync=local==='saved'?onlineSaveStatus:null;
-  boardSyncStatus.render(local,sync,Boolean(state));
+  boardSyncStatus.render(local,sync,Boolean(state),recoveryDraftId);
   const detail=$('detailSaveStatus');
   const detailText=saveStatusLabels[local];
   if(detail.textContent!==detailText)detail.textContent=detailText;
@@ -119,7 +118,7 @@ function save(history = true, {publish=true}={}) {
     return true;
   } catch(e) {
     setSaveStatus(false);
-    toast(e.name==='QuotaExceededError'?'浏览器空间不足，改动尚未保存。请先下载备份，再减少内嵌图片后重试。':'保存失败：'+e.message+'。请重试或导出备份。');
+    toast(e.name==='QuotaExceededError'?'浏览器空间不足。请在右上角下载草稿，减少内嵌图片后再重试。':'保存失败：'+e.message+'。可在右上角重试或下载草稿。');
     return false;
   }
 }
@@ -1041,7 +1040,7 @@ function undoWithDeliveryHistory(event){
   if(!flushInline())return;
   // Flushing an edit may have superseded the removal while its toast was being clicked.
   if(trigger?.hasAttribute('data-undo-latest')&&!trigger.isConnected)return;
-  if(dirty){toast('有未保存的修改，请先重试保存或导出备份。');return;}
+  if(dirty){toast('有未保存的修改。可在右上角重试保存或下载草稿。');return;}
   try{
     const previous=storage.peekUndo();if(!previous)return;
     const preview=previewDeliveryUndo(documentData(),previous);
@@ -1239,8 +1238,8 @@ function bindWorkspaceShell(){
     if (!state) return;
     const backup=localSavePhase==='failed'||viewingArchive?documentData():cloudSync?.pendingData()||documentData();
     storage.download({...backup,view:state.view});
-    toast('备份已下载');
-  }catch(error){toast('下载备份失败：'+error.message);}});
+    toast('草稿已下载');
+  }catch(error){toast('下载草稿失败：'+error.message);}});
 }
 function bindEvents(){
 installColorPickers();
@@ -1371,7 +1370,7 @@ $('highlight').addEventListener('click',()=>{state.mode='highlight';applyFilter(
 $('clear').addEventListener('click',()=>{if(projectList?.clearFilters()===false)return;state.scopeFrame=null;state.topicDirection='';state.tags.clear();state.query='';$('search').value='';if(!state.focusDirection)state.mode='highlight';renderTags();applyFilter();renderSelection();renderFrameNav();});
 document.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>setTool(b.dataset.tool)));$('groupTool').addEventListener('click',groupSelection);$('groupSelection').addEventListener('click',groupSelection);$('duplicateSelection').addEventListener('click',()=>duplicateInstances([...state.selected]));$('referenceSelection').addEventListener('click',()=>addReferences(state.instances.filter(i=>state.selected.has(i.id)).map(i=>i.pid)));$('clearSelection').addEventListener('click',()=>{state.selected.clear();state.selectedFrames.clear();renderSelection();});$('zoomIn').addEventListener('click',()=>zoom(1.15));$('zoomOut').addEventListener('click',()=>zoom(1/1.15));$('fit').addEventListener('click',fit);
 $('copyProjectLink').addEventListener('click',copyProjectLink);
-$('closeDetail').addEventListener('click',closeDetail);$('openSettings').addEventListener('click',()=>$('settingsDialog').showModal());$('closeSettings').addEventListener('click',()=>$('settingsDialog').close());$('help').addEventListener('click',()=>$('helpDialog').showModal());$('closeHelp').addEventListener('click',()=>$('helpDialog').close());$('cancelName').addEventListener('click',()=>$('nameDialog').close());
+$('closeDetail').addEventListener('click',closeDetail);$('help').addEventListener('click',()=>$('helpDialog').showModal());$('closeHelp').addEventListener('click',()=>$('helpDialog').close());$('cancelName').addEventListener('click',()=>$('nameDialog').close());
 $('nameForm').addEventListener('submit',e=>{e.preventDefault();const name=$('frameName').value.trim();if(!name)return;const ok=mutate(()=>{if(pendingFrame.rename)state.frames.find(f=>f.id===pendingFrame.rename).name=name;else state.frames.push({id:uid('frame'),name,...pendingFrame.bounds,members:pendingFrame.ids,tone:'sand',color:'#b8afa0',backgroundColor:'#e9e8e4'});state.selected.clear();state.selectedFrames.clear();},'分组已更新');if(ok){$('nameDialog').close();setTool('select');}});
 $('toggleTags').addEventListener('click',()=>{
   if(!tagEditor.flush())return;
@@ -1388,7 +1387,6 @@ document.querySelectorAll('[data-close-editor]').forEach(b=>b.addEventListener('
 $('editorFields').addEventListener('click',e=>{const b=e.target.closest('[data-editor-remove]');if(!b)return;const {pid,nodeId,materialId,relationId,placementId}=editorInstance;if(b.dataset.editorRemove==='node'){deliveryController.removeNode(pid,nodeId);return;}if(b.dataset.editorRemove==='placement'){if(removeCanvasReference(placementId))$('editorDialog').close();return;}const ok=mutate(()=>{if(b.dataset.editorRemove==='material')byId[pid].materials=byId[pid].materials.filter(m=>m.id!==materialId);if(b.dataset.editorRemove==='relation')state.relations=state.relations.filter(r=>r.id!==relationId);},'已移除，可撤销');if(ok)$('editorDialog').close();});
 $('detailBody').addEventListener('click',e=>{const related=e.target.closest('[data-related]');if(related){openRelatedProject(related.dataset.related);return;}const jump=e.target.closest('[data-detail-jump]');if(jump){jumpDetailSection(jump.dataset.detailJump);return;}if(e.target.closest('[data-locate-detail-project]')){locateDetailProject(state.detail);return;}const tag=e.target.closest('[data-detach-tag]');if(tag){if(editProjectTags(state.detail,{id:tag.dataset.detachTag,selected:false}))$('detailBody').querySelector('[data-project-tag-trigger]')?.focus({preventScroll:true});return;}const frame=e.target.closest('[data-focus-frame]');if(frame){closeDetail();setDisplay('canvas');focusFrame(frame.dataset.focusFrame);return;}const preview=e.target.closest('[data-preview]');if(preview){previewMaterial(state.detail,preview.dataset.preview);return;}const b=e.target.closest('[data-action]');if(!b||!canMaintain())return;b.closest('.detail-menu')?.removeAttribute('open');const pid=state.detail,id=b.dataset.id;switch(b.dataset.action){case 'project-edit':projectEditor(pid);break;case 'project-delete':deleteProject(pid);break;case 'tags':openTags();break;case 'node-add':nodeEditor(pid);break;case 'node-edit':nodeEditor(pid,id);break;case 'material-add':materialEditor(pid);break;case 'material-edit':materialEditor(pid,id);break;case 'children-show':showChildren(pid);break;case 'child-create':childProjectEditor(pid);break;case 'relation-add-main':relationEditor(pid,'main');break;case 'relation-add-child':relationEditor(pid,'child');break;case 'relation-edit':relationEditor(pid,'main',id);break;case 'reference':referenceEditor([pid]);break;case 'placement':placementEditor(id);break;}});
 $('closePreview').addEventListener('click',()=>$('previewDialog').close());$('previewDialog').addEventListener('close',()=>$('previewFrame').removeAttribute('src'));
-$('exportData').addEventListener('click',()=>{try{if(!flushRichEditors($('detailBody')))return;if(!flushInline())return;if(reconcileDelivery(state))save(false);storage.download({...documentData(),view:state.view});toast(dirty?'已导出备份，包含当前未保存修改':'备份已导出');}catch(e){toast('导出失败：'+e.message);}});
 $('undo').addEventListener('click',undoWithDeliveryHistory);
 world.addEventListener('click',e=>{
   if(clickSuppressed||e.target.closest('input,select,textarea,label,.card-parent-marker,[data-focus-direction]'))return;
@@ -1677,6 +1675,7 @@ async function loadBoard(){
  clearTimeout(boardRetryTimer);
  boardRetryTimer=undefined;
  boardLoading=true;
+ recoveryDraftId='';
  localSavePhase='loading';
  const retryButton=$('retryBoardLoad');
  if(retryButton){
@@ -1705,6 +1704,7 @@ async function loadBoard(){
   viewingArchive=canEditWorkspace()&&!viewOnline&&!!boardPublication.edition&&boardPublication.active!==boardPublication.edition;
   localMaintainer=canEditWorkspace()&&!viewingArchive&&!viewOnline;
   document.body.classList.toggle('board-reader',!canMaintain());
+  const workspaceDraftKey=dataKey+':shared:'+currentWorkbenchAccount().name;
   const boardKey=viewingArchive?storageKey('topic-workbench-v2'):dataKey;
   storage=createPersistence({key:boardKey,onStatus:result=>{if(result?.ok===false)setSaveStatus(false);}});
   const seed=release.board;
@@ -1712,15 +1712,22 @@ async function loadBoard(){
   const normalizedSeed=normalizeBoard(seed);
   if (localMaintainer) {
     cloudSync=await createWorkspaceSync({kind:'board',release:{...release,data:normalizedSeed},fingerprint:boardFingerprint,
-      draftKey:dataKey+':shared:'+currentWorkbenchAccount().name,
+      draftKey:workspaceDraftKey,
       onStatus:setOnlineSaveStatus,
       onSaved:value=>{
         release=asRelease(value);
         rememberLiveBaseline(localStorage,dataKey,release).catch(()=>{});
         showPublicationTime(release);
       }});
-    if (!cloudSync.pending()) await prepareLiveStorage({storage:localStorage,key:dataKey,
-      archivePrefix:(deployment.public?deployment.namespace+':':'')+'topic-workbench-v2',release});
+    if (!cloudSync.pending()) {
+      const archivedId=await prepareLiveStorage({storage:localStorage,key:dataKey,
+        archivePrefix:(deployment.public?deployment.namespace+':':'')+'topic-workbench-v2',release});
+      if (archivedId) {
+        recoveryDraftId=archivedId;
+        await boardPublication.markRecoveryDraft(workspaceDraftKey,archivedId).catch(()=>{});
+      }
+    }
+    if (!recoveryDraftId) recoveryDraftId=await boardPublication.recoveryDraft(workspaceDraftKey).catch(()=>'');
   }
   const archived=viewingArchive?await boardPublication.readDraft():null;
   const draft=cloudSync?.pendingData()||archived;
@@ -1764,7 +1771,7 @@ async function loadBoard(){
       const draft=documentData();
       storage.validate(draft);
       const fingerprint=boardFingerprint(draft);
-      await boardPublication.archiveDraft(draft);
+      await boardPublication.archiveDraft(draft,workspaceDraftKey);
       if (!canMaintain()||!needsDraftReview||cloudSync.pending()||!flushInline()) return;
       if (fingerprint!==boardFingerprint(documentData())) {
         toast('还有新改动保留在草稿中，请重新切换。');
@@ -1793,7 +1800,6 @@ async function loadBoard(){
       location.reload();
     }
   });
-  if (canEditWorkspace()) showBoardCopies($('settingsDialog').querySelector('.settings-links'),boardPublication,viewingArchive);
   followProjectRoute({preserveView:returning&&!!savedView});
   $('toggleSidebar').setAttribute('aria-expanded',String(!mobile()&&!compact));
  }catch(error){

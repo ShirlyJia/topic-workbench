@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="project-list.css?v=20261210-attention-areas">
   <link rel="stylesheet" href="canvas-navigation.css?v=20261102-pan-fit">
   <link rel="stylesheet" href="date-styles.css?v=20261214-board-only">
-  <link rel="stylesheet" href="workspace-header.css?v=20261127-durable-sync">
+  <link rel="stylesheet" href="workspace-header.css?v=20261214-draft-recovery">
   <link rel="stylesheet" href="workspace-account.css?v=20261126-account">
   <link rel="stylesheet" href="signed-comments.css?v=20261126-signed-comments">
   <link rel="stylesheet" href="project-lifecycle.css?v=20261113-frozen-style">
@@ -49,7 +49,6 @@
       <button class="sidebar-item" id="deliveryNav"><span class="nav-symbol">◷</span><span>延期记录</span><small id="deliveryCount" class="delivery-nav-count" hidden>0</small></button>
     </nav>
     <nav class="sidebar-section" aria-label="行动看板"><div class="sidebar-label label-actions"><span>行动看板</span><button data-create-board title="新建看板或导入分组" aria-label="新建看板或导入分组">＋</button></div><div id="quickBoardNav"></div></nav>
-    <div class="sidebar-footer"><button id="openSettings" class="settings-button">⚙ 设置</button></div>
   </aside>
   <div class="app-shell">
   <header class="app-header">
@@ -146,14 +145,14 @@
   <dialog id="editorDialog" class="editor-dialog"><form id="editorForm"><header class="editor-head"><h2 id="editorTitle"></h2><button type="button" data-close-editor aria-label="关闭编辑">×</button></header><div id="editorFields"></div><p id="editorError" class="form-error" role="alert" hidden></p><footer class="dialog-actions"><button type="button" data-close-editor>取消</button><button id="editorSubmit" class="primary" type="submit">保存</button></footer></form></dialog>
   <dialog id="tagDialog" class="editor-dialog"><header class="editor-head"><h2>管理分类标签</h2><button id="closeTags" aria-label="关闭标签管理">×</button></header><form id="newTagForm" class="inline-form"><label class="sr-only" for="newTagName">新标签名称</label><input id="newTagName" placeholder="新标签名称" maxlength="40" required><span id="newTagColorControl"></span><button class="primary" type="submit">新增</button></form><div id="tagRows"></div><p class="muted">删除后可用顶部「撤销」恢复。</p></dialog>
   <dialog id="previewDialog" class="preview-dialog"><header class="editor-head"><h2 id="previewTitle">资料</h2><div><a id="previewOriginal" target="_blank" rel="noopener noreferrer">打开原文 ↗</a><button id="closePreview" aria-label="关闭资料预览">×</button></div></header><p class="muted">如受登录或网站限制未能显示，请打开原文查看、编辑。</p><iframe id="previewFrame" title="资料预览" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"></iframe></dialog>
-  <dialog id="settingsDialog" class="workspace-settings"><header><h2>画板备份</h2><button id="closeSettings" aria-label="关闭设置">×</button></header><div class="settings-links"><button id="exportData" class="primary">下载当前画板</button></div></dialog>
   <script type="importmap">
     {
   "imports": {
     "./workspace-account.js?v=20261127-login-entry": "./workspace-account.js?v=20261210-canvas-view",
     "./workspace-login.js?v=20261130-connection-resume": "./workspace-login.js?v=20261214-board-only",
     "./workspace-sync.js?v=20261127-durable-sync": "./workspace-sync.js?v=20261201-workspace-transfer",
-    "./board-publication.js": "./board-publication.js?v=20261127-sync-draft",
+    "./board-publication.js": "./board-publication.js?v=20261214-draft-recovery",
+    "./board-publication.js?v=20261127-sync-draft": "./board-publication.js?v=20261214-draft-recovery",
     "./global-search.js": "./global-search.js?v=20261214-board-only",
     "./workbench-model.js": "./workbench-model.js?v=20261112-lifecycle",
     "./color-presets.js": "./color-presets.js?v=20261210-outline-colors",
@@ -192,6 +191,6 @@
 }
   </script>
   <script type="module" src="workspace-account.js?v=20261210-canvas-view"></script>
-  <script type="module" src="app.js?v=20261214-board-only"></script>
+  <script type="module" src="app.js?v=20261214-draft-recovery"></script>
 </body>
 </html>

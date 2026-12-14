@@ -27,6 +27,7 @@ export function publicationStore(deployment, {edition, requested, disk}) {
   const originalKey = prefix + boardKey;
   const versioned = deployment.public && versionPattern.test(edition);
   const keyFor = id => id === 'legacy' ? originalKey : originalKey + ':' + id;
+  const recoveryKey = scope => originalKey + ':recovery:' + scope;
   const savedDrafts = new Set();
   let active = edition;
   if (versioned && requested && (requested === 'legacy' || versionPattern.test(requested))) {
@@ -50,12 +51,24 @@ export function publicationStore(deployment, {edition, requested, disk}) {
       if (!savedDrafts.has(key)) return null;
       return JSON.parse(await accessDrafts('readonly',store=>store.get(key)));
     },
-    async archiveDraft(data) {
+    async recoveryDraft(scope) {
+      if (!versioned) return '';
+      const id=await accessDrafts('readonly',store=>store.get(recoveryKey(scope)));
+      return versionPattern.test(id)&&(savedDrafts.has(keyFor(id))||disk().getItem(keyFor(id))!==null)?id:'';
+    },
+    markRecoveryDraft(scope,id) {
+      return accessDrafts('readwrite',store=>store.put(id,recoveryKey(scope)));
+    },
+    async archiveDraft(data,scope) {
       if (!versioned) throw Error('无法在本机旧稿中保留画板');
       const id = new Date().toISOString().slice(0,10) + '-' + crypto.randomUUID().replaceAll('-','').slice(0,16);
       const key = keyFor(id);
       const contents = JSON.stringify(data);
-      await accessDrafts('readwrite',store=>store.add(contents,key));
+      await accessDrafts('readwrite',store=>{
+        const added=store.add(contents,key);
+        if(scope)store.put(id,recoveryKey(scope));
+        return added;
+      });
       savedDrafts.add(key);
     },
     olderCopies() {
@@ -75,33 +88,4 @@ export function publicationStore(deployment, {edition, requested, disk}) {
       return [...ids].sort((a,b) => a === 'legacy' ? 1 : b === 'legacy' ? -1 : b.localeCompare(a));
     }
   };
-}
-
-export function showBoardCopies(container, publication, viewingArchive = publication.active!==publication.edition) {
-  if (!publication.edition) return;
-  function copyLink(id,text) {
-    const url = new URL(location.href);
-    url.searchParams.delete('view');
-    if (id === publication.edition) url.searchParams.delete('draft');
-    else url.searchParams.set('draft', id);
-    const link = document.createElement('a');
-    link.href = url.href;
-    link.textContent = text;
-    return link;
-  }
-  if (viewingArchive) container.append(copyLink(publication.edition,'返回线上画板'));
-  const ids=publication.olderCopies().filter(id=>!viewingArchive||id!==publication.active);
-  if (!ids.length) return;
-  const details=document.createElement('details'),summary=document.createElement('summary');
-  details.className='local-board-copies';
-  summary.textContent='本机旧稿 · '+ids.length+' 份';
-  details.append(summary);
-  const dateCounts=new Map();
-  for (const id of ids) {
-    const date=id.slice(0,10),order=(dateCounts.get(date)||0)+1;
-    dateCounts.set(date,order);
-    const label=id==='legacy'?'早期本机画板':date+(order===1?'':' · 版本 '+order);
-    details.append(copyLink(id,'打开 '+label));
-  }
-  container.append(details);
 }

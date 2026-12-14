@@ -140,6 +140,7 @@ export async function rememberLiveBaseline(storage, key, release) {
 // arrives, rather than filling browser storage with every published revision.
 export async function prepareLiveStorage({storage, key, archivePrefix, release}) {
   const raw=storage.getItem(key),meta=readLiveBaseline(storage,key);
+  let archivedId;
   if (raw && meta?.revision !== release.revision) {
     // Parsing failures surface through normal persistence recovery; never erase.
     let previous;
@@ -153,10 +154,12 @@ export async function prepareLiveStorage({storage, key, archivePrefix, release})
     if (!unchanged && previousContent!==boardFingerprint(release.board)) {
       const oldEdition=meta?.edition || release.updatedAt.slice(0,10)+'-'+crypto.randomUUID().replaceAll('-','').slice(0,16);
       storage.setItem(archivePrefix+':'+oldEdition,raw);
+      archivedId=oldEdition;
     }
     storage.setItem(key,JSON.stringify(release.board));
   }
   await rememberLiveBaseline(storage,key,release);
+  return archivedId;
 }
 
 export function createAutoSync({key, release, baseline = null, getData, status, storage = localStorage,
