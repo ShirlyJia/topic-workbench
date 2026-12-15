@@ -1,26 +1,25 @@
 /* Project steps and the settings expanded below them. */
 .project-flow{
   --flow-line:var(--overview-line,#eae8e3);
-  --flow-surface:#faf9f7;--flow-hover:#f2f1ee;--flow-focus:#8199ab;
-  --flow-tint:#f2f6ef;--flow-active-border:#cbd7c7;--flow-active-ink:#455d46;--flow-accent:#718b71;
+  --flow-hover:#f2f1ee;--flow-focus:#8199ab;
+  --flow-tint:#edf3ec;--flow-active-ink:#455d46;--flow-accent:#718b71;
   position:relative;min-width:0;color:#57544d;font-size:11px;
 }
-#detail[data-lifecycle=frozen] .project-flow{--flow-surface:#f9fbfc;--flow-hover:#edf3f7;--flow-tint:#eaf1f6;--flow-active-border:#c1d4e1;--flow-active-ink:#476578;--flow-accent:#628298}
+#detail[data-lifecycle=frozen] .project-flow{--flow-hover:#edf3f7;--flow-tint:#e7eff5;--flow-active-ink:#476578;--flow-accent:#628298}
 .flow-strip{display:flex;align-items:center;gap:10px;min-width:0}
-.flow-strip-label{flex:none;color:var(--overview-muted,#716f63);font-size:11px;font-weight:550;white-space:nowrap}
-.flow-rail{--flow-gap:12px;display:flex;align-items:center;gap:var(--flow-gap);min-width:0;max-width:100%;overflow-x:auto;padding:2px 1px 3px;scrollbar-width:thin;scrollbar-color:var(--flow-line) transparent}
+.flow-strip-label{flex:none;color:var(--overview-muted,#716f63);font-size:11px;font-weight:500;white-space:nowrap}
+.flow-rail{display:flex;align-items:center;gap:7px;min-width:0;max-width:100%;overflow-x:auto;padding:2px 1px 3px;scrollbar-width:thin;scrollbar-color:var(--flow-line) transparent}
 .flow-node,.flow-add-slot{position:relative;flex:none}
-.flow-node:has(+.flow-node)::after{content:"";position:absolute;top:50%;left:100%;width:var(--flow-gap);height:1px;background:var(--flow-line);pointer-events:none}
-.flow-pill{display:flex;align-items:center;gap:2px;min-height:35px;padding:1px 4px;border:1px solid var(--flow-line);border-radius:18px;background:var(--flow-surface)}
-.flow-node:focus-within .flow-pill,.flow-node:has([aria-expanded=true]) .flow-pill{border-color:#d4d0c8}
-.flow-node.current .flow-pill{border-color:var(--flow-active-border);background:var(--flow-tint);color:var(--flow-active-ink)}
+.flow-pill{display:flex;align-items:center;gap:1px;min-height:32px;padding:0 3px;border-radius:6px}
+.flow-node:has([aria-expanded=true]) .flow-pill{background:var(--flow-hover)}
+.flow-node.current .flow-pill{background:var(--flow-tint);color:var(--flow-active-ink)}
 .project-flow button{font:inherit}
 .project-flow .flow-dot-button,.project-flow .flow-options-toggle{display:grid;place-items:center;flex:none;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer}
 .project-flow .flow-dot-button{width:25px;height:29px}
 .project-flow .flow-options-toggle{width:27px;height:26px;margin-left:1px}
 .flow-menu-dots{width:2px;height:2px;border-radius:50%;background:currentColor;box-shadow:-3px 0 currentColor,3px 0 currentColor}
 .project-flow .flow-dot-button:hover,.project-flow .flow-options-toggle:is(:hover,[aria-expanded=true]){background:var(--flow-hover);color:var(--ink)}
-.flow-dot{width:8px;height:8px;border:1px solid #b8b4ab;border-radius:50%;background:#fff;flex:none}
+.flow-dot{width:8px;height:8px;border:1px solid #b8b4ab;border-radius:50%;background:transparent;flex:none}
 .flow-node.passed .flow-dot{background:#b8b4ab}
 .flow-node.current .flow-dot{background:var(--flow-accent);border-color:var(--flow-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--flow-accent) 12%,transparent)}
 .project-flow .flow-title{display:block;min-width:28px;max-width:190px;padding:0 2px;margin:0;border:0;border-radius:2px;background:transparent;color:inherit;font:inherit;font-weight:500;line-height:27px;outline:0;box-shadow:none}
@@ -65,14 +64,14 @@
 .project-flow .flow-edit-actions button:enabled:hover{background:var(--flow-hover);color:var(--ink)}
 .project-flow .flow-edit-actions button:disabled{cursor:default}
 .project-flow .flow-symbol-actions button{display:grid;place-items:center;width:25px;padding:0;border:0;border-radius:4px;background:transparent;font-size:15px;line-height:1}
-.flow-action-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:2px;border-top:1px solid var(--flow-line);padding-top:2px}
+.flow-action-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:3px}
 .project-flow .flow-ending-setting{min-height:28px}
 .flow-ending-setting input{margin:0;accent-color:#6b8599}
 .project-flow .flow-remove-button{color:#945849}
 .project-flow .flow-remove-button:hover{background:#faf0ed;color:#7d3e31}
 @media(max-width:760px){
-  .flow-rail{--flow-gap:10px}
-  .flow-pill{min-height:38px}
+  .flow-rail{gap:5px}
+  .flow-pill{min-height:36px}
   .project-flow .flow-title{font-size:12px}
   .project-flow .flow-dot-button,.project-flow .flow-options-toggle{height:31px}
   .project-flow .flow-options-toggle{width:29px}
@@ -81,12 +80,11 @@
 @container(max-width:390px){
   .flow-strip{display:block}
   .flow-strip-label{display:block;margin-bottom:2px}
-  .flow-rail{--flow-gap:7px}
+  .flow-rail{gap:4px}
   .flow-pill{gap:1px;padding-inline:1px}
   .project-flow .flow-dot-button{width:24px}
   .project-flow .flow-options-toggle{width:25px;margin-left:0}
   .project-flow .flow-add-button{min-width:28px}
   .flow-settings-current{display:none}
   .flow-settings-fields{grid-template-columns:minmax(0,1fr);gap:0}
-  .project-flow .flow-reminder-setting{border-top:1px solid var(--flow-line);border-radius:0}
 }
