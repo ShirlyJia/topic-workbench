@@ -62,6 +62,7 @@
     <h1 id="pageTitle" class="workspace-title">自由画板</h1>
     <span id="workspaceSyncTime" class="workspace-sync-time" role="status" hidden><span>最近同步</span><time></time><span class="sr-only">北京时间</span></span>
     <div class="header-spacer"></div>
+    <a id="boardCapacity" href="./board-storage.html" target="_blank" rel="noopener" hidden style="color:#9b480a;font-size:13px;white-space:nowrap" aria-live="polite"></a>
     <div class="workspace-actions">
       <button type="button" id="saveStatus" class="save-status workspace-save-status" data-save-phase="loading"><span id="saveStatusLabel" aria-live="polite">正在载入</span></button>
       <div class="workspace-tools" id="workspaceTools" role="group" aria-label="画板操作">
@@ -154,7 +155,7 @@
   "imports": {
     "./workspace-account.js?v=20261127-login-entry": "./workspace-account.js?v=20261210-canvas-view",
     "./workspace-login.js?v=20261130-connection-resume": "./workspace-login.js?v=20261214-board-only",
-    "./workspace-sync.js?v=20261127-durable-sync": "./workspace-sync.js?v=20261201-workspace-transfer",
+    "./workspace-sync.js?v=20261127-durable-sync": "./workspace-sync.js?v=20261217-board-storage",
     "./board-publication.js": "./board-publication.js?v=20261214-draft-recovery",
     "./board-publication.js?v=20261127-sync-draft": "./board-publication.js?v=20261214-draft-recovery",
     "./global-search.js": "./global-search.js?v=20261217-team-marks",

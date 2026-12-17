@@ -1,13 +1,28 @@
+import {boardRequest} from './board-delta.js?v=20261217-1';
 import {currentWorkbenchAccount,requestWorkbenchWorkspace} from './workspace-account.js?v=20261127-login-entry';
 import {accessDrafts} from './board-publication.js?v=20261127-sync-draft';
 
 const isRevision = value => typeof value==='string' && /^[0-9a-f]{32}$/.test(value);
 export const canEditWorkspace = () => currentWorkbenchAccount()?.role==='editor';
 
+let boardSource,patchEnabled=false;
+function showCapacity(response) {
+  const link=globalThis.document?.getElementById('boardCapacity');
+  if(!link)return;
+  const {bytes,limit}=response.storageWarning||{};
+  link.hidden=!(limit>0&&bytes>=limit*.8);
+  if(!link.hidden)link.textContent='存储已用 '+Math.floor(100*bytes/limit)+'%';
+}
+
 export async function readWorkspace(kind,revision='') {
   const release=await requestWorkbenchWorkspace(kind+(revision?'?revision='+revision:''));
   if (!isRevision(release.revision) || !Number.isFinite(Date.parse(release.updatedAt)) ||
       (!release.unchanged && typeof release.data!=='object')) throw Error('工作台版本不完整。');
+  if(kind==='board'){
+    patchEnabled=release.boardPatch===1;
+    if(release.data)boardSource={revision:release.revision,raw:JSON.stringify(release.data)};
+    showCapacity(release);
+  }
   return release;
 }
 
@@ -16,7 +31,10 @@ export async function createWorkspaceSync({kind,release,draftKey,onStatus=()=>{}
   storage=localStorage,request=requestWorkbenchWorkspace,canEdit=canEditWorkspace,settle=700}) {
   let revision=release.revision, accepted=fingerprint(release.data);
   let queued=null,ticket=null,conflict=null,paused=false,disposed=false,timer,sending=false;
-  let wait=1500;
+  let wait=1500,fullRetry='';
+  if(kind==='board'&&patchEnabled&&boardSource?.revision!==release.revision){
+    boardSource={revision:release.revision,raw:JSON.stringify(release.data)};
+  }
   let legacyRaw,saved,useIndexedDB=true;
   const journalKey='workspace-sync:'+draftKey;
   try {
@@ -106,8 +124,26 @@ export async function createWorkspaceSync({kind,release,draftKey,onStatus=()=>{}
       }
       if (disposed || !canEdit()) return;
       const sent=ticket;
-      const saved=await request(kind,{method:'PUT',body:sent,timeout:75000});
+      const sendBody=body=>request(kind,{method:'PUT',body,timeout:75000});
+      const body=kind==='board'&&patchEnabled&&fullRetry!==sent.writeId
+        ?await boardRequest(sent,boardSource).catch(()=>sent):sent;
+      if(disposed||!canEdit())return;
+      let saved;
+      try{saved=await sendBody(body);}
+      catch(error){
+        if(body===sent)throw error;
+        fullRetry=sent.writeId;
+        // An unsupported patch or a stale normalized cache may require the
+        // original payload. Never rebase a conflict or change its write ID.
+        if(![400,422].includes(error.status)||disposed||!canEdit())throw error;
+        saved=await sendBody(sent);
+      }
       if (!isRevision(saved.revision)||!Number.isFinite(Date.parse(saved.updatedAt))) throw Error('未收到保存确认。');
+      if(kind==='board'){
+        fullRetry='';
+        boardSource={revision:saved.revision,raw:JSON.stringify(sent.data)};
+        showCapacity(saved);
+      }
       const remote={...saved,data:sent.data};
       setBaseline(remote);
       ticket=null;
