@@ -4,6 +4,7 @@ import {validateResearchCycle} from './research-cycle.js';
 import {validateCanvasItems} from './canvas-items.js';
 import {validateProjectLifecycle} from './project-lifecycle.js';
 import {validateProjectFlow} from './project-flow.js';
+import {validateProjectTeams} from './project-teams.js';
 import {assigneeNameLimit,isAssigneeAvatar} from './project-assignee.js?v=20261126-multi-assignees';
 /** Local-only, schema-v2 persistence. No seed writes, remote calls, or business workflow rules. */
 export function createPersistence({ key = 'topic-workbench-v2', onStatus } = {}) {
@@ -175,6 +176,7 @@ export function createPersistence({ key = 'topic-workbench-v2', onStatus } = {})
       if (project.closed !== undefined && typeof project.closed !== 'boolean') fail(`${path}.closed 必须为布尔值`);
       validateProjectFlow(project.flow, `${path}.flow`);
       validateProjectLifecycle(project,path);
+      validateProjectTeams(project.participatingTeams,path+'.participatingTeams');
       validateResearchCycle(project.researchCycle,path);
       if (project.comments !== undefined) {
         indexed(project.comments, `${path}.comments`);

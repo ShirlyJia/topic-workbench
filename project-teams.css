@@ -1,0 +1,22 @@
+.project-teams {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:2px 14px;
+  font-size:12px;
+  line-height:1.5;
+  color:#505d65;
+}
+.project-teams .team-caption {color:var(--overview-muted,var(--muted));font-size:11px}
+.project-teams label {display:inline-flex;align-items:center;gap:6px;min-height:26px;cursor:pointer;color:#716e68}
+.project-teams input {margin:0;width:13px;height:13px;accent-color:#506f83;cursor:pointer}
+.project-teams input:checked+span {color:#36576b;font-weight:550}
+#editorFields .project-teams {margin:12px 0}
+#editorFields .team-caption {font-size:12px;color:#746e64}
+.result-record .result-teams {color:#526d7d;font-size:12px;line-height:1.7;white-space:nowrap;padding:1px 0}
+.result-record button.result-teams:where(:hover,:focus-visible) {text-decoration:underline;text-underline-offset:3px}
+.result-record .result-teams.is-empty {color:#797872}
+@media (pointer:coarse) {
+  .project-teams label {min-height:34px}
+  .project-teams input {width:15px;height:15px}
+}

@@ -1,5 +1,5 @@
 import {applyViewerMode,removeRetiredSession} from './viewer-mode.js';
-import {buildSearchIndex,matchesKeywords} from './global-search.js?v=20261214-board-only';
+import {buildSearchIndex,matchesKeywords} from './global-search.js';
 import {mountGlobalSearch} from './global-search-view.js?v=20261214-board-only';
 import {createCanvasEditor} from './canvas-editor.js?v=20261030-detail';
 import {CANVAS_ITEM_LABELS, canvasItemBounds, translateCanvasItem, restoreYellowNotes} from './canvas-items.js?v=20261030-detail';
@@ -25,6 +25,7 @@ import {freezeCommentPickerMarkup,mountFreezeCommentPickers} from './freeze-comm
 import {projectLifecycle,isHistoryProject,lifecycleLabels,lifecycleField,lifecycleConclusionLabel,lifecycleDate} from './project-lifecycle.js';
 import {readProjectFlow, setCurrentFlowNode, setProjectClosed, setProjectLifecycle, setFlowNodeAssignees} from './project-flow.js';
 import {flowMarkup, mountProjectFlow} from './project-flow-view.js';
+import {projectTeamField, setProjectTeams} from './project-teams.js';
 import {reconcileDelivery, recordDeliveryLifecycle, deliveryCases, isDeliveryDate, todayDate} from './delivery-model.js';
 import {deliveryCardMarkup, deliveryPlanMarkup} from './delivery-view.js';
 import {createDeliveryController} from './delivery-controller.js?v=20261030-dates';
@@ -783,7 +784,7 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
     '<label class="lifecycle-control"><span>项目状态</span><select data-project-lifecycle aria-label="项目状态">'+statuses+'</select></label>'+
     '<label><span>优先级</span>'+priorityControl(p)+'</label>'+topicDirectionField(p,maintainer)+assigneeFieldMarkup(projectAssignees(p),maintainer)+
     '<label class="free-status"><span>结果状态</span><input class="inline-input" data-inline="outcome" aria-label="结果状态" value="'+esc(p.outcome||'')+'" placeholder="自由填写"></label></div>'+
-    flowMarkup(p,{editable:maintainer})+
+    flowMarkup(p,{editable:maintainer})+projectTeamField(p,maintainer)+
     (maintainer||p.tagIds.length?'<div class="detail-tags">'+detailTagContents(p,maintainer)+'</div>':'')+'</div>';
   html+=lifecycleLog(p);
   const deliverySummary=deliveryCardMarkup(p);if(deliverySummary)html+='<div class="detail-delivery-summary">'+deliverySummary+'<button type="button" data-delivery-plan-jump>查看交付计划 ↓</button></div>';
@@ -818,15 +819,16 @@ function editor(title,html,onSubmit,button='保存'){if(!canMaintain()){toast('�
 function richArea(name,label,value='',html=''){return '<div class="form-field"><span>'+esc(label)+'</span>'+richEditorMarkup({value,html,label,placeholder:'输入内容，或直接粘贴图片…',attrs:'data-rich-name="'+esc(name)+'"'})+'</div>';}
 function lifecycleFields(kind,p={}){
   const freeze=frozenNote(p);
-  return selectField('recordLifecycle','记录为',kind,['completed','terminated','frozen'].map(value=>[value,lifecycleLabels[value]]))+
+  return selectField('recordLifecycle','记录为',kind,['completed','terminated','frozen'].map(value=>[value,lifecycleLabels[value]]))+projectTeamField(p,true)+
     '<div class="lifecycle-fields" data-lifecycle-fields="completed"'+(kind!=='completed'?' hidden':'')+'>'+richArea('result','结项结论（必填）',p.result,p.richText?.result)+'</div>'+
     '<div class="lifecycle-fields" data-lifecycle-fields="terminated"'+(kind!=='terminated'?' hidden':'')+'>'+richArea('terminationReason','终止原因与结论',p.terminationReason??(projectLifecycle(p)==='terminated'?p.result:''),p.richText?.terminationReason??(projectLifecycle(p)==='terminated'?p.richText?.result:''))+'</div>'+
     '<div class="lifecycle-fields" data-lifecycle-fields="frozen"'+(kind!=='frozen'?' hidden':'')+'><p class="lifecycle-form-hint">保留在画板原位置，恢复后继续跟进。</p>'+freezeCommentPickerMarkup(p.id)+richArea('freezeReason','冻结原因',freeze.text,freeze.html)+'</div>'+
     '<div class="lifecycle-fields" data-lifecycle-fields="completed terminated"'+(kind==='frozen'?' hidden':'')+'>'+richArea('impact','影响与可复用信息',p.impact,p.richText?.impact)+'</div>'+field('recordDate','记录日期',(projectLifecycle(p)===kind?(kind==='frozen'?p.frozenAt:p.closedAt):'')||todayDate(),'date','required');
 }
-function applyLifecycleForm(project,form){
+function applyLifecycleForm(project,form,initialTeams=[]){
   const kind=form.get('recordLifecycle'),key=lifecycleField({lifecycle:kind});
   if(kind==='completed'&&!richHasContent({text:form.get('result')||'',html:form.get('_rich:result')||''}))throw Error('请填写结项结论，再记录成果。');
+  setProjectTeams(project,form.getAll('participatingTeams'),initialTeams);
   for(const field of kind==='frozen'?[key]:[key,'impact']){project[field]=(form.get(field)||'').trim();project.richText||={};project.richText[field]=form.get('_rich:'+field)||'';}
   if(kind==='frozen')saveFrozenNote(project,{text:project.freezeReason,html:project.richText.freezeReason});
   setProjectLifecycle(project,kind,{date:form.get('recordDate')});
@@ -834,7 +836,12 @@ function applyLifecycleForm(project,form){
 }
 function lifecycleEditor(pid,kind){
   const p=byId[pid];if(!p)return;
-  editor('更新项目状态',lifecycleFields(kind,p),form=>{const ok=mutate(()=>applyLifecycleForm(byId[pid],form),'项目状态已更新',{rollbackOnSaveFailure:true});if(ok&&state.display==='results')workbench?.setHistoryFilter(form.get('recordLifecycle'));return ok;});
+  const initialTeams=p.participatingTeams||[];
+  editor('更新项目状态',lifecycleFields(kind,p),form=>{
+    const ok=mutate(()=>applyLifecycleForm(byId[pid],form,initialTeams),'项目状态已更新',{rollbackOnSaveFailure:true});
+    if(ok&&state.display==='results')workbench?.setHistoryFilter(form.get('recordLifecycle'));
+    return ok;
+  });
 }
 function projectCreatedAtEditor(pid){
   const initial=projectCreatedDate(byId[pid]?.createdAt);
@@ -856,18 +863,22 @@ function projectEditor(pid=null){
   const creatingHistory=!pid&&state.display==='results';
   const p=byId[pid]||{name:'',kind:'project',priority:'',description:'',outcome:''};
   const historyKind=workbench?.historyFilter()==='all'?'completed':workbench?.historyFilter()||'completed';
+  const initialTeams=p.participatingTeams||[];
   const resultFields=creatingHistory?lifecycleFields(historyKind):'';
-  editor(pid?'编辑项目':creatingHistory?'添加历史记录':'新建项目',field('name','标题',p.name,'text','required maxlength="180"')+'<div class="form-grid">'+selectField('kind','呈现为',p.kind,[['project','项目'],['direction','长期方向']])+field('priority','项目优先级',p.priority,'text','list="priorities" placeholder="可留空，自由填写"')+'</div><datalist id="priorities"><option>P0</option><option>P1</option><option>P2</option></datalist>'+richArea('description','问题陈述',p.description,p.richText?.description)+resultFields+field('outcome','结果状态',p.outcome,'text','placeholder="自由填写，可留空"'),form=>{
+  editor(pid?'编辑项目':creatingHistory?'添加历史记录':'新建项目',field('name','标题',p.name,'text','required maxlength="180"')+'<div class="form-grid">'+selectField('kind','呈现为',p.kind,[['project','项目'],['direction','长期方向']])+field('priority','项目优先级',p.priority,'text','list="priorities" placeholder="可留空，自由填写"')+'</div><datalist id="priorities"><option>P0</option><option>P1</option><option>P2</option></datalist>'+(creatingHistory?'':projectTeamField(p,true))+richArea('description','问题陈述',p.description,p.richText?.description)+resultFields+field('outcome','结果状态',p.outcome,'text','placeholder="自由填写，可留空"'),form=>{
     const name=form.get('name').trim();if(!name)throw Error('标题不能为空');let nextId=pid;
     const ok=mutate(()=>{
       const values=Object.fromEntries(['name','kind','priority','description','outcome'].map(k=>[k,form.get(k).trim()]));
       values.richText={...(p.richText||{}),description:form.get('_rich:description')||''};
-      if(pid)Object.assign(byId[pid],values);
-      else{
+      if(pid){
+        Object.assign(byId[pid],values);
+        setProjectTeams(byId[pid],form.getAll('participatingTeams'),initialTeams);
+      }else{
         nextId=uid('project');
         const project={id:nextId,...values,createdAt:todayDate(),status:'',summary:'',result:'',impact:'',closed:false,closedAt:'',comments:[],customSections:[],tagIds:[],planNodes:[],materials:[]};
         project.flow=readProjectFlow(project);setCurrentFlowNode(project,'start');
         if(creatingHistory)applyLifecycleForm(project,form);
+        else setProjectTeams(project,form.getAll('participatingTeams'));
         state.projects.push(project);
         const pos=toWorld(viewport.getBoundingClientRect().left+80,viewport.getBoundingClientRect().top+70);
         state.instances.push({id:uid('place'),pid:nextId,x:pos.x,y:pos.y,context:'',focus:false});
@@ -885,10 +896,11 @@ function showChildren(pid,instanceId=null){
 }
 function childProjectEditor(parentId){
   if(!flushInline()||!byId[parentId])return;
-  editor('新建小项目',field('name','标题','','text','required maxlength="180"')+richArea('description','问题陈述（选填）'),form=>{
+  editor('新建小项目',field('name','标题','','text','required maxlength="180"')+projectTeamField({},true)+richArea('description','问题陈述（选填）'),form=>{
     const id=uid('project'),relationId=uid('relation');
     const ok=mutate(()=>{
       const {project,relation}=createChildProject(state,parentId,{id,relationId,name:form.get('name'),description:form.get('description')||'',richDescription:form.get('_rich:description')||''});
+      setProjectTeams(project,form.getAll('participatingTeams'));
       state.projects.push(project);state.relations.push(relation);setDetailSectionHidden(byId[parentId],'children',false);
       const parent=state.instances.find(i=>i.id===state.detailInstance&&i.pid===parentId)||state.instances.find(i=>i.pid===parentId);
       const rect=viewport.getBoundingClientRect(),pos=parent?{x:parent.x+310,y:parent.y}:toWorld(rect.left+80,rect.top+70);
@@ -1208,6 +1220,14 @@ function bindInlineEditing(){
   document.addEventListener('focusout',e=>{if(e.target.matches('[data-inline][data-pending]'))commitInline(e.target);});
   $('detailBody').addEventListener('change',e=>{
     const el=e.target;if(el.matches('[data-inline]')){el.dataset.pending='true';el.dataset.editingPid=state.detail;commitInline(el);}
+    if(el.matches('.project-teams input')){
+      const pid=state.detail;
+      const values=[...el.closest('.project-teams').querySelectorAll('input:checked')].map(input=>input.value);
+      if(!canMaintain()||!flushInline()||!mutate(()=>setProjectTeams(byId[pid],values),'',{keepDetail:true,rollbackOnSaveFailure:true})){
+        el.checked=!!byId[pid]?.participatingTeams?.includes(el.value);
+      }
+      return;
+    }
     if(el.matches('[data-project-lifecycle]')){if(!flushInline())return;const p=byId[state.detail],kind=el.value;el.value=projectLifecycle(p);if(kind==='active')mutate(()=>setProjectLifecycle(p,'active'),'已恢复跟进，历史记录保留');else lifecycleEditor(p.id,kind);return;}
     if(el.matches('[data-project-board]'))mutate(()=>{const b=state.quickBoards.find(b=>b.id===el.dataset.projectBoard),pid=state.detail;if(el.checked&&!b.projectIds.includes(pid))b.projectIds.push(pid);else if(!el.checked){b.projectIds=b.projectIds.filter(id=>id!==pid);b.emphasisIds=b.emphasisIds.filter(id=>id!==pid);delete b.contexts?.[pid];}},'',{keepDetail:true});
   });

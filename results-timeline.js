@@ -1,5 +1,6 @@
 import {frozenNote} from './frozen-note.js';
 import {outcomeKind} from './workbench-model.js';
+import {projectTeamLabel} from './project-teams.js';
 import {parentCardMarkup} from './child-projects.js';
 import {richEditorMarkup, richHTML, richHasContent} from './rich-text.js?v=20261030-card-preview';
 import {isDeliveryDate, todayDate} from './delivery-model.js';
@@ -14,7 +15,7 @@ function closingDay(value) {
   return isDeliveryDate(value.slice(0,10)) && Number.isFinite(Date.parse(value)) ? todayDate(value) : '';
 }
 
-function entryMarkup(project, date, data) {
+function entryMarkup(project, date, data, editable) {
   const pid = esc(project.id);
   const stamp = date
     ? `<time datetime="${date}"><span>${date.slice(0,4)} 年</span><strong>${Number(date.slice(5,7))} 月 ${Number(date.slice(8))} 日</strong></time>`
@@ -29,11 +30,15 @@ function entryMarkup(project, date, data) {
     placeholder:kind==='completed'?'待补结论 · 点击填写':'待补原因 · 点击填写',attrs:'data-inline="'+field+'" data-timeline-pid="'+pid+'"',collapsible:true});
   const status = '<span class="lifecycle-badge '+kind+'">'+lifecycleLabels[kind]+'</span>'+(project.outcome ? '<span class="outcome-chip '+outcomeKind(project)+'">'+esc(project.outcome)+'</span>' : '');
 
+  const teams = projectTeamLabel(project);
+  const participation = editable
+    ? `<button type="button" class="result-teams${teams?'':' is-empty'}" data-project-open="${pid}" data-edit-teams title="修改参与团队" aria-label="修改参与团队，${teams||'未标记'}">${teams||'＋ 团队'}</button>`
+    : teams ? `<span class="result-teams" title="参与团队">${teams}</span>` : '';
   const materials = project.materials?.length || 0;
   return `<li class="result-event lifecycle-${kind}">
     <div class="result-stamp">${stamp}</div>
     <article class="result-record" data-project-highlight="${pid}">
-      <header><h3><button type="button" data-project-open="${pid}">${esc(project.name)}</button></h3>${status}</header>
+      <header><h3><button type="button" data-project-open="${pid}">${esc(project.name)}</button></h3>${participation}${status}</header>
       ${parentCardMarkup(project.id,data)}
       ${facts('问题陈述',description,formatted.description)}
       <div class="result-conclusion"><span class="result-label">${label}</span>${conclusion}</div>
@@ -44,7 +49,7 @@ function entryMarkup(project, date, data) {
 
 export const DEFAULT_HISTORY_FILTER = 'completed';
 
-export function resultsTimelineMarkup(data, matches=()=>true, filter=DEFAULT_HISTORY_FILTER) {
+export function resultsTimelineMarkup(data, matches=()=>true, filter=DEFAULT_HISTORY_FILTER, {editable=false}={}) {
   const closed = data.projects.filter(isHistoryProject);
   const rows = closed.filter(matches).filter(p=>filter==='all'||projectLifecycle(p)===filter).map(project=>({project,kind:projectLifecycle(project),date:closingDay(lifecycleDate(project))}))
     .sort((a,b)=>Number(b.kind==='completed')-Number(a.kind==='completed')||
@@ -54,5 +59,5 @@ export function resultsTimelineMarkup(data, matches=()=>true, filter=DEFAULT_HIS
   if (!rows.length) return heading + (closed.length
     ? '<div class="view-empty"><strong>没有匹配的记录</strong><p>切换状态或清除筛选后查看。</p></div>'
     : '<div class="view-empty"><strong>还没有历史记录</strong><p>结项、终止或暂时搁置的项目都会留在这里。</p></div>');
-  return heading + '<ol class="result-timeline" aria-label="'+(filter==='all'?'已完成优先，各自按记录日期从近到远':'按记录日期从近到远')+'">'+rows.map(({project,date})=>entryMarkup(project,date,data)).join('')+'</ol>';
+  return heading + '<ol class="result-timeline" aria-label="'+(filter==='all'?'已完成优先，各自按记录日期从近到远':'按记录日期从近到远')+'">'+rows.map(({project,date})=>entryMarkup(project,date,data,editable)).join('')+'</ol>';
 }

@@ -169,7 +169,7 @@ export function createWorkbenchViews(api) {
         '<button type="button" class="text-action" data-board-remove="'+id+'" data-pid="'+pid+'">移出本板</button></div></div></div>':'')+'</div>';
   }
   function renderResults(view){
-    view.innerHTML=resultsTimelineMarkup(getState(),matches,historyFilter);
+    view.innerHTML=resultsTimelineMarkup(getState(),matches,historyFilter,{editable:canMaintain()});
     mountRichEditors(view,{onCommit:api.commitInline,onError:api.notify});
   }
 
@@ -275,7 +275,12 @@ export function createWorkbenchViews(api) {
     const b=e.target.closest('[data-board-open],[data-board-members],[data-board-edit],[data-board-rename],[data-create-board],[data-import-frames],[data-board-create-mode],[data-project-open],[data-focus-board-context],[data-board-remove],[data-board-star],[data-delete-board],[data-reopen-project],[data-history-filter]');if(!b)return;
     if(b.hasAttribute('data-history-filter')){if(!flush())return;historyFilter=b.dataset.historyFilter;render();$('workbenchView').querySelector('[data-history-filter="'+historyFilter+'"]')?.focus({preventScroll:true});return;}
     if(b.hasAttribute('data-board-open')){navigate('boards',b.dataset.boardOpen);return;}
-    if(b.hasAttribute('data-project-open')){openProject(b.dataset.projectOpen);return;}
+    if(b.hasAttribute('data-project-open')){
+      if(openProject(b.dataset.projectOpen)&&b.hasAttribute('data-edit-teams')){
+        $('detailBody').querySelector('.project-teams input')?.focus();
+      }
+      return;
+    }
     if(b.hasAttribute('data-board-members')){membersEditor(b.dataset.boardMembers);return;}
     if(b.hasAttribute('data-board-rename')){renameBoard(b.dataset.boardRename,b);return;}
     if(b.hasAttribute('data-board-edit')){boardEditor(b.dataset.boardEdit);return;}
