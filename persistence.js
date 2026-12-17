@@ -1,4 +1,5 @@
 import {validateDelivery} from './delivery-model.js';
+import {validateResearchCycle} from './research-cycle.js';
 import {validateCanvasItems} from './canvas-items.js';
 import {validateProjectLifecycle} from './project-lifecycle.js';
 import {validateProjectFlow} from './project-flow.js';
@@ -173,6 +174,7 @@ export function createPersistence({ key = 'topic-workbench-v2', onStatus } = {})
       if (project.closed !== undefined && typeof project.closed !== 'boolean') fail(`${path}.closed 必须为布尔值`);
       validateProjectFlow(project.flow, `${path}.flow`);
       validateProjectLifecycle(project,path);
+      validateResearchCycle(project.researchCycle,path);
       if (project.comments !== undefined) {
         indexed(project.comments, `${path}.comments`);
         project.comments.forEach((comment, commentIndex) => {
