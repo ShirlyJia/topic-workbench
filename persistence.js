@@ -1,3 +1,4 @@
+import {validatePlanPeople} from './plan-follow-up.js';
 import {validateDelivery} from './delivery-model.js';
 import {validateResearchCycle} from './research-cycle.js';
 import {validateCanvasItems} from './canvas-items.js';
@@ -213,6 +214,7 @@ export function createPersistence({ key = 'topic-workbench-v2', onStatus } = {})
       indexed(project.planNodes, `${path}.planNodes`);
       project.planNodes.forEach((node, nodeIndex) => {
         const nodePath = `${path}.planNodes[${nodeIndex}]`;
+        validatePlanPeople(node,nodePath);
         optionalStrings(node, ['title', 'owner', 'targetDate', 'estimatedDate', 'status', 'note'], nodePath);
         richTextShape(node.richText, ['note'], `${nodePath}.richText`);
         for (const field of ['focus', 'dateConfirmed']) {

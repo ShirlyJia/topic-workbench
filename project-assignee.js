@@ -18,7 +18,8 @@ export function projectAssignees(project) {
 export function assigneeMarkup(person) {
   if (!named(person)) return '';
   const initial = [...person.name.trim()][0].toLocaleUpperCase();
-  return '<span class="project-assignee" title="'+esc(person.name)+'"><span class="assignee-avatar" aria-hidden="true">'+esc(initial)+
+  const photo=isFlowMemberRef(person.ref)?' data-feishu-photo="'+person.ref+'"':'';
+  return '<span class="project-assignee" title="'+esc(person.name)+'"><span class="assignee-avatar" aria-hidden="true"'+photo+'>'+esc(initial)+
     (isAssigneeAvatar(person.avatar) ? '<img src="'+person.avatar+'" alt="" loading="lazy" width="24" height="24">' : '')+
     '</span><span class="assignee-name">'+esc(person.name)+'</span></span>';
 }
@@ -75,22 +76,26 @@ function matchingPerson(rows, person) {
   return sameName.length===1 && (!person.avatar || !sameName[0].avatar) ? sameName[0] : undefined;
 }
 
-export function mountAssigneePicker({root, getProject, knownPeople, recentStorageKey, beforeOpen, lookup, lookupAvatars, assign, updateAvatars, flowNodes=false}) {
-  const triggerSelector=flowNodes?'[data-flow-assignee]':'[data-assignee-trigger]';
-  const titleId=flowNodes?'flow-assignee-dialog-title':'assignee-dialog-title';
+export function mountAssigneePicker({root, getProject, knownPeople, recentStorageKey, beforeOpen, lookup, lookupAvatars, assign, updateAvatars, flowNodes=false, planNodes=false, showPhotos}) {
+  const linked=flowNodes||planNodes;
+  const title=planNodes?'计划跟进人':flowNodes?'节点负责人':'负责人';
+  const triggerSelector=planNodes?'[data-plan-assignee]':flowNodes?'[data-flow-assignee]':'[data-assignee-trigger]';
+  const titleId=planNodes?'plan-assignee-dialog-title':flowNodes?'flow-assignee-dialog-title':'assignee-dialog-title';
   const dialog = document.createElement('dialog');
   dialog.className = 'assignee-dialog';
   dialog.setAttribute('aria-labelledby',titleId);
-  dialog.innerHTML = '<header><h2 id="'+titleId+'">'+(flowNodes?'节点负责人':'负责人')+'</h2><span class="assignee-count"></span><button type="button" data-assignee-close aria-label="取消选人">×</button></header>'+
+  dialog.innerHTML = '<header><h2 id="'+titleId+'">'+title+'</h2><span class="assignee-count"></span><button type="button" data-assignee-close aria-label="取消选人">×</button></header>'+
     '<div class="assignee-search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5"/><path d="m12 12 4 4"/></svg><input type="search" aria-label="搜索飞书姓名" placeholder="搜索姓名，或手动添加" autocomplete="off" spellcheck="false" maxlength="'+assigneeNameLimit+'"></div>'+
-    '<div class="assignee-picked" aria-label="已选负责人" hidden></div>'+
-    '<div class="assignee-suggestions" hidden></div><div class="assignee-options" aria-label="可选负责人"></div>'+
+    '<div class="assignee-picked" aria-label="已选'+title+'"  hidden></div>'+
+    '<div class="assignee-suggestions" hidden></div><div class="assignee-options" aria-label="可选'+title+'" ></div>'+
     '<p class="assignee-status" role="status" hidden></p><button class="assignee-manual" data-assignee-manual type="button" hidden></button>'+
-    '<footer><button type="button" data-assignee-close>取消</button><button class="assignee-done" data-assignee-done type="button">完成</button></footer>';
+    '<footer>'+(planNodes?'<label class="plan-notify"><input type="checkbox" data-notify-plan disabled>飞书提醒新增跟进人</label>':'')+
+    '<button type="button" data-assignee-close>取消</button><button class="assignee-done" data-assignee-done type="button">完成</button></footer>';
   document.body.append(dialog);
   const input = dialog.querySelector('input'), options = dialog.querySelector('.assignee-options');
   const picked = dialog.querySelector('.assignee-picked'), count = dialog.querySelector('.assignee-count');
   const suggestions = dialog.querySelector('.assignee-suggestions'), status = dialog.querySelector('[role="status"]');
+  const notifyPlan=dialog.querySelector('[data-notify-plan]');
   const manual = dialog.querySelector('[data-assignee-manual]');
   const searchCache = new Map(), avatarTasks = new Map(), loadedAvatars = new Map();
   let projectId = null, trigger, searchTimer, request, people = [], selected = [], initial = [], original = new Set(), composing = false;
@@ -98,7 +103,7 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
 
   function recentRecord(person) {
     const record = {name:person.name.trim()};
-    if (flowNodes?isFlowMemberRef(person.ref):refPattern.test(person.ref || '')) record.ref = person.ref;
+    if (linked?isFlowMemberRef(person.ref):refPattern.test(person.ref || '')) record.ref = person.ref;
     if (typeof person.department==='string' && person.department.trim()) record.department = person.department.slice(0,96);
     const avatar = withAvatar(person).avatar;
     if (isAssigneeAvatar(avatar)) record.avatar = avatar;
@@ -146,7 +151,7 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
     return {...person,avatar};
   }
   function selectedIndex(person) {
-    if(flowNodes)return selected.findIndex(item=>item.ref||person.ref?item.ref===person.ref:nameKey(item.name)===nameKey(person.name));
+    if(linked)return selected.findIndex(item=>item.ref||person.ref?item.ref===person.ref:nameKey(item.name)===nameKey(person.name));
     if (person.ref) {
       const refIndex = selected.findIndex(item=>item.ref===person.ref);
       if (refIndex>=0) return refIndex;
@@ -170,6 +175,11 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
     picked.hidden = !selected.length;
     picked.innerHTML = selected.map((person,index)=>'<button class="assignee-picked-chip" type="button" data-assignee-remove="'+index+
       '" aria-label="移除 '+esc(person.name)+'">'+assigneeMarkup(withAvatar(person))+'<span aria-hidden="true">×</span></button>').join('');
+    if(notifyPlan){
+      notifyPlan.disabled=!selected.some(p=>isFlowMemberRef(p.ref)&&!initial.some(old=>old.ref===p.ref));
+      if(notifyPlan.disabled)notifyPlan.checked=false;
+    }
+    showPhotos?.(picked);
     refreshChecks();
     updateManual();
   }
@@ -184,12 +194,13 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
     suggestions.textContent = label;
     suggestions.hidden = !label || !rows.length;
     options.innerHTML = rows.map((person,index)=>{
-      const hint=flowNodes&&isFlowMemberRef(person.ref)?'飞书成员':person.department;
+      const hint=linked?(isFlowMemberRef(person.ref)?'飞书成员':'手动填写'):person.department;
       return '<button class="assignee-option" data-assignee-choice="'+index+
       '" type="button" aria-pressed="false">'+assigneeMarkup(withAvatar(person))+
       (hint ? '<span class="assignee-department" title="'+esc(hint)+'">'+esc(hint)+'</span>' : '')+
       '<span class="assignee-check" aria-hidden="true">✓</span></button>';
     }).join('');
+    showPhotos?.(options);
     refreshChecks();
     updateManual();
   }
@@ -230,7 +241,7 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
     });
     const names = new Set(rows.map(person=>nameKey(person.name)));
     showPeople([...first,...remaining,...local.filter(person=>!names.has(nameKey(person.name)))]);
-    setStatus(people.length ? result.notice : (flowNodes?'没有找到匹配的飞书成员，可手动记录姓名。':'没有找到匹配的飞书同事。'));
+    setStatus(people.length ? result.notice : (planNodes?'仅能选择已登录过工作台的同事，手填姓名不会发送提醒。':linked?'没有找到匹配的飞书成员，可手动记录姓名。':'没有找到匹配的飞书同事。'));
     warmAvatars(rows);
   }
   function queueSearch() {
@@ -238,8 +249,8 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
     const query = input.value.trim(), key = nameKey(query);
     setStatus();
     if (!key) {
-      showPeople(recent.length ? recent : commonPeople(),recent.length ? '最近选择' : '常用负责人');
-      if(!flowNodes)return;
+      showPeople(recent.length ? recent : commonPeople(),recent.length ? '最近选择' : '常用'+title);
+      if(!linked)return;
     }
     const recentMatches = recent.filter(person=>nameKey(person.name).includes(key));
     const local = commonPeople().filter(person=>nameKey(person.name).includes(key) && !matchingPerson(recentMatches,person));
@@ -268,8 +279,12 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
     const index = selectedIndex(person);
     if (index>=0) selected.splice(index,1);
     else {
-      if(flowNodes&&selected.length>=8){setStatus('每个节点最多选择 8 位负责人。');return;}
-      selected.push(withAvatar(person));
+      const manualIndex=planNodes&&person.ref?selected.findIndex(item=>!item.ref&&nameKey(item.name)===nameKey(person.name)):-1;
+      if(manualIndex>=0)selected[manualIndex]=withAvatar(person);
+      else {
+        if(linked&&selected.length>=8){setStatus(title+'最多可选 8 人。');return;}
+        selected.push(withAvatar(person));
+      }
     }
     renderPicked();
   }
@@ -277,7 +292,7 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
     return rows.map(person=>{
       const value = {name:person.name.trim()}, avatar = withAvatar(person).avatar;
       if (isAssigneeAvatar(avatar)) value.avatar = avatar;
-      if(flowNodes&&isFlowMemberRef(person.ref))value.ref=person.ref;
+      if(linked&&isFlowMemberRef(person.ref))value.ref=person.ref;
       return value;
     });
   }
@@ -285,7 +300,7 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
     if (!projectId || composing || getProject(trigger)?.id!==projectId) return;
     const id = projectId, rows = [...selected], values = storedPeople(rows);
     if (JSON.stringify(values)!==JSON.stringify(initial)) {
-      if (assign(id,values,trigger)===false) return;
+      if (assign(id,values,trigger,Boolean(notifyPlan?.checked),initial)===false) return;
       const added = rows.filter(person=>!original.has(person));
       if (added.length) rememberChoices(added);
     }
@@ -308,7 +323,8 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
     if (!project || beforeOpen()===false) return;
     trigger=button;
     projectId = project.id;
-    selected = projectAssignees(project).slice();
+    if(notifyPlan)notifyPlan.checked=false;
+    selected = planNodes?project.assignees.slice():projectAssignees(project).slice();
     initial = storedPeople(selected);
     original = new Set(selected);
     refreshRecent();
@@ -362,7 +378,8 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
     original.clear();
     options.replaceChildren();
     const candidates=[...root.querySelectorAll(triggerSelector)].filter(button=>
-      (!flowNodes||button.dataset.flowAssignee===trigger?.dataset.flowAssignee)&&!button.closest('[hidden]'));
+      (!flowNodes||button.dataset.flowAssignee===trigger?.dataset.flowAssignee)&&
+      (!planNodes||button.dataset.planAssignee===trigger?.dataset.planAssignee)&&!button.closest('[hidden]'));
     const next=trigger?.closest('.flow-options')?candidates.find(button=>button.closest('.flow-options'))||candidates[0]:candidates[0];
     (trigger?.isConnected&&!trigger.closest('[hidden]')?trigger:next)?.focus({preventScroll:true});
     trigger=null;

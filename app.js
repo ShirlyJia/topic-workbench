@@ -44,7 +44,9 @@ import {fitCardPreviews} from './card-preview.js?v=20261030-two-line-previews';
 import {createProjectList} from './project-list.js?v=20261210-attention-areas';
 import {directionFocusModel,directionIcon} from './direction-focus.js?v=20261030-direction2';
 import {topicDirections,topicDirectionLabel} from './topic-directions.js?v=20261127-topic-directions';
-import {createSignedComments} from './signed-comments.js?v=20261127-login-entry';
+import {createSignedComments} from './signed-comments.js';
+import {planPeople,planPeopleMarkup,assignPlanPeople} from './plan-follow-up.js';
+import {searchMembers,showMemberPhotos} from './workbench-members.js';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -620,7 +622,7 @@ function inlineText(key,label,value='',options={}){
 }
 function inlinePlan(n,total){
   const p=byId[state.detail];
-  return '<div class="inline-plan" data-plan="'+esc(n.id)+'">'+inlineText('title','计划事项',n.title,{node:n.id,rows:1,placeholder:'如：补充数据并确认验收范围'})+'<button class="row-delete" data-inline-delete-node="'+esc(n.id)+'" aria-label="移除这条计划">×</button>'+inlineText('owner','跟进人',n.owner,{node:n.id,type:'text'})+deliveryPlanMarkup(p,n)+(total>1?'<div class="plan-options"><label title="卡片优先显示延期计划，其余按日期排列"><input type="checkbox" data-inline="focus" data-node-id="'+esc(n.id)+'"'+(n.focus?' checked':'')+'>关注这条计划</label></div>':'')+inlineText('note','补充说明',n.note,{node:n.id,rows:1,placeholder:'选填'})+'</div>';
+  return '<div class="inline-plan" data-plan="'+esc(n.id)+'">'+inlineText('title','计划事项',n.title,{node:n.id,rows:1,placeholder:'如：补充数据并确认验收范围'})+'<button class="row-delete" data-inline-delete-node="'+esc(n.id)+'" aria-label="移除这条计划">×</button>'+planPeopleMarkup(n,canMaintain())+deliveryPlanMarkup(p,n)+(total>1?'<div class="plan-options"><label title="卡片优先显示延期计划，其余按日期排列"><input type="checkbox" data-inline="focus" data-node-id="'+esc(n.id)+'"'+(n.focus?' checked':'')+'>关注这条计划</label></div>':'')+inlineText('note','补充说明',n.note,{node:n.id,rows:1,placeholder:'选填'})+'</div>';
 }
 function inlineRelations(pid){
   const blocks = [];
@@ -760,7 +762,7 @@ function projectCreatedAtMarkup(value,editable){
   const action=date?`修改创建日期 · ${label}`:label;
   return `<button type="button" class="detail-created-at" data-edit-created-at aria-label="${esc(action)}" title="${esc(action)}">${time||label}</button>`;
 }
-function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,updateURL=true,center=false,preserveView=false}={}){
+function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,updateURL=true,center=false,preserveView=false,comment=null}={}){
   if(canvasEditor?.clear()===false)return;
   if(!flushRichEditors($('detailBody')))return;
   if(flowEditor?.flush()===false)return;
@@ -796,7 +798,8 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
     $('closeDetail').focus({preventScroll:true});
     if(!preserveView)revealActiveProject(center);
   }
-  applyViewerMode($('detailBody'),canMaintain());signedComments.attach(pid,$('detailBody'));syncDetailBack();
+  applyViewerMode($('detailBody'),canMaintain());signedComments.attach(pid,$('detailBody'),comment);syncDetailBack();
+  showMemberPhotos($('detailBody'),true);
   if(updateURL)writeProjectRoute(pid,state.detailInstance,!resetScroll);
   return true;
 }
@@ -965,6 +968,7 @@ function clearRetiredMeetingRoute(){
   if(url.href!==location.href)history.replaceState(history.state,'',url);
 }
 function projectRouteURL(url,pid,cardId){
+  url.searchParams.delete('plan');url.searchParams.delete('comment');
   if(pid)url.searchParams.set('project',pid);else url.searchParams.delete('project');
   if(pid&&cardId)url.searchParams.set('card',cardId);else url.searchParams.delete('card');
   return url;
@@ -986,7 +990,12 @@ function followProjectRoute({preserveView=false}={}){
     if(!flushInline())return false;
     setDisplay('canvas');
   }
-  if(!openDetail(pid,card,true,{updateURL:false,center:true,preserveView}))return false;
+  if(!openDetail(pid,card,true,{updateURL:false,center:true,preserveView,comment:query.get('comment')}))return false;
+  if(query.has('plan')){
+    const item=[...$('detailBody').querySelectorAll('[data-plan]')].find(n=>n.dataset.plan===query.get('plan'));
+    if(item){item.scrollIntoView({block:'center'});item.classList.add('member-link-target');}
+    else toast('这条计划已移除或隐藏。');
+  }
   if(card&&card!==state.detailInstance){
     writeProjectRoute(pid,null,true);toast('原卡片位置已移除，已打开项目详情。');
   }
@@ -1313,6 +1322,31 @@ if(canMaintain())mountAssigneePicker({
       const field=$('detailBody').querySelector('.detail-assignee-field');
       if(field)field.outerHTML=assigneeFieldMarkup(people,canMaintain());
     }
+  }
+});
+if(canMaintain())mountAssigneePicker({
+  root:$('detailBody'),
+  planNodes:true,showPhotos:showMemberPhotos,
+  getProject:button=>{
+    const project=canMaintain()&&!$('detail').hidden?byId[state.detail]:null;
+    const plan=project?.planNodes.find(item=>item.id===button.dataset.planAssignee);
+    return plan?{id:project.id,assignees:planPeople(plan)}:null;
+  },
+  beforeOpen:flushInline,
+  recentStorageKey:storageKey('topic-workbench-recent-plan-assignees:'+currentWorkbenchAccount().name),
+  knownPeople:()=>{
+    const people=projects.flatMap(p=>p.planNodes.flatMap(planPeople)).filter(p=>p.ref);
+    return [...new Map(people.map(p=>[p.ref,p])).values()].slice(0,8);
+  },
+  lookup:searchMembers,
+  assign:(pid,people,button,notify,original)=>{
+    if(state.detail!==pid||!flushInline())return false;
+    const plan=byId[pid]?.planNodes.find(item=>item.id===button.dataset.planAssignee);
+    const current=plan&&planPeople(plan);
+    if(!current||current.length!==original.length||current.some((p,i)=>p.name!==original[i].name||p.ref!==original[i].ref)){
+      toast('计划跟进人已变化，请重新打开确认。');return false;
+    }
+    return mutate(()=>assignPlanPeople(plan,people,notify),notify?'同步成功后会提醒新增跟进人':'跟进人已更新',{rollbackOnSaveFailure:true});
   }
 });
 if(canMaintain())mountAssigneePicker({

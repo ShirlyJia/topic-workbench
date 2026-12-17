@@ -1,3 +1,4 @@
+import {mentionRefs,mountCommentMentions} from './comment-mentions.js';
 import {richEditorMarkup,mountRichEditors,destroyRichEditors,flushRichEditors,readRichEditor,richHasContent,richHTML} from './rich-text.js';
 import {currentWorkbenchAccount,feishuAvatarSource,openWorkbenchAccount,requestWorkbenchComments} from './workspace-account.js?v=20261127-login-entry';
 
@@ -12,11 +13,12 @@ function identity(actor) {
     (source?'<img alt="" referrerpolicy="no-referrer" src="'+esc(source)+'">':'')+'</span><span>'+esc(name)+'</span></span>';
 }
 
-function formMarkup(draft,busy,{account,editing=false}={}) {
+function formMarkup(draft,busy,{account,editing=false,previous=[]}={}) {
   const label=editing?'编辑留言':'记录新信息';
-  return '<form class="comment-composer" data-'+(editing?'signed-edit':'signed-new')+(busy?' inert':'')+'><div class="inline-field">'+
-    richEditorMarkup({label,value:draft.text,html:draft.html,placeholder:'记下想法、讨论或进展…',collapsible:!editing})+
-    '</div><div class="comment-compose-actions">'+(account?identity(account):'')+'<input name="title" aria-label="记录标题" maxlength="120" placeholder="标题（选填）" value="'+esc(draft.title)+'">'+
+  return '<form class="comment-composer" data-previous-mentions="'+previous.join(' ')+'" data-'+(editing?'signed-edit':'signed-new')+(busy?' inert':'')+'><div class="inline-field">'+
+    richEditorMarkup({label,value:draft.text,html:draft.html,placeholder:'记下想法，输入 @ 提醒飞书成员…',collapsible:!editing,mentions:true})+
+    '<button type="button" data-start-mention title="提及飞书成员" aria-label="提及飞书成员">@</button>'+
+    '</div><p data-mention-hint'+(mentionRefs(draft.html||'').some(ref=>!previous.includes(ref))?'':' hidden')+'>发布后将通过飞书提醒新提及的同事</p><div class="comment-compose-actions">'+(account?identity(account):'')+'<input name="title" aria-label="记录标题" maxlength="120" placeholder="标题（选填）" value="'+esc(draft.title)+'">'+
     '<button type="submit">'+(editing?'保存':'记一条 ↗')+'</button>'+
     (editing?'<button type="button" class="signed-cancel" data-signed-cancel>取消</button>':'')+'</div></form>';
 }
@@ -27,9 +29,9 @@ function cardMarkup(record,edit,busy) {
   const actions = record.canEdit && !edit ? '<div class="comment-actions cloud-comment-actions">'+
     '<button type="button" data-signed-edit-id="'+esc(record.id)+'">编辑</button>'+
     '<button type="button" data-signed-remove="'+esc(record.id)+'" aria-label="删除这条留言">删除</button></div>':'';
-  return '<article class="comment-entry signed-comment"><header><div class="comment-meta">'+identity(record.actor)+time+'</div>'+actions+'</header>'+
-    (edit?formMarkup(edit,busy,{editing:true}):(record.title?'<strong class="signed-title">'+esc(record.title)+'</strong>':'')+
-      '<div class="signed-comment-body rich-content">'+richHTML(record.html,record.body)+'</div>')+'</article>';
+  return '<article class="comment-entry signed-comment" data-signed-id="'+esc(record.id)+'"><header><div class="comment-meta">'+identity(record.actor)+time+'</div>'+actions+'</header>'+
+    (edit?formMarkup(edit,busy,{editing:true,previous:mentionRefs(record.html||'')}):(record.title?'<strong class="signed-title">'+esc(record.title)+'</strong>':'')+
+      '<div class="signed-comment-body rich-content">'+richHTML(record.html,record.body,{mentions:true})+'</div>')+'</article>';
 }
 
 const cardOrder = (a,b)=>b.createdAt.localeCompare(a.createdAt);
@@ -79,6 +81,12 @@ export function createSignedComments({notify}) {
     destroyRichEditors(list);
     list.innerHTML=data.entries.map(record=>cardMarkup(record,edit?.id===record.id?edit:null,data.busy)).join('');
     wireRich(list);
+    if(view.target&&data.loaded&&!view.waiting){
+      const item=[...list.querySelectorAll('[data-signed-id]')].find(node=>node.dataset.signedId===view.target);
+      if(item){item.scrollIntoView({block:'center'});item.classList.add('member-link-target');}
+      else notify('这条留言已被删除或无法查看。');
+      view.target=null;
+    }
   }
 
   async function load(view) {
@@ -92,7 +100,7 @@ export function createSignedComments({notify}) {
       data.entries=Array.isArray(comments)?comments:[];
       data.loaded=Date.now();
       data.error='';
-      if (active?.data===data && !data.edit) renderList(active);
+      if (active?.data===data && !data.edit) {active.waiting=false;renderList(active);}
       if (active?.data===data) status(active);
     } catch (e) {
       if (revision!==data.revision || data.busy) return;
@@ -113,11 +121,13 @@ export function createSignedComments({notify}) {
       return;
     }
     capture(view);
+    const mentions=draft?mentionRefs(draft.html):[];
+    if(mentions.length>8){status(view,'每条留言最多可提及 8 位飞书成员。');return;}
     const id=removeId || edit?.id;
     const writeId=id || (data.writeId ||= 'signed-'+crypto.randomUUID());
     const options=removeId?{method:'DELETE'}:{
       method:edit?'PATCH':'POST',
-      body:{id:writeId,title:draft.title,body:draft.text,html:draft.html,...(edit?{version:edit.version}:{})}
+      body:{id:writeId,title:draft.title,body:draft.text,html:draft.html,mentions,...(edit?{version:edit.version}:{})}
     };
     data.busy=true;
     data.revision++;
@@ -139,7 +149,7 @@ export function createSignedComments({notify}) {
         renderList(active);
         status(active);
       }
-      notify(removeId?'留言已删除':'留言已保存');
+      notify(removeId?'留言已删除':result.queued?'留言已保存，已提交飞书提醒':'留言已保存');
     } catch (e) {
       if (active?.data===data) status(active,e.message);
       else notify(e.message);
@@ -163,12 +173,13 @@ export function createSignedComments({notify}) {
     active=null;
   }
 
-  function attach(pid,root) {
+  function attach(pid,root,target=null) {
     const host=root.querySelector('[data-signed-composer]'),list=root.querySelector('[data-signed-list]');
     if (!host || !list || !/^[\w:-]{1,160}$/.test(pid)) return;
     if(!projects.has(pid)) projects.set(pid,{draft:{},entries:[],revision:0});
     const data=projects.get(pid),controller=new AbortController();
-    const view=active={pid,host,list,controller,data,localComposer:root.querySelector('#commentForm')};
+    const view=active={pid,host,list,controller,data,target,waiting:!!target,localComposer:root.querySelector('#commentForm')};
+    mountCommentMentions(root,controller.signal);
     const listen=(node,type,fn)=>node.addEventListener(type,fn,{signal:controller.signal});
     function submit(event) {
       if (!event.target.matches('[data-signed-new],[data-signed-edit]')) return;
@@ -198,7 +209,7 @@ export function createSignedComments({notify}) {
     });
     renderComposer(view);
     renderList(view);
-    if (!data.loaded || Date.now()-data.loaded>15_000) load(view);
+    if (target || !data.loaded || Date.now()-data.loaded>15_000) load(view);
   }
 
   window.addEventListener('workbench-account-changed',()=>{

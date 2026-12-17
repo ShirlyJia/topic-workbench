@@ -81,7 +81,7 @@ function taskBox(checked, interactive = false) {
 }
 
 /** Rebuild supported elements, without storing presentation-only citation wrappers. */
-function cleanRichHTML(html, plain = '', {sourceURL = ''} = {}) {
+function cleanRichHTML(html, plain = '', {sourceURL = '',mentions = false} = {}) {
   if (!html || typeof html !== 'string' || typeof document === 'undefined') return plainHTML(plain);
   const source = document.createElement('template'); source.innerHTML = html;
   const output = document.createElement('div');
@@ -90,6 +90,16 @@ function cleanRichHTML(html, plain = '', {sourceURL = ''} = {}) {
     if (node.nodeType === 3) { parent.append(document.createTextNode(node.nodeValue)); return; }
     if (node.nodeType !== 1 || dropTags.has(node.tagName)) return;
     if(node.tagName==='SPAN'&&node.hasAttribute('data-rich-task-box'))return;
+    // Keep only explicit member tokens in signed comments. Clipboard HTML is
+    // sanitized without this option, so pasting cannot opt anyone into a ping.
+    if(mentions&&node.tagName==='SPAN'&&!node.childElementCount&&/^[A-Za-z0-9_-]{43}$/.test(node.dataset.mentionRef||'')&&
+      /^@[^\r\n]{1,80}$/.test(node.textContent)){
+      const token=document.createElement('span');
+      token.dataset.mentionRef=node.dataset.mentionRef;
+      token.contentEditable='false';
+      token.textContent=node.textContent;
+      parent.append(token);return;
+    }
     if (node.tagName === 'IMG') {
       const src = safeRichImage(node.getAttribute('src'));
       if (!src) return;
@@ -296,18 +306,18 @@ function accompanyingContent(markup) {
   content.content.querySelectorAll('img').forEach(image=>image.remove());
   return content.innerHTML;
 }
-export function readRichEditor(editor) { const html = cleanRichHTML(editor.innerHTML); return {text:plainFromHTML(html), html}; }
+export function readRichEditor(editor) { const html = cleanRichHTML(editor.innerHTML,'',{mentions:editor.hasAttribute('data-rich-mentions')}); return {text:plainFromHTML(html), html}; }
 export function setRichEditor(editor, {text = '', html = ''} = {}) {
   if (!editor) return;
   const mounted = mounts.get(editor);
   if (mounted) { mounted.closeTools?.();mounted.resize?.cancel();mounted.revision++; mounted.range = null; mounted.image = null;mounted.nextFontSize=null; }
-  editor.innerHTML = richHTML(html, text); syncTaskControls(editor);updateEmpty(editor); updateImageTools(editor);mounted?.history?.reset();
+  editor.innerHTML = richHTML(html, text, {mentions:editor.hasAttribute('data-rich-mentions')}); syncTaskControls(editor);updateEmpty(editor); updateImageTools(editor);mounted?.history?.reset();
 }
 export function richHasContent({text = '', html = ''} = {}) { return Boolean(text.trim() || /<img\b/i.test(html)); }
 function updateEmpty(editor) { editor.dataset.empty = String(!editor.textContent.trim() && !editor.querySelector('img,hr,ul,ol,blockquote,table,pre')); }
-export function richEditorMarkup({value = '', html = '', label = '内容', placeholder = '输入内容，可直接粘贴图片', attrs = '', collapsible = false} = {}) {
+export function richEditorMarkup({value = '', html = '', label = '内容', placeholder = '输入内容，可直接粘贴图片', attrs = '', collapsible = false, mentions = false} = {}) {
   const toolbar=richToolbarMarkup();
-  return `<div class="rich-editor${collapsible?' rich-collapsible':''}"><div class="rich-toolbar" role="toolbar" aria-label="${esc(label)}格式"${collapsible?' hidden':''}>${toolbar}</div><div class="rich-editor-input rich-content" contenteditable="${!collapsible}" tabindex="0" role="textbox" aria-readonly="${collapsible}" aria-multiline="true" aria-label="${esc(label)}" data-placeholder="${esc(placeholder)}" spellcheck="false" ${attrs}>${richHTML(html, value)}</div><div class="rich-image-tools" hidden><label>宽度 <input type="number" min="24" max="4096" step="1" data-rich-image-width aria-label="图片宽度"> px</label><button type="button" data-rich-command="resetImageSize">恢复原尺寸</button><button type="button" data-rich-command="removeImage">删除图片</button></div><p class="rich-editor-message" role="status" hidden></p>${collapsible?'<div class="rich-edit-actions" hidden><button type="button" data-rich-done>完成</button></div>':''}</div>`;
+  return `<div class="rich-editor${collapsible?' rich-collapsible':''}"><div class="rich-toolbar" role="toolbar" aria-label="${esc(label)}格式"${collapsible?' hidden':''}>${toolbar}</div><div class="rich-editor-input rich-content" contenteditable="${!collapsible}" tabindex="0" role="textbox" aria-readonly="${collapsible}" aria-multiline="true" aria-label="${esc(label)}" data-placeholder="${esc(placeholder)}" spellcheck="false" ${mentions?'data-rich-mentions':''} ${attrs}>${richHTML(html, value,{mentions})}</div><div class="rich-image-tools" hidden><label>宽度 <input type="number" min="24" max="4096" step="1" data-rich-image-width aria-label="图片宽度"> px</label><button type="button" data-rich-command="resetImageSize">恢复原尺寸</button><button type="button" data-rich-command="removeImage">删除图片</button></div><p class="rich-editor-message" role="status" hidden></p>${collapsible?'<div class="rich-edit-actions" hidden><button type="button" data-rich-done>完成</button></div>':''}</div>`;
 }
 function taskItem(editor, node) {
   const element=node?.nodeType===1?node:node?.parentElement,item=element?.closest('li');
@@ -579,7 +589,7 @@ export function mountRichEditors(root, {onChange, onError, onCommit} = {}) {
       remember();
     });
     syncTaskControls(editor);updateEmpty(editor);
-    state.history=createRichHistory(editor,{read:()=>readRichEditor(editor).html,restore:html=>{state.range=null;state.image=null;state.nextFontSize=null;editor.innerHTML=richHTML(html);syncTaskControls(editor);updateEmpty(editor);updateImageTools(editor);notify(editor);},onState:availability=>{for(const name of ['undo','redo'])wrapper.querySelector('[data-rich-command="'+name+'"]').disabled=!availability[name];}});
+    state.history=createRichHistory(editor,{read:()=>readRichEditor(editor).html,restore:html=>{state.range=null;state.image=null;state.nextFontSize=null;editor.innerHTML=richHTML(html,'',{mentions:editor.hasAttribute('data-rich-mentions')});syncTaskControls(editor);updateEmpty(editor);updateImageTools(editor);notify(editor);},onState:availability=>{for(const name of ['undo','redo'])wrapper.querySelector('[data-rich-command="'+name+'"]').disabled=!availability[name];}});
     const formatting=mountRichFormatting({editor,wrapper,state,listen,remember,selectRange,edit,insertHTML,addImages,safeLink:safeRichLink,safeColor:safeTextColor,colorChoices,refreshLinks:()=>refreshCitations(editor)});
     listen(editor,'beforeinput',event=>{if(['historyUndo','historyRedo'].includes(event.inputType)){event.preventDefault();if(!state.pending&&!state.composing)state.history[event.inputType==='historyUndo'?'undo':'redo']();return;}state.history.remember();});
   }
