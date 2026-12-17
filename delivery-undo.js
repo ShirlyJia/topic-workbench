@@ -19,7 +19,7 @@ export function previewDeliveryUndo(current,candidate){
     const events=eventsFor(current,entry.project.id,entry.node.id);
     if(!tracked(previous,events)&&!tracked(next))continue;
     if(semantic(previous?.node)===semantic(next?.node))continue;
-    const action=!next?'移除交付计划':!previous?'恢复交付计划':completed(previous.node)!==completed(next.node)||actual(previous.node)!==actual(next.node)?'更正交付状态':confirmed(previous.node)&&!confirmed(next.node)?'撤回交付确认':!confirmed(previous.node)&&confirmed(next.node)?'恢复交付确认':'修改承诺交付日';
+    const action=!next?'移除交付计划':!previous?'恢复交付计划':completed(previous.node)!==completed(next.node)||actual(previous.node)!==actual(next.node)?'更正交付状态':confirmed(previous.node)&&!confirmed(next.node)?'撤回交付确认':!confirmed(previous.node)&&confirmed(next.node)?'恢复交付确认':'修改预计完成日期';
     changes.push({projectId:entry.project.id,nodeId:entry.node.id,projectName:entry.project.name||'',nodeTitle:entry.node.title||'',fromDate:promised(previous?.node)||events.at(-1)?.toDate||'',toDate:promised(next?.node),action});
   }
   return {requiresReason:changes.length>0,changes};
@@ -62,7 +62,7 @@ export function applyDeliveryUndo(current,candidate,{reason='',actor='',now}={})
     const cycleId='delivery-cycle-'+globalThis.crypto.randomUUID();
     if(next){
       const estimate=promised(next.node);
-      if(estimate&&!isDeliveryDate(estimate))throw Error('撤销后的承诺交付日无效');
+      if(estimate&&!isDeliveryDate(estimate))throw Error('撤销后的预计完成日期无效');
       // Old snapshots could mark only a desired date confirmed. That is not a
       // commitment, so restoring one must not manufacture a delivery deadline.
       next.node.dateConfirmed=confirmed(next.node);

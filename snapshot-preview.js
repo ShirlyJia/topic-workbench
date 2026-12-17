@@ -160,7 +160,7 @@ function plansHTML(project) {
   if (!plans.length) return '';
   const statuses = {doing:'进行中',not_started:'未开始',finished:'已完成',blocked:'受阻'};
   return `<section class="snapshot-project-section"><h4>当时的计划</h4><div class="snapshot-plans">${plans.map(plan => {
-    const fields = [['跟进人',plan.owner],['期望日期',plan.targetDate,true],['承诺交付日',plan.estimatedDate,true],['实际交付日',plan.delivery?.completedAt,true],['实际开始',plan.actualStart,true],['实际完成',plan.actualFinish,true],['状态',Object.hasOwn(statuses,text(plan.status)) ? statuses[plan.status] : plan.status]];
+    const fields = [['跟进人',plan.owner],['期望日期',plan.targetDate,true],['预计完成日期',plan.estimatedDate,true],['实际交付日',plan.delivery?.completedAt,true],['实际开始',plan.actualStart,true],['实际完成',plan.actualFinish,true],['状态',Object.hasOwn(statuses,text(plan.status)) ? statuses[plan.status] : plan.status]];
     const info = fields.filter(([,value]) => present(value));
     if (present(plan.estimatedDate)) info.push(['交付确认',plan.dateConfirmed === true ? '已确认' : '未确认']);
     return `<article class="snapshot-plan"><strong>${esc(plan.title || '未命名计划')}</strong>${plan.focus ? '<span class="snapshot-badge">卡片展示</span>' : ''}${info.length ? `<dl class="snapshot-meta">${info.map(([label,value,isDate]) => `<div><dt>${esc(label)}</dt><dd>${isDate?`<time>${esc(value)}</time>`:esc(value)}</dd></div>`).join('')}</dl>` : ''}${richParagraph('说明',plan.note,plan.richText?.note)}</article>`;
@@ -222,7 +222,7 @@ function flowHTML(project) {
 
 /** Render only recorded exceptions; the current clock never rewrites old snapshots. */
 function deliveryHistoryHTML(data){
-  const labels={baseline:'首次留档',confirmed:'确认交付日',reconfirmed:'重新确认',rescheduled:'延期改期',advanced:'提前交付日',corrected:'日期更正',withdrawn:'撤回确认',overdue:'已过承诺交付日',delivered:'记录交付',reopened:'恢复跟进',removed:'移除计划',undo:'撤销调整',restored:'恢复计划',projectClosed:'项目结束',projectReopened:'项目恢复跟进'};
+  const labels={baseline:'首次留档',confirmed:'确认预计完成日期',reconfirmed:'重新确认',rescheduled:'延期改期',advanced:'提前预计完成日期',corrected:'日期更正',withdrawn:'撤回确认',overdue:'已过预计完成日期',delivered:'记录交付',reopened:'恢复跟进',removed:'移除计划',undo:'撤销调整',restored:'恢复计划',projectClosed:'项目结束',projectReopened:'项目恢复跟进'};
   const exceptions=new Set(['reconfirmed','rescheduled','advanced','corrected','withdrawn','overdue','reopened','removed','undo','restored']);
   const groups=new Map();
   for(const event of list(data.deliveryEvents)){

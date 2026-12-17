@@ -115,7 +115,7 @@ function observeOverdue(project,node,events,{at,actor='',today}={}) {
   const state=deliveryState(project,node,{today});
   if(state.kind!=='overdue'||!node.delivery)return false;
   if(events.some(event=>event.projectId===project.id&&event.nodeId===node.id&&event.cycleId===node.delivery.cycleId&&event.kind==='overdue'))return false;
-  appendEvent(events,project,node,'overdue',{at,actor,reason:'已进入承诺交付日之后的工作日，尚未记录交付。'});
+  appendEvent(events,project,node,'overdue',{at,actor,reason:'已进入预计完成日期之后的工作日，尚未记录交付。'});
   return true;
 }
 
@@ -150,17 +150,17 @@ export function updateDelivery(data,pid,nid,patch,{reason='',actor='',now}={}) {
   const at=timestamp(now),today=todayDate(at),why=String(reason||'').trim();
   initialize(project,node,events,{at,actor});
   const before=clone(node),meta=node.delivery,hadCommitment=!!meta;
-  for(const key of ['targetDate','estimatedDate','completedAt'])if(own(patch,key))dateValue(patch[key],key==='estimatedDate'?'承诺交付日':key==='targetDate'?'期望日期':'实际交付日期');
+  for(const key of ['targetDate','estimatedDate','completedAt'])if(own(patch,key))dateValue(patch[key],key==='estimatedDate'?'预计完成日期':key==='targetDate'?'期望日期':'实际交付日期');
   if(own(patch,'dateConfirmed')&&typeof patch.dateConfirmed!=='boolean')throw Error('交付确认标记必须为布尔值');
   const estimateChanged=own(patch,'estimatedDate')&&patch.estimatedDate!==(node.estimatedDate||'');
   const confirmationChanged=own(patch,'dateConfirmed')&&patch.dateConfirmed!==!!node.dateConfirmed;
   const wasCompleted=deliveryState(project,node,{today}).kind==='delivered';
   const completedChanged=own(patch,'completedAt')&&(patch.completedAt!==(meta?.completedAt||'')||(!patch.completedAt&&wasCompleted));
-  if(hadCommitment&&(estimateChanged||(confirmationChanged&&!patch.dateConfirmed)||(completedChanged&&wasCompleted))&&!why)throw Error(estimateChanged?'修改已确认交付日期，请填写调整理由。':confirmationChanged?'撤销交付日期确认，请填写理由。':'修改交付记录，请填写理由。');
+  if(hadCommitment&&(estimateChanged||(confirmationChanged&&!patch.dateConfirmed)||(completedChanged&&wasCompleted))&&!why)throw Error(estimateChanged?'修改已确认的预计完成日期，请填写调整理由。':confirmationChanged?'撤销预计完成日期确认，请填写理由。':'修改交付记录，请填写理由。');
   for(const key of ['targetDate','estimatedDate','dateConfirmed'])if(own(patch,key))node[key]=patch[key];
-  if((estimateChanged||own(patch,'dateConfirmed'))&&node.dateConfirmed&&!node.estimatedDate)throw Error('请填写承诺交付日，再确认交付日期。');
+  if((estimateChanged||own(patch,'dateConfirmed'))&&node.dateConfirmed&&!node.estimatedDate)throw Error('请先填写预计完成日期，再确认。');
   if(own(patch,'completedAt')&&patch.completedAt>today)throw Error('实际交付日期不能晚于今天');
-  if(own(patch,'completedAt')&&patch.completedAt&&!hadCommitment&&!node.dateConfirmed)throw Error('请先确认承诺交付日，再记录实际交付');
+  if(own(patch,'completedAt')&&patch.completedAt&&!hadCommitment&&!node.dateConfirmed)throw Error('请先确认预计完成日期，再记录实际交付');
   // Observe the old commitment before applying an amendment. A past-dated actual
   // delivery entered now is distinguished from this observation, not inferred.
   observeOverdue(project,before,events,{at,actor,today});
@@ -183,7 +183,7 @@ export function updateDelivery(data,pid,nid,patch,{reason='',actor='',now}={}) {
     }
   }
   if(completedChanged){
-    if(!node.delivery)throw Error('请先确认承诺交付日，再记录实际交付');
+    if(!node.delivery)throw Error('请先确认预计完成日期，再记录实际交付');
     const oldActual=node.delivery.completedAt||'';node.delivery.completedAt=patch.completedAt;node.delivery.completed=!!patch.completedAt;
     appendEvent(events,project,node,patch.completedAt?'delivered':'reopened',{at,actor,reason:why,completedAt:patch.completedAt});
     if(oldActual&&patch.completedAt)node.delivery.hasHistory=true;
@@ -218,7 +218,7 @@ export function recordDeliveryLifecycle(data,before,{now,actor=''}={}) {
     if(!prior||isClosedProject(prior)===isClosedProject(project))continue;
     for(const node of project.planNodes||[]){
       if(!node.delivery)continue;
-      appendEvent(events,project,node,isClosedProject(project)?'projectClosed':'projectReopened',{at,actor,reason:isClosedProject(project)?'项目已结束；实际交付状态单独记录。':'项目恢复跟进，继续按承诺交付日追踪。'});
+      appendEvent(events,project,node,isClosedProject(project)?'projectClosed':'projectReopened',{at,actor,reason:isClosedProject(project)?'项目已结束；实际交付状态单独记录。':'项目恢复跟进，继续按预计完成日期追踪。'});
     }
   }
   if(events.length===start)return false;
