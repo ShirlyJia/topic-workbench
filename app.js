@@ -26,6 +26,7 @@ import {projectLifecycle,isHistoryProject,lifecycleLabels,lifecycleField,lifecyc
 import {readProjectFlow, setCurrentFlowNode, setProjectClosed, setProjectLifecycle, setFlowNodeAssignees} from './project-flow.js';
 import {flowMarkup, mountProjectFlow} from './project-flow-view.js';
 import {projectTeamField, setProjectTeams} from './project-teams.js';
+import {relationPickerMarkup,mountRelationPicker} from './relation-picker.js';
 import {reconcileDelivery, recordDeliveryLifecycle, deliveryCases, isDeliveryDate, todayDate} from './delivery-model.js';
 import {deliveryCardMarkup, deliveryPlanMarkup} from './delivery-view.js';
 import {createDeliveryController} from './delivery-controller.js?v=20261030-dates';
@@ -33,7 +34,7 @@ import {previewDeliveryUndo, applyDeliveryUndo} from './delivery-undo.js';
 import {resizeFrameBounds, frameResizeEdges, frameEdgeNames} from './frame-resize.js';
 import {mountDetailResize} from './detail-panel.js';
 import {wheelDelta, enclosedFrameIds, frameContainsCard, moveSelection, centeredCanvasView} from './canvas-gesture.js?v=20261102-nested-frames';
-import {childBadgeMarkup, childProjectRows, childTreeMarkup, childSectionActionsMarkup, createChildProject, parentProjectHintMarkup, parentCardMarkup} from './child-projects.js?v=20261203-created-date';
+import {childBadgeMarkup, childProjectRows, childTreeMarkup, childSectionActionsMarkup, createChildProject, createChildRelation, parentProjectHintMarkup, parentCardMarkup} from './child-projects.js?v=20261203-created-date';
 import {detailNavigationMarkup,bindDetailNavigation} from './detail-navigation.js?v=20261119-detail-nav';
 import {applyProfessionalColors, colorPickerMarkup, DEFAULT_TAG_COLOR, frameColorVisual, installColorPickers, tagColorStyle} from './color-presets.js?v=20261030-detail';
 import {moveFramesToEdge} from './frame-layers.js';
@@ -918,7 +919,42 @@ function nodeEditor(pid,nodeId=null){
   deliveryController.edit(pid,nodeId);
 }
 function materialEditor(pid,materialId=null){const p=byId[pid],m=p.materials.find(m=>m.id===materialId)||{};editor(materialId?'编辑资料链接':'添加资料链接',field('title','名称',m.title,'text','placeholder="选填"')+field('url','链接',m.url,'url','required placeholder="https://…"')+(materialId?'<button class="danger-link" type="button" data-editor-remove="material">删除此链接</button>':''),f=>mutate(()=>{const url=safeURL(f.get('url').trim());if(!url)throw Error('请输入有效的 http 或 https 链接');const v={id:materialId||uid('material'),title:f.get('title').trim()||new URL(url).hostname,url};if(materialId)Object.assign(byId[pid].materials.find(m=>m.id===materialId),v);else byId[pid].materials.push(v);setDetailSectionHidden(byId[pid],'materials',false);},'资料已更新'));editorInstance={pid,materialId};}
-function relationEditor(pid,key='main',relationId=null){const r=state.relations.find(r=>r.id===relationId),other=key==='main'?'child':'main';const selected=r?.[other]||'';editor(relationId?'编辑主小项目关联':key==='main'?'关联一个小项目':'挂载到主项目',(r?'<p class="muted">'+esc(byId[r.main].name)+' → '+esc(byId[r.child].name)+'</p>':selectField('other',key==='main'?'选择小项目':'选择主项目',selected,[['','请选择'],...projects.filter(p=>p.id!==pid).map(p=>[p.id,p.name])]))+richArea('context','此关联的说明（选填）',r?.context||'',r?.richText?.context)+(r?.draft&&r.rationale?'<details class="draft-reason"><summary>为什么建议这条关联</summary><p>'+esc(r.rationale)+'</p></details>':'')+(r?check('confirmed','关联已确认',!r.draft):'')+(r?'<button class="danger-link" type="button" data-editor-remove="relation">解除关联，保留项目</button>':''),f=>mutate(()=>{if(r){const current=state.relations.find(v=>v.id===relationId);current.context=f.get('context').trim();current.richText={...(current.richText||{}),context:f.get('_rich:context')||''};current.draft=!f.has('confirmed');}else{const target=f.get('other');if(!target)throw Error('请选择项目');const main=key==='main'?pid:target,child=key==='main'?target:pid;if(state.relations.some(r=>r.main===main&&r.child===child))throw Error('这两个项目已有关联');state.relations.push({id:uid('relation'),main,child,context:f.get('context').trim(),richText:{context:f.get('_rich:context')||''},draft:false});setDetailSectionHidden(byId[pid],key==='main'?'children':'parents',false);}},'关联已更新'));editorInstance={relationId};}
+function relationEditor(pid,key='main',relationId=null){
+  if(!canMaintain()||!flushInline()||!byId[pid])return;
+  editorInstance={relationId};
+  if(relationId){
+    const r=state.relations.find(item=>item.id===relationId);
+    if(!r)return;
+    editor('编辑主小项目关联','<p class="muted">'+esc(byId[r.main].name)+' → '+esc(byId[r.child].name)+'</p>'+
+      richArea('context','此关联的说明（选填）',r.context||'',r.richText?.context)+
+      (r.draft&&r.rationale?'<details class="draft-reason"><summary>为什么建议这条关联</summary><p>'+esc(r.rationale)+'</p></details>':'')+
+      check('confirmed','关联已确认',!r.draft)+
+      '<button class="danger-link" type="button" data-editor-remove="relation">解除关联，保留项目</button>',
+      form=>mutate(()=>{
+        const current=state.relations.find(item=>item.id===relationId);
+        if(!current)throw Error('这条关联已解除。');
+        current.context=form.get('context').trim();
+        current.richText={...(current.richText||{}),context:form.get('_rich:context')||''};
+        current.draft=!form.has('confirmed');
+      },'关联已更新',{rollbackOnSaveFailure:true}));
+    return;
+  }
+
+  const choosingParent=key==='child';
+  const note='<details class="relation-note"><summary>关联说明（选填）</summary>'+
+    richEditorMarkup({label:'关联说明',placeholder:'补充两个项目之间的关系…',attrs:'data-rich-name="context"'})+'</details>';
+  editor(choosingParent?'关联主项目':'关联小项目',relationPickerMarkup(byId[pid],key)+note,form=>{
+    const other=validateSelection(form.get('other'));
+    const main=choosingParent?other:pid,child=choosingParent?pid:other;
+    return mutate(()=>{
+      state.relations.push(createChildRelation(state,main,child,{
+        id:uid('relation'),context:form.get('context'),richContext:form.get('_rich:context')||''
+      }));
+      setDetailSectionHidden(byId[pid],choosingParent?'parents':'children',false);
+    },'关联已更新',{rollbackOnSaveFailure:true});
+  },'确认关联');
+  const validateSelection=mountRelationPicker($('editorDialog'),()=>state,pid,key);
+}
 function placementEditor(id){const i=state.instances.find(i=>i.id===id);editor('调整此处展示','<p class="muted">'+esc(byId[i.pid].name)+'</p>'+check('focus','此处标为重点',i.focus)+richArea('context','本处讨论备注',i.context,i.richText?.context)+'<button class="danger-link" type="button" data-editor-remove="placement">移除此处引用，保留项目</button>',f=>mutate(()=>{const current=state.instances.find(v=>v.id===id);current.focus=f.has('focus');current.context=f.get('context').trim();current.richText={...(current.richText||{}),context:f.get('_rich:context')||''};},'本处展示已更新'));editorInstance={placementId:id};}
 function referenceEditor(pids=[],frameId=''){editor('放到画板','<p class="muted">同一项目可放在多个分组；内容仍只维护一份。</p>'+(pids.length?'':selectField('pid','项目','',[['','请选择项目'],...projects.map(p=>[p.id,p.name])]))+selectField('frame','放置位置',frameId,[['','自由区域'],...state.frames.map(f=>[f.id,f.name])]),f=>{const ids=pids.length?pids:[f.get('pid')];if(!ids[0])throw Error('请选择项目');return mutate(()=>{const frame=state.frames.find(g=>g.id===f.get('frame'));ids.forEach(pid=>{let x,y;if(frame){const k=frame.members.length;x=frame.x+16+(k%2)*300;y=frame.y+16+Math.floor(k/2)*182;frame.w=Math.max(frame.w,616);frame.h=Math.max(frame.h,Math.ceil((k+1)/2)*182+24);}else{const b=viewport.getBoundingClientRect(),pos=toWorld(b.left+80,b.top+70);x=pos.x;y=pos.y;}const i={id:uid('place'),pid,x,y,context:'',focus:false};state.instances.push(i);if(frame)frame.members.push(i.id);});},'已放到画板');});}
 function deleteProject(pid){deliveryController.deleteProject(pid,()=>{
