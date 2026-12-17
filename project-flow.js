@@ -1,4 +1,5 @@
 import {isClosedProject} from './workbench-model.js';
+import {isDeliveryDate} from './delivery-model.js';
 import {projectLifecycle,recordProjectLifecycle,lifecycleToday,lifecycleLabels} from './project-lifecycle.js';
 import {assigneeNameLimit,isAssigneeAvatar,isFlowMemberRef} from './project-assignee.js';
 
@@ -23,6 +24,7 @@ export function validateProjectFlow(flow, path = 'flow') {
     if (!object(node) || typeof node.id !== 'string' || !node.id.trim() || ids.has(node.id)) throw Error(`${path} 节点标识无效或重复`);
     if (typeof node.title !== 'string' || !node.title.trim()) throw Error(`${path} 节点名称不能为空`);
     if (typeof node.closesProject !== 'boolean') throw Error(`${path} 节点结束标记必须为布尔值`);
+    if (node.estimatedDate!==undefined&&!isDeliveryDate(node.estimatedDate)) throw Error(path+' 节点预计完成日期无效');
     if (node.assignees!==undefined && (!Array.isArray(node.assignees)||node.assignees.length>assigneeLimit || node.assignees.some(person=>
       !object(person)||typeof person.name!=='string'||!person.name.trim()||person.name.length>assigneeNameLimit||
       (person.ref!==undefined&&!isFlowMemberRef(person.ref))||(person.avatar!==undefined&&!isAssigneeAvatar(person.avatar))||
@@ -129,6 +131,20 @@ export function setFlowNodeClosing(project, id, closesProject) {
   if (!node) return false;
   node.closesProject = closesProject;
   saveFlow(project, flow);
+  return true;
+}
+
+// A node date describes the schedule only. It never moves the current step,
+// creates a delivery commitment or changes the entry reminder.
+export function setFlowNodeDate(project,id,date) {
+  const flow=readProjectFlow(project),node=flow.nodes.find(item=>item.id===id);
+  if(!node||(node.estimatedDate??'')===date)return false;
+  if(date==='')delete node.estimatedDate;
+  else {
+    if(!isDeliveryDate(date))throw Error('节点预计完成日期无效');
+    node.estimatedDate=date;
+  }
+  saveFlow(project,flow);
   return true;
 }
 

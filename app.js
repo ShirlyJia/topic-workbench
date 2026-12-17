@@ -24,7 +24,7 @@ import {frozenNote,saveFrozenNote} from './frozen-note.js';
 import {freezeCommentPickerMarkup,mountFreezeCommentPickers} from './freeze-comment-picker.js';
 import {projectLifecycle,isHistoryProject,lifecycleLabels,lifecycleField,lifecycleConclusionLabel,lifecycleDate} from './project-lifecycle.js';
 import {readProjectFlow, setCurrentFlowNode, setProjectClosed, setProjectLifecycle, setFlowNodeAssignees} from './project-flow.js';
-import {flowMarkup, mountProjectFlow} from './project-flow-view.js?v=20261210-detail-overview';
+import {flowMarkup, mountProjectFlow} from './project-flow-view.js';
 import {reconcileDelivery, recordDeliveryLifecycle, deliveryCases, isDeliveryDate, todayDate} from './delivery-model.js';
 import {deliveryCardMarkup, deliveryPlanMarkup} from './delivery-view.js';
 import {createDeliveryController} from './delivery-controller.js?v=20261030-dates';
@@ -793,7 +793,7 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
   html+='<details class="board-membership"><summary>行动看板 <span>'+state.quickBoards.filter(b=>b.projectIds.includes(pid)).map(b=>esc(b.name)).join(' · ')+'</span></summary><div>'+state.quickBoards.map(b=>'<label><input type="checkbox" data-project-board="'+esc(b.id)+'"'+(b.projectIds.includes(pid)?' checked':'')+'><span class="nav-color" style="background:'+esc(b.color)+'"></span>'+esc(b.name)+'</label>').join('')+'</div></details>';
   projectTagPicker?.close();
   signedComments.detach();
-  $('detailBody').querySelectorAll('[data-inline]').forEach(el=>{clearTimeout(inlineTimers.get(el));inlineTimers.delete(el);});flowEditor?.destroy();destroyRichEditors($('detailBody'));$('detailBody').innerHTML=html;if(canMaintain())mountRichEditors($('detailBody'),{onError:toast,onCommit:commitInline});flowEditor=mountProjectFlow($('detailBody'),{getProject:()=>byId[pid],mutate:(fn,message,options)=>mutateFlow(pid,fn,message,options),toast,canAutoSave:readyForAutosave,onPendingChange:refreshSaveStatus,onChange:({kind})=>{if(kind==='current')openDetail(pid,state.detailInstance,false);}});$('detail').hidden=false;$('detailBody').scrollTop=resetScroll?0:scroll;resizeInlineFields();syncActiveProject();
+  $('detailBody').querySelectorAll('[data-inline]').forEach(el=>{clearTimeout(inlineTimers.get(el));inlineTimers.delete(el);});flowEditor?.destroy();destroyRichEditors($('detailBody'));$('detailBody').innerHTML=html;if(canMaintain())mountRichEditors($('detailBody'),{onError:toast,onCommit:commitInline});flowEditor=mountProjectFlow($('detailBody'),{getProject:()=>byId[pid],mutate:(fn,message,options)=>mutateFlow(pid,fn,message,options),toast,canAutoSave:readyForAutosave,onPendingChange:refreshSaveStatus,showPhotos:showMemberPhotos,onChange:({kind})=>{if(kind==='current')openDetail(pid,state.detailInstance,false);}});$('detail').hidden=false;$('detailBody').scrollTop=resetScroll?0:scroll;resizeInlineFields();syncActiveProject();
   if(resetScroll){
     $('closeDetail').focus({preventScroll:true});
     if(!preserveView)revealActiveProject(center);
@@ -1351,7 +1351,7 @@ if(canMaintain())mountAssigneePicker({
 });
 if(canMaintain())mountAssigneePicker({
   root:$('detailBody'),
-  flowNodes:true,
+  flowNodes:true,showPhotos:showMemberPhotos,
   getProject:button=>{
     const project=canMaintain()&&!$('detail').hidden?byId[state.detail]:null;
     const node=project&&readProjectFlow(project).nodes.find(item=>item.id===button.dataset.flowAssignee);
@@ -1360,10 +1360,7 @@ if(canMaintain())mountAssigneePicker({
   beforeOpen:flushInline,
   recentStorageKey:storageKey('topic-workbench-recent-flow-assignees:'+currentWorkbenchAccount().name),
   knownPeople:()=>[],
-  lookup:async(query,signal)=>{
-    try{return await requestWorkbenchWorkspace('flow-assignees?'+new URLSearchParams({query}),{signal,timeout:12000});}
-    catch{throw Error('暂时无法查询飞书成员，可手动记录姓名。');}
-  },
+  lookup:searchMembers,
   assign:(pid,people,button)=>{
     if(state.detail!==pid)return false;
     const nodeId=button.dataset.flowAssignee,fromOptions=button.closest('.flow-options');
