@@ -1,4 +1,4 @@
-import {mentionRefs,mountCommentMentions} from './comment-mentions.js';
+import {mentionRefs,mountCommentMentions,syncMentionChoice,updateMentionChoice} from './comment-mentions.js';
 import {richEditorMarkup,mountRichEditors,destroyRichEditors,flushRichEditors,readRichEditor,richHasContent,richHTML} from './rich-text.js';
 import {currentWorkbenchAccount,feishuAvatarSource,openWorkbenchAccount,requestWorkbenchComments} from './workspace-account.js?v=20261127-login-entry';
 
@@ -16,9 +16,10 @@ function identity(actor) {
 function formMarkup(draft,busy,{account,editing=false,previous=[]}={}) {
   const label=editing?'编辑留言':'记录新信息';
   return '<form class="comment-composer" data-previous-mentions="'+previous.join(' ')+'" data-'+(editing?'signed-edit':'signed-new')+(busy?' inert':'')+'><div class="inline-field">'+
-    richEditorMarkup({label,value:draft.text,html:draft.html,placeholder:'记下想法，输入 @ 提醒飞书成员…',collapsible:!editing,mentions:true})+
+    richEditorMarkup({label,value:draft.text,html:draft.html,placeholder:'记下想法，输入 @ 提及同事…',collapsible:!editing,mentions:true})+
     '<button type="button" data-start-mention title="提及飞书成员" aria-label="提及飞书成员">@</button>'+
-    '</div><p data-mention-hint'+(mentionRefs(draft.html||'').some(ref=>!previous.includes(ref))?'':' hidden')+'>发布后将通过飞书提醒新提及的同事</p><div class="comment-compose-actions">'+(account?identity(account):'')+'<input name="title" aria-label="记录标题" maxlength="120" placeholder="标题（选填）" value="'+esc(draft.title)+'">'+
+    '</div><label data-mention-hint hidden><input type="checkbox" data-notify-mentions autocomplete="off" disabled>通过飞书通知本次新提及的同事</label>'+
+    '<div class="comment-compose-actions">'+(account?identity(account):'')+'<input name="title" aria-label="记录标题" maxlength="120" placeholder="标题（选填）" value="'+esc(draft.title)+'">'+
     '<button type="submit">'+(editing?'保存':'记一条 ↗')+'</button>'+
     (editing?'<button type="button" class="signed-cancel" data-signed-cancel>取消</button>':'')+'</div></form>';
 }
@@ -61,6 +62,7 @@ export function createSignedComments({notify}) {
       else image.addEventListener('error',()=>image.remove(),{once:true});
     });
     mountRichEditors(root,{onError:notify});
+    root.querySelectorAll('[data-rich-mentions]').forEach(updateMentionChoice);
   }
 
   function renderComposer(view) {
@@ -121,8 +123,9 @@ export function createSignedComments({notify}) {
       return;
     }
     capture(view);
-    const mentions=draft?mentionRefs(draft.html):[];
-    if(mentions.length>8){status(view,'每条留言最多可提及 8 位飞书成员。');return;}
+    const refs=draft?mentionRefs(draft.html):[];
+    if(refs.length>8){status(view,'每条留言最多可提及 8 位飞书成员。');return;}
+    const mentions=form?syncMentionChoice(form,refs):[];
     const id=removeId || edit?.id;
     const writeId=id || (data.writeId ||= 'signed-'+crypto.randomUUID());
     const options=removeId?{method:'DELETE'}:{

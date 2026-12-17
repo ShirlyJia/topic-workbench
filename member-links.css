@@ -23,7 +23,12 @@
   border:0;border-radius:5px;font-size:16px;font-weight:500;
 }
 #detail .comment-composer [data-start-mention]:hover {background:#edf3f8}
-#detail .comment-composer [data-mention-hint] {margin:5px 14px;color:#62768b;font-size:11px}
+#detail .comment-composer [data-mention-hint]:not([hidden]) {
+  display:flex;align-items:center;gap:7px;width:fit-content;margin:0 14px;min-height:32px;
+  color:#53687d;font-size:12px;line-height:1.5;cursor:pointer;
+}
+#detail .comment-composer [data-notify-mentions] {width:14px;height:14px;flex:none;margin:0;accent-color:#4d7092;cursor:pointer}
+@media(pointer:coarse){#detail .comment-composer [data-mention-hint]:not([hidden]) {min-height:40px}}
 #detail .rich-content [data-mention-ref] {
   background:#eaf2fc;color:#305e8d;border-radius:4px;padding:1px 3px;font-weight:500;overflow-wrap:anywhere;
 }

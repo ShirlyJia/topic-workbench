@@ -5,6 +5,27 @@ export function mentionRefs(html) {
   return [...new Set(Array.from(html.matchAll(/<span data-mention-ref="([A-Za-z0-9_-]{43})" contenteditable="false">/g),match=>match[1]))];
 }
 
+// The comment keeps all mention tokens. Opt-in belongs to one form and one
+// set of new recipients, never to a saved draft or the next comment.
+export function syncMentionChoice(form,refs) {
+  const previous=new Set(form.dataset.previousMentions.split(' '));
+  const added=[...new Set(refs)].filter(ref=>!previous.has(ref)).sort();
+  const checkbox=form.querySelector('[data-notify-mentions]');
+  const key=added.join(' ');
+  if(checkbox.dataset.recipients!==key){
+    checkbox.checked=false;
+    checkbox.dataset.recipients=key;
+  }
+  checkbox.disabled=!added.length;
+  form.querySelector('[data-mention-hint]').hidden=!added.length;
+  return checkbox.checked?added:[];
+}
+
+export function updateMentionChoice(editor) {
+  const refs=Array.from(editor.querySelectorAll('[data-mention-ref]'),token=>token.dataset.mentionRef);
+  syncMentionChoice(editor.closest('form'),refs);
+}
+
 // Only replace the query at a collapsed caret. Leave addresses, code and
 // existing mentions alone. IMEs may put the query into a separate text node.
 function atCaret(editor){
@@ -94,7 +115,7 @@ export function mountCommentMentions(root,signal){
         if(current!==open)return;
         current.people=people;
         popup.innerHTML=people.map((person,i)=>'<button type="button" tabindex="-1" role="option" id="mention-'+i+'" data-mention-index="'+i+'">'+assigneeMarkup(person)+'</button>').join('')+
-          '<div class="mention-note">'+(people.length?'选择成员，发布后用飞书提醒':'未找到成员，仅可 @ 已登录过工作台的同事')+'</div>';
+          '<div class="mention-note">'+(people.length?'选中后可勾选飞书通知':'未找到成员，仅可 @ 已登录过工作台的同事')+'</div>';
         showMemberPhotos(popup);
         position();
         if(people.length)activate(0);
@@ -106,10 +127,7 @@ export function mountCommentMentions(root,signal){
   function input(event){
     const editor=event.target.closest('[data-rich-mentions]');
     if(!editor||event.isComposing||composing)return;
-    const form=editor.closest('form');
-    const previous=form.dataset.previousMentions.split(' ');
-    const hasNew=[...editor.querySelectorAll('[data-mention-ref]')].some(token=>!previous.includes(token.dataset.mentionRef));
-    form.querySelector('[data-mention-hint]').hidden=!hasNew;
+    updateMentionChoice(editor);
     if(['insertFromPaste','historyUndo','historyRedo'].includes(event.inputType))return close();
     suggest(editor);
   }
