@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>画板存储 · 项目工作台</title>
+<link rel="stylesheet" href="workspace-account.css?v=20261126-account">
+<style>
+*{box-sizing:border-box}body{font:15px/1.75 system-ui,sans-serif;background:#f6f7fa;color:#182638;margin:0}
+main{max-width:740px;margin:6vh auto;padding:24px}header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}
+section{padding:22px 24px;border:1px solid #dce2ec;border-radius:12px;background:white;margin:18px 0}
+a{color:#24518d}h1{margin:30px 0 0;font-size:26px}h2{font-size:18px;margin:0}p{margin:8px 0 16px;color:#50617a}progress{width:100%;accent-color:#1965b4}
+button{border:1px solid #c1ccdb;border-radius:7px;background:#fff;padding:8px 14px;cursor:pointer;color:inherit;font:inherit}
+#start{background:#1d569e;color:white}button:disabled{opacity:.5;cursor:auto}#usage{font-variant-numeric:tabular-nums}#usage.warn{color:#a23e00}
+</style>
+<main>
+<header><a href="./">← 返回画板</a><div class="workspace-account" id="workspaceAccount"></div></header>
+<h1>画板存储</h1>
+<p>仅管理员可操作。整理期间可以继续编辑，未提交的本机草稿不受影响。</p>
+<section><h2>线上画板</h2>
+<p id="usage">正在核对账号和容量…</p>
+<nav><button id="backup" disabled>下载当前线上画板</button><button id="refresh" disabled>刷新统计</button></nav>
+<p id="download" role="status"></p></section>
+<section><h2>历史版本整理</h2>
+<p>逐版核对内容，完全一致后才回收重复数据。迁移前的所有版本永久保留。新版本保留最近 20 次和近 30 天每天最后一次保存。</p>
+<progress id="progress" value="0" max="1"></progress>
+<p id="counts"></p>
+<nav><button id="start" disabled>开始整理</button><button id="pause" disabled>完成当前版本后暂停</button></nav>
+<p id="status" role="status"></p></section>
+</main>
+<script type="module" src="./board-storage.js?v=1"></script>
+</html>
