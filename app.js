@@ -42,7 +42,7 @@ import {applyProfessionalColors, colorPickerMarkup, DEFAULT_TAG_COLOR, frameColo
 import {moveFramesToEdge} from './frame-layers.js';
 import {orderedTags,renameTag,moveTag,tagFilterMarkup,tagProjectCounts,mountTagEditor} from './tag-editor.js?v=20261030-tag-counts';
 import {mountProjectTagPicker,projectTagTriggerMarkup,projectTagNameKey} from './project-tag-picker.js?v=20261124-tag-picker';
-import {projectAssignees,assigneeListMarkup,assigneeFieldMarkup,lookupFeishuAssignees,lookupFeishuAvatars,mountAssigneePicker} from './project-assignee.js?v=20261202-assignee-retry';
+import {assignmentPeople,projectAssignees,assigneeListMarkup,assigneeFieldMarkup,lookupFeishuAssignees,lookupFeishuAvatars,mountAssigneePicker} from './project-assignee.js?v=20261202-assignee-retry';
 import {referenceLinesMarkup, clonePlacement, removePlacement} from './canvas-references.js?v=20261102-remove-reference';
 import {fitCardPreviews} from './card-preview.js?v=20261030-two-line-previews';
 import {createProjectList} from './project-list.js?v=20261210-attention-areas';
@@ -50,7 +50,7 @@ import {directionFocusModel,directionIcon} from './direction-focus.js?v=20261030
 import {topicDirections,topicDirectionLabel} from './topic-directions.js?v=20261127-topic-directions';
 import {createSignedComments} from './signed-comments.js';
 import {planPeople,planPeopleMarkup,assignPlanPeople} from './plan-follow-up.js';
-import {searchMembers,showMemberPhotos} from './workbench-members.js';
+import {authorizeMemberSearch,searchMembers,showMemberPhotos} from './workbench-members.js';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1387,15 +1387,15 @@ if(canMaintain())mountAssigneePicker({
     const people=projects.flatMap(p=>p.planNodes.flatMap(planPeople)).filter(p=>p.ref);
     return [...new Map(people.map(p=>[p.ref,p])).values()].slice(0,8);
   },
-  lookup:searchMembers,
+  lookup:searchMembers,authorizeSearch:authorizeMemberSearch,
   assign:(pid,people,button,notify,original)=>{
     if(state.detail!==pid||!flushInline())return false;
     const plan=byId[pid]?.planNodes.find(item=>item.id===button.dataset.planAssignee);
     const current=plan&&planPeople(plan);
-    if(!current||current.length!==original.length||current.some((p,i)=>p.name!==original[i].name||p.ref!==original[i].ref)){
+    if(!current||current.length!==original.length||current.some((p,i)=>p.name!==original[i].name||p.ref!==original[i].ref||!!p.directoryOnly!==!!original[i].directoryOnly)){
       toast('计划跟进人已变化，请重新打开确认。');return false;
     }
-    return mutate(()=>assignPlanPeople(plan,people,notify),notify?'同步成功后会提醒新增跟进人':'跟进人已更新',{rollbackOnSaveFailure:true});
+    return mutate(()=>assignPlanPeople(plan,people,notify),notify?'同步后会提醒已登录过工作台的新增跟进人':'跟进人已更新',{rollbackOnSaveFailure:true});
   }
 });
 if(canMaintain())mountAssigneePicker({
@@ -1404,12 +1404,12 @@ if(canMaintain())mountAssigneePicker({
   getProject:button=>{
     const project=canMaintain()&&!$('detail').hidden?byId[state.detail]:null;
     const node=project&&readProjectFlow(project).nodes.find(item=>item.id===button.dataset.flowAssignee);
-    return node?{id:project.id,assignees:node.assignees}:null;
+    return node?{id:project.id,assignees:assignmentPeople(node)}:null;
   },
   beforeOpen:flushInline,
   recentStorageKey:storageKey('topic-workbench-recent-flow-assignees:'+currentWorkbenchAccount().name),
   knownPeople:()=>[],
-  lookup:searchMembers,
+  lookup:searchMembers,authorizeSearch:authorizeMemberSearch,
   assign:(pid,people,button)=>{
     if(state.detail!==pid)return false;
     const nodeId=button.dataset.flowAssignee,fromOptions=button.closest('.flow-options');

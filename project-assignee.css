@@ -43,6 +43,9 @@ dialog.assignee-dialog{box-sizing:border-box;width:min(400px,calc(100vw - 32px))
 .assignee-check{flex:none;margin-left:auto;font-size:12px;color:transparent}
 .assignee-option[aria-pressed="true"] .assignee-check{color:#426d95}
 .assignee-department{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#7e8794;font-size:11px}
+.assignee-dialog .assignee-connect{width:100%;margin-top:9px;padding:8px 10px;font-size:12px;color:#355e86;background:#edf4fb;border-radius:6px;text-align:left}
+.assignee-dialog .assignee-connect:hover{background:#e4eef8}
+.assignee-dialog .assignee-connect:disabled{color:#647080}
 .assignee-status{margin:9px 5px 0;font-size:12px;color:#717d8b;line-height:1.5}
 .assignee-manual{width:100%;margin-top:6px;color:#476185;overflow-wrap:anywhere}
 .assignee-dialog footer{display:flex;justify-content:flex-end;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid #edf0f4}

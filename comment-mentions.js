@@ -1,6 +1,5 @@
 import {assigneeMarkup} from './project-assignee.js';
-import {searchMentionMembers,showMemberPhotos} from './workbench-members.js';
-import {mentionAuthorizationURL} from './workspace-account.js?v=20261127-login-entry';
+import {authorizeMemberSearch,searchMentionMembers,showMemberPhotos} from './workbench-members.js';
 
 // Drafts live in this tab. Keep directory-only recipients out of notification
 // requests even if a draft is re-rendered after navigating between cards.
@@ -114,27 +113,11 @@ export function mountCommentMentions(root,signal){
   }
   // The popup carries only a status back. The workbench session and draft
   // stay in this window, and the server verifies the account a second time.
-  async function connect(button){
+  function connect(button){
     const current=open;
     if(!current||current.connecting)return;
-    const auth=window.open('about:blank','_blank','popup,width=530,height=680');
-    if(!auth){button.textContent='请允许弹窗后重试';return;}
-    auth.opener=null;
     current.connecting=true;
-    button.disabled=true;
-    button.textContent='等待飞书授权…';
-    const channel=new BroadcastChannel('topic-workbench-mention-access');
-    const signal=current.controller.signal;
-    let focusTimer;
-    function cleanup(){
-      clearTimeout(maxWait);
-      clearTimeout(focusTimer);
-      window.removeEventListener('focus',onFocus);
-      signal.removeEventListener('abort',cleanup);
-      channel.close();
-    }
-    function finish(status){
-      cleanup();
+    authorizeMemberSearch(button,current.controller.signal,status=>{
       if(open!==current)return;
       const {editor,range}=current;
       current.connecting=false;
@@ -142,23 +125,8 @@ export function mountCommentMentions(root,signal){
       editor.focus({preventScroll:true});
       window.getSelection().collapse(range.endContainer,range.endOffset);
       if(status==='ready')return suggest(editor);
-      button.disabled=false;
-      button.textContent=({mismatch:'请用当前工作台账号重新授权',tenant:'请用公司账号重新授权',
-        permission:'未授权搜索，点击重试',cancelled:'授权搜索公司同事'})[status]||'未能连接飞书，点击重试';
       position();
-    }
-    const maxWait=setTimeout(()=>finish('expired'),300000);
-    function onFocus(){
-      if(auth.closed)focusTimer=setTimeout(()=>finish('cancelled'),600);
-    }
-    channel.onmessage=event=>finish(event.data);
-    window.addEventListener('focus',onFocus);
-    signal.addEventListener('abort',cleanup,{once:true});
-    try{
-      const url=await mentionAuthorizationURL(signal);
-      if(!signal.aborted)auth.location.replace(url);
-      else auth.close();
-    }catch{auth.close();finish('error');}
+    });
   }
   function suggest(editor){
     close();

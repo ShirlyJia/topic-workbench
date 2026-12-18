@@ -1,5 +1,5 @@
 import {readProjectFlow, renameFlowNode, insertFlowNode, removeFlowNode, moveFlowNode, setCurrentFlowNode, setFlowNodeClosing, setFlowNodeReminder, setFlowNodeDate} from './project-flow.js';
-import {isFlowMemberRef,assigneeListMarkup} from './project-assignee.js';
+import {assignmentPeople,canRemind,assigneeListMarkup} from './project-assignee.js';
 import {projectLifecycle} from './project-lifecycle.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -49,14 +49,14 @@ function contents(project,editable) {
 }
 
 function settingsMarkup(node,index,total,current,lifecycle) {
-  const id=esc(node.id),name=esc(node.title),people=node.assignees||[],linked=people.some(person=>isFlowMemberRef(person.ref));
+  const id=esc(node.id),name=esc(node.title),people=assignmentPeople(node),linked=people.some(canRemind);
   const date=node.estimatedDate||'';
   const closed=lifecycle==='completed'||lifecycle==='terminated';
   const aligned=current&&(node.closesProject?closed:lifecycle==='active');
   let switchLabel='设为当前节点';
   if(node.closesProject&&!closed)switchLabel=current?'结项':'设为当前并结项';
   if(!node.closesProject&&lifecycle!=='active')switchLabel=current?'恢复推进':'恢复推进并切换';
-  const hint=linked?'切换到此节点时，通过飞书提醒已关联的负责人':'请先选择飞书成员作为负责人';
+  const hint=linked?'进入此节点时，仅提醒已登录过工作台的负责人':'需选择已登录过工作台的负责人才能发送提醒';
   return '<div class="flow-settings-head">'+
     '<label class="flow-name-field">'+icon('edit')+'<input class="flow-title" data-flow-title="'+id+'" aria-label="节点名称" title="修改名称，按回车保存" value="'+name+'" maxlength="120" autocomplete="off"></label>'+
     (aligned?'<span class="flow-settings-current">当前节点</span>':'<button type="button" class="flow-activate" data-flow-current="'+id+'">'+switchLabel+'</button>')+

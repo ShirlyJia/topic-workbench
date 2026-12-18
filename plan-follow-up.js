@@ -1,4 +1,4 @@
-import {assigneeNameLimit,isFlowMemberRef,assigneeListMarkup} from './project-assignee.js';
+import {assignmentPeople,saveDirectoryRefs,validateDirectoryRefs,canRemind,assigneeNameLimit,isFlowMemberRef,assigneeListMarkup} from './project-assignee.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const key=people=>people.map(person=>person.name).join('、');
@@ -6,12 +6,13 @@ const reminderId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 export function planPeople(node) {
   // Older editors may still write the display string. Never infer an identity from it.
-  if(node.followUps?.length&&key(node.followUps)===node.owner)return node.followUps;
+  if(node.followUps?.length&&key(node.followUps)===node.owner)return assignmentPeople(node,node.followUps);
   const name=node.owner?.trim();
   return name?[{name}]:[];
 }
 
 export function validatePlanPeople(node,path='计划') {
+  validateDirectoryRefs(node,path);
   const people=node.followUps,entry=node.assignmentReminder;
   if(people===undefined&&entry===undefined)return;
   if(!Array.isArray(people)||people.length>8||people.some(p=>typeof p?.name!=='string'||!p.name.trim()||
@@ -28,10 +29,11 @@ export function validatePlanPeople(node,path='计划') {
 export function assignPlanPeople(node,values,notify=false) {
   const previous=new Set(planPeople(node).map(p=>p.ref));
   const people=values.map(({name,ref})=>ref?{name,ref}:{name});
-  const recipients=people.map(p=>p.ref).filter(ref=>ref&&!previous.has(ref));
+  const recipients=values.filter(canRemind).map(p=>p.ref).filter(ref=>!previous.has(ref));
   const assignmentReminder=notify&&recipients.length?{id:crypto.randomUUID(),nodeId:node.id,at:Date.now(),recipients}:undefined;
   validatePlanPeople({id:node.id,followUps:people,assignmentReminder});
   // Keep the original owner field for existing cards, search and delivery history.
+  saveDirectoryRefs(node,values);
   node.owner=key(people);
   if(people.length)node.followUps=people;else delete node.followUps;
   if(assignmentReminder)node.assignmentReminder=assignmentReminder;else delete node.assignmentReminder;

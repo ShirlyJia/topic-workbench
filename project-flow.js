@@ -1,7 +1,7 @@
 import {isClosedProject} from './workbench-model.js';
 import {isDeliveryDate} from './delivery-model.js';
 import {projectLifecycle,recordProjectLifecycle,lifecycleToday,lifecycleLabels} from './project-lifecycle.js';
-import {assigneeNameLimit,isAssigneeAvatar,isFlowMemberRef} from './project-assignee.js';
+import {assignmentPeople,saveDirectoryRefs,validateDirectoryRefs,canRemind,assigneeNameLimit,isAssigneeAvatar,isFlowMemberRef} from './project-assignee.js';
 
 /** Project-owned, optional progress notes. Node order never imposes a workflow. */
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -14,7 +14,7 @@ const defaultNodes = () => [
 ];
 const assigneeLimit=8;
 const entryIdPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const uniqueMembers=people=>[...new Set(people.map(person=>person.ref).filter(isFlowMemberRef))];
+const reminderRefs=node=>[...new Set(assignmentPeople(node).filter(canRemind).map(person=>person.ref))];
 
 export function validateProjectFlow(flow, path = 'flow') {
   if (flow === undefined) return true;
@@ -25,11 +25,12 @@ export function validateProjectFlow(flow, path = 'flow') {
     if (typeof node.title !== 'string' || !node.title.trim()) throw Error(`${path} 节点名称不能为空`);
     if (typeof node.closesProject !== 'boolean') throw Error(`${path} 节点结束标记必须为布尔值`);
     if (node.estimatedDate!==undefined&&!isDeliveryDate(node.estimatedDate)) throw Error(path+' 节点预计完成日期无效');
+    validateDirectoryRefs(node,path);
     if (node.assignees!==undefined && (!Array.isArray(node.assignees)||node.assignees.length>assigneeLimit || node.assignees.some(person=>
       !object(person)||typeof person.name!=='string'||!person.name.trim()||person.name.length>assigneeNameLimit||
       (person.ref!==undefined&&!isFlowMemberRef(person.ref))||(person.avatar!==undefined&&!isAssigneeAvatar(person.avatar))||
       Object.keys(person).some(key=>!['name','ref','avatar'].includes(key))))) throw Error(`${path} 节点负责人无效（最多 ${assigneeLimit} 人）`);
-    if (node.notifyOnEntry!==undefined && (typeof node.notifyOnEntry!=='boolean'||(node.notifyOnEntry&&!uniqueMembers(node.assignees||[]).length))) throw Error(`${path} 飞书提醒需要已登录工作台的负责人`);
+    if (node.notifyOnEntry!==undefined && (typeof node.notifyOnEntry!=='boolean'||(node.notifyOnEntry&&!node.assignees?.some(p=>isFlowMemberRef(p.ref))))) throw Error(`${path} 飞书提醒需要已登录工作台的负责人`);
     ids.add(node.id);
   }
   if (flow.currentId !== null && (typeof flow.currentId !== 'string' || !ids.has(flow.currentId))) throw Error(`${path} 当前节点不存在`);
@@ -47,6 +48,8 @@ export function readProjectFlow(project) {
     const flow=clone(project.flow);
     // An older editor can move the project while preserving this newer field.
     if(flow.reminderEntry?.nodeId!==flow.currentId)delete flow.reminderEntry;
+    // An older client may have treated every directory ref as a recipient.
+    for(const node of flow.nodes)if(node.directoryOnlyRefs)restrictReminders(flow,node);
     return flow;
   }
   return {nodes:defaultNodes(), currentId:isClosedProject(project) ? 'closed' : 'doing'};
@@ -151,18 +154,27 @@ export function setFlowNodeDate(project,id,date) {
 export function setFlowNodeAssignees(project,id,people){
   const flow=readProjectFlow(project),node=flow.nodes.find(item=>item.id===id);
   if(!node)return false;
-  if(people.length)node.assignees=clone(people);else delete node.assignees;
-  if(!uniqueMembers(people).length){
-    delete node.notifyOnEntry;
-    if(flow.currentId===id)delete flow.reminderEntry;
-  }
+  saveDirectoryRefs(node,people);
+  if(people.length)node.assignees=clone(people.map(({directoryOnly,...person})=>person));
+  else delete node.assignees;
+  restrictReminders(flow,node);
   saveFlow(project,flow);
   return true;
+}
+
+function restrictReminders(flow,node){
+  const allowed=reminderRefs(node);
+  if(!allowed.length)delete node.notifyOnEntry;
+  if(flow.reminderEntry?.nodeId!==node.id)return;
+  const remaining=flow.reminderEntry.recipients.filter(ref=>allowed.includes(ref));
+  if(remaining.length)flow.reminderEntry.recipients=remaining;
+  else delete flow.reminderEntry;
 }
 
 export function setFlowNodeReminder(project,id,enabled){
   const flow=readProjectFlow(project),node=flow.nodes.find(item=>item.id===id);
   if(!node)return false;
+  if(enabled&&!reminderRefs(node).length)throw Error('飞书提醒需要已登录工作台的负责人');
   if(enabled)node.notifyOnEntry=true;
   else{
     delete node.notifyOnEntry;
@@ -178,7 +190,7 @@ function enterFlowNode(flow,id){
   delete flow.reminderEntry;
   const node=flow.nodes.find(item=>item.id===id);
   if(!node?.notifyOnEntry)return;
-  flow.reminderEntry={id:globalThis.crypto.randomUUID(),nodeId:id,at:Date.now(),recipients:uniqueMembers(node.assignees)};
+  flow.reminderEntry={id:globalThis.crypto.randomUUID(),nodeId:id,at:Date.now(),recipients:reminderRefs(node)};
 }
 
 /** Selecting a node is an explicit progress action; it is not a transition gate. */
