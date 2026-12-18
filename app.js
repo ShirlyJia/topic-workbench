@@ -13,8 +13,7 @@ import {mountBoardSyncStatus} from './board-sync-view.js?v=20261214-draft-recove
 import { enrichWorkbench, isClosedProject, sortProjectsByPriority, collectDirectionResults, syncFrameBoards } from './workbench-model.js';
 import { createWorkbenchViews, colorControl } from './workbench-views.js?v=20261102-results';
 import { createPersistence } from './persistence.js';
-import {researchIndex,reviewLabels,setResearchCycle} from './research-cycle.js';
-import {reviewMark,researchDetail,editResearchCycle} from './research-review.js';
+import {researchStartMarkup,setResearchStart} from './research-cycle.js';
 import { detachSourceMetadata } from './source-detach.js';
 import { displayPriority, visibleNodes, nodeStatus, displayDescription } from './presentation.js';
 import {boardPublication, deployment, storageKey, useBoardEdition} from './deployment-config.js?v=20261105-editions';
@@ -151,7 +150,6 @@ function scheduleViewSave() {
 function restoreData(data) {const {tags,view,...rest}=data;state = {...state,...rest,boardView:view,canvasItems:data.canvasItems||[],tagDefinitions:tags}; indexData();}
 function indexData() {
   projects=state.projects;
-  state.research=researchIndex(projects);
   byId=Object.fromEntries(projects.map(p=>[p.id,p]));
   tagById=Object.fromEntries(state.tagDefinitions.map(t=>[t.id,t]));
   refreshSearchIndex();
@@ -193,7 +191,7 @@ function cardMarkup(p,{instance,showCategoryTags}){
   const actions=instance?'<div class="card-placement-actions" role="group" aria-label="此处卡片操作">'+
     '<button type="button" class="card-copy" data-copy-instance="'+esc(instance.id)+'" data-hint="复制到画板" aria-keyshortcuts="Control+D Meta+D" aria-label="复制'+esc(p.name)+'到画板"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M13 5V3H3v10h2"/></svg></button>'+
     '<button type="button" class="card-remove-reference" data-remove-instance="'+esc(instance.id)+'" data-hint="移除此处引用" aria-label="移除此处引用"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><path d="M6.5 10h7" stroke-linecap="round"/></svg></button></div>':'';
-  return childBadgeMarkup(children.length,p.id,{expandable,expanded})+(eyebrow||instance?.focus?'<div class="card-eyebrow">'+eyebrow+(instance?.focus?'<span class="focus-mark">★ 本处重点</span>':'')+'</div>':'')+'<div class="card-heading">'+(reviewMark(state.research.byId.get(p.id))||pageIcon)+'<h3 class="card-title">'+esc(p.name)+'</h3>'+actions+'<button class="detail-arrow" data-open="'+esc(p.id)+'" aria-label="查看'+esc(p.name)+'详情">↗</button></div>'+
+  return childBadgeMarkup(children.length,p.id,{expandable,expanded})+(eyebrow||instance?.focus?'<div class="card-eyebrow">'+eyebrow+(instance?.focus?'<span class="focus-mark">★ 本处重点</span>':'')+'</div>':'')+'<div class="card-heading">'+pageIcon+'<h3 class="card-title">'+esc(p.name)+'</h3>'+actions+'<button class="detail-arrow" data-open="'+esc(p.id)+'" aria-label="查看'+esc(p.name)+'详情">↗</button></div>'+
   parentCardMarkup(p.id,state,{preferredParent:focusedDirection?.rows.find(row=>row.project.id===p.id)?.parent.id})+'<div class="card-tags">'+priorityControl(p,true)+(instance||mobile()?cardTopicDirection(p):'')+assigneeListMarkup(projectAssignees(p))+categoryTags+'</div>'+
   (p.description?'<p class="card-note">'+esc(displayDescription(p.description))+'</p>':'')+
   deliveryCardMarkup(p)+(node?.owner&&!node.targetDate&&!node.estimatedDate?'<div class="card-footer">'+esc(node.owner)+'</div>':'')+
@@ -778,7 +776,7 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
     canLocate:!isClosedProject(p)&&(mobile()||projectInstances(pid).length>0),locationLabel:mobile()?'在项目列表定位':'在画板定位',placement:instance,
     restoreMarkup:maintainer?detailRestoreMenu(p,availableSections):''});
   const parentHint=parentProjectHintMarkup(p.id,state);
-  let html='<div class="detail-title-tools"><div class="detail-kind-row"><label class="kind-select"><select data-inline="kind" aria-label="项目类型"><option value="project"'+(p.kind!=='direction'?' selected':'')+'>项目</option><option value="direction"'+(p.kind==='direction'?' selected':'')+'>长期方向</option></select></label>'+(parentHint?'<span class="detail-child-label">子项目</span>':'')+projectCreatedAtMarkup(p.createdAt,maintainer)+researchDetail(p,state.research.byId.get(pid),maintainer)+'</div>'+navigation+'</div>';
+  let html='<div class="detail-title-tools"><div class="detail-kind-row"><label class="kind-select"><select data-inline="kind" aria-label="项目类型"><option value="project"'+(p.kind!=='direction'?' selected':'')+'>项目</option><option value="direction"'+(p.kind==='direction'?' selected':'')+'>长期方向</option></select></label>'+(parentHint?'<span class="detail-child-label">子项目</span>':'')+projectCreatedAtMarkup(p.createdAt,maintainer)+researchStartMarkup(p,maintainer)+'</div>'+navigation+'</div>';
   html+=parentHint+'<div class="project-title-editor">'+inlineText('name','项目标题',p.name,{title:true,rows:1,autogrow:true})+'<button type="button" data-edit-project-title aria-label="修改项目标题">✎ 改标题</button></div>';
   const statuses=Object.entries(lifecycleLabels).map(([value,label])=>'<option value="'+value+'"'+(projectLifecycle(p)===value?' selected':'')+'>'+label+'</option>').join('');
   html+='<div class="detail-project-overview" role="group" aria-label="项目概况"><div class="detail-edit-properties">'+
@@ -842,6 +840,22 @@ function lifecycleEditor(pid,kind){
     const ok=mutate(()=>applyLifecycleForm(byId[pid],form,initialTeams),'项目状态已更新',{rollbackOnSaveFailure:true});
     if(ok&&state.display==='results')workbench?.setHistoryFilter(form.get('recordLifecycle'));
     return ok;
+  });
+}
+function researchStartEditor(pid){
+  const initial=byId[pid]?.researchCycle?.startDate||'';
+  const input=field('researchStart','实际开始研发的日期',initial,'date','max="'+todayDate()+'"');
+  editor('研发开始日',input+(initial?'<button type="button" class="plain-button" data-clear-research>清空日期</button>':''),form=>{
+    const date=form.get('researchStart');
+    if(date===initial)return true;
+    const project=byId[pid];
+    if(!project)throw Error('项目已不存在。');
+    if((project.researchCycle?.startDate||'')!==initial)throw Error('研发开始日已更新，请重新打开确认。');
+    return mutate(()=>setResearchStart(project,date),'研发开始日已更新',{rollbackOnSaveFailure:true});
+  });
+  $('editorFields').querySelector('[data-clear-research]')?.addEventListener('click',()=>{
+    const date=$('editorFields').querySelector('[name="researchStart"]');
+    date.value='';date.focus();
   });
 }
 function projectCreatedAtEditor(pid){
@@ -1070,7 +1084,7 @@ async function copyProjectLink(pid,instanceId=null){
 function updateWorkspaceTitle(){
   const display=state?.display;
   const board=state?.quickBoards.find(item=>item.id===state.activeBoard);
-  $('pageTitle').textContent=display==='research'?'待 Review':display==='delivery'?'延期记录':display==='results'?'成果与历史':display==='boards'&&board?board.name:display==='list'?'项目列表':'自由画板';
+  $('pageTitle').textContent=display==='delivery'?'延期记录':display==='results'?'成果与历史':display==='boards'&&board?board.name:display==='list'?'项目列表':'自由画板';
 }
 function navigate(display,board=null,{keepFilters=false}={}){
   if(!state){
@@ -1090,12 +1104,10 @@ function navigate(display,board=null,{keepFilters=false}={}){
 function setDisplay(display){
   if(!flushInline())return;canvasEditor?.clear();if(display==='boards'&&!state.quickBoards.some(b=>b.id===state.activeBoard))display='canvas';if(mobile()&&display==='canvas')display='list';state.display=display;
   if(display!=='boards')state.activeBoard=null;
-  if(display==='research')state.reviewFilter='pending';
-  document.body.classList.toggle('research-screen',display==='research');
   $('newProject').textContent=display==='results'?'＋ 添加记录':'＋ 新项目';
   document.body.classList.toggle('delivery-screen',display==='delivery');
   document.body.classList.toggle('action-board-screen',display==='boards');
-  document.body.classList.toggle('list-view',display==='list');document.body.classList.toggle('workbench-screen',['boards','results','delivery','research'].includes(display));
+  document.body.classList.toggle('list-view',display==='list');document.body.classList.toggle('workbench-screen',['boards','results','delivery'].includes(display));
   for(const [id,value] of [['canvasView','canvas'],['listView','list']]){$(id).classList.toggle('active',value===display);$(id).setAttribute('aria-pressed',String(value===display));}
   updateWorkspaceTitle();
   state.mode='highlight';state.selected.clear();state.selectedFrames.clear();applyFilter();renderSelection();workbench?.renderNav();canvasEditor?.sync();
@@ -1123,40 +1135,6 @@ function undoWithDeliveryHistory(event){
       editor('撤销交付变更','<p class="muted">这次撤销涉及交付日期或记录。填写原因后撤销，原记录继续保留。</p><ul class="delivery-undo-list">'+preview.changes.map(c=>'<li>'+esc(c.projectName)+' · '+esc(c.nodeTitle||'未命名计划')+(c.fromDate||c.toDate?'：'+(c.fromDate?'<time>'+esc(c.fromDate)+'</time>':'未设置')+' → '+(c.toDate?'<time>'+esc(c.toDate)+'</time>':'未设置'):'')+'</li>').join('')+'</ul>'+area('reason','撤销理由')+field('actor','记录人（选填）'),f=>{const reason=f.get('reason').trim();if(!reason)throw Error('请填写撤销理由');return apply(reason,f.get('actor').trim());},'撤销并留档');
     }else apply();
   }catch(e){toast('撤销失败：'+e.message);}
-}
-function bindResearchReview(){
-  $('detailBody').addEventListener('click',event=>{
-    if(!event.target.closest('[data-research-edit]')||!canMaintain()||!flushInline())return;
-    const pid=state.detail,project=byId[pid];
-    if(!project)return;
-    const original=project.researchCycle;
-    editResearchCycle(project,{editor,field,save:(start,decision)=>{
-      const current=byId[pid]?.researchCycle;
-      if(current?.startDate!==original?.startDate||current?.decision!==original?.decision)throw Error('研发周期有更新，请重新打开确认。');
-      return mutate(()=>setResearchCycle(byId[pid],start,decision),'研发周期已更新',{rollbackOnSaveFailure:true});
-    }});
-  });
-  const page=$('workbenchView');
-  page.addEventListener('click',event=>{
-    const copy=event.target.closest('[data-review-copy]');
-    if(copy)return copyProjectLink(copy.dataset.reviewCopy);
-    const filter=event.target.closest('[data-review-filter]')?.dataset.reviewFilter;
-    if(!Object.hasOwn(reviewLabels,filter)||!flushInline())return;
-    state.reviewFilter=filter;
-    workbench.render();
-    page.querySelector('[data-review-filter][aria-pressed="true"]')?.focus({preventScroll:true});
-  });
-  page.addEventListener('change',event=>{
-    const select=event.target.closest('[data-review-project]');
-    if(!select)return;
-    const pid=select.dataset.reviewProject,decision=select.value;
-    select.value=state.reviewFilter;
-    if(!canMaintain()||!flushInline())return;
-    const entry=state.research.byId.get(pid);
-    if(!entry?.status||entry.status===decision)return;
-    const updated=mutate(()=>setResearchCycle(byId[pid],entry.startDate,decision),'已移至「'+reviewLabels[decision]+'」',{rollbackOnSaveFailure:true});
-    if(updated)page.querySelector('[data-review-filter][aria-pressed="true"]')?.focus({preventScroll:true});
-  });
 }
 function bindDeliveryActions(){
   $('deliveryReminder').addEventListener('click',()=>{state.deliveryFilter='active';state.deliveryQuery='';navigate('delivery');});
@@ -1196,10 +1174,11 @@ function bindProjectContent(){
     $('commentForm')?.querySelector('[data-inline="commentDraft"]').focus();
   });
   $('detailBody').addEventListener('click',e=>{
-    const action=e.target.closest('[data-edit-project-title],[data-edit-created-at],[data-section-rename],[data-move-section],[data-hide-section],[data-restore-section],[data-toggle-closed],[data-delete-section],[data-delete-comment],[data-pin-comment],[data-action="section-add"]');if(!action)return;if(!flushInline())return;
+    const action=e.target.closest('[data-edit-project-title],[data-edit-created-at],[data-research-edit],[data-section-rename],[data-move-section],[data-hide-section],[data-restore-section],[data-toggle-closed],[data-delete-section],[data-delete-comment],[data-pin-comment],[data-action="section-add"]');if(!action)return;if(!flushInline())return;
     const p=byId[state.detail],pid=p.id;
     if(action.hasAttribute('data-edit-project-title')){const title=$('detailBody').querySelector('[data-inline="name"]');title?.focus();title?.select();return;}
     if(action.hasAttribute('data-edit-created-at')){projectCreatedAtEditor(pid);return;}
+    if(action.hasAttribute('data-research-edit')){researchStartEditor(pid);return;}
     if(action.hasAttribute('data-section-rename')){focusDetailSection(action.dataset.sectionRename,true);return;}
     if(action.hasAttribute('data-move-section')){const key=action.dataset.moveSection,step=Number(action.dataset.step),keys=[...$('detailBody').querySelectorAll('[data-detail-section]')].map(el=>el.dataset.detailSection);mutate(()=>moveDetailSection(p,key,step,keys));focusDetailSection(key);return;}
     if(action.hasAttribute('data-hide-section')){const key=action.dataset.hideSection,title=detailSectionTitle(p,key),keys=[...$('detailBody').querySelectorAll('[data-detail-section]')].map(el=>el.dataset.detailSection),index=keys.indexOf(key),next=keys[index+1]||keys[index-1];if(mutate(()=>setDetailSectionHidden(p,key,true))){focusDetailSection(next);detailUndo('已隐藏「'+title+'」，内容保留',()=>{if(!flushInline()||!byId[pid])return;mutate(()=>setDetailSectionHidden(byId[pid],key,false),'栏目已加回');if(state.detail===pid)focusDetailSection(key);});}return;}
@@ -1310,7 +1289,6 @@ function editProjectTags(pid,{id,name,selected=true}){
 function bindWorkspaceShell(){
   $('toggleSidebar').addEventListener('click',()=>toggleSidebar());$('collapseSidebar').addEventListener('click',()=>toggleSidebar(false));$('sidebarBackdrop').addEventListener('click',()=>toggleSidebar(false));
   $('canvasNav').addEventListener('click',()=>navigate('canvas'));$('resultsNav').addEventListener('click',()=>navigate('results'));$('deliveryNav').addEventListener('click',()=>navigate('delivery'));
-  $('researchNav').addEventListener('click',()=>navigate('research'));
   window.addEventListener('popstate',()=>{
     clearRetiredMeetingRoute();
     if(!followProjectRoute())writeProjectRoute(state?.detail,state?.detailInstance,true);
@@ -1345,7 +1323,6 @@ function bindWorkspaceShell(){
   }catch(error){toast('下载草稿失败：'+error.message);}});
 }
 function bindEvents(){
-bindResearchReview();
 installColorPickers();
 if(canMaintain())mountAssigneePicker({
   root:$('detailBody'),

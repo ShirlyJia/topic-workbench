@@ -5,7 +5,6 @@ import {mountRichEditors, flushRichEditors, destroyRichEditors} from './rich-tex
 import {colorPickerMarkup,colorChoices} from './color-presets.js';
 import {deliveryCases,todayDate} from './delivery-model.js';
 import {deliveryCardMarkup,deliveryPageMarkup} from './delivery-view.js';
-import {reviewMark,reviewPageMarkup} from './research-review.js';
 import {displayPriority,visibleNodes} from './presentation.js';
 import {parentProjectRows} from './child-projects.js';
 import {setProjectClosed} from './project-flow.js';
@@ -92,13 +91,10 @@ export function createWorkbenchViews(api) {
     const state=getState();
     $('quickBoardNav').innerHTML=[...state.quickBoards].sort((a,b)=>a.rank-b.rank).map(b=>'<button class="sidebar-item'+(state.activeBoard===b.id?' current':'')+'"'+(state.activeBoard===b.id?' aria-current="page"':'')+' data-board-open="'+esc(b.id)+'"><span class="nav-color" style="background:'+esc(b.color)+'"></span><span>'+esc(b.name)+'</span><small>'+b.projectIds.length+'</small></button>').join('') || '<button class="sidebar-item board-start" data-create-board>新建或导入分组</button>';
     $('resultsCount').textContent=state.projects.filter(isHistoryProject).length;
-    const pending=state.research.groups.pending.length;
-    $('researchCount').textContent=pending;
-    $('researchCount').hidden=!pending;
     const overdue=deliveryCases(state).filter(r=>r.state.kind==='overdue'&&!r.removed).length;
     $('deliveryCount').textContent=overdue;$('deliveryCount').hidden=!overdue;
     $('deliveryReminder').hidden=!overdue||state.display!=='boards';$('deliveryReminder').textContent=overdue+' 项计划已超过预计完成日期 · 查看延期记录 →';
-    for(const [id,selected] of [['canvasNav',['canvas','list'].includes(state.display)],['resultsNav',state.display==='results'],['researchNav',state.display==='research'],['deliveryNav',state.display==='delivery']]){
+    for(const [id,selected] of [['canvasNav',['canvas','list'].includes(state.display)],['resultsNav',state.display==='results'],['deliveryNav',state.display==='delivery']]){
       $(id).classList.toggle('active',selected);selected?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current');
     }
   }
@@ -114,8 +110,7 @@ export function createWorkbenchViews(api) {
   }
   function renderContent(){
     const state=getState(),view=$('workbenchView');
-    view.hidden=!['boards','results','delivery','research'].includes(state.display);if(view.hidden)return;
-    if(state.display==='research'){view.innerHTML=reviewPageMarkup(state.research.groups,state.reviewFilter,canMaintain());return;}
+    view.hidden=!['boards','results','delivery'].includes(state.display);if(view.hidden)return;
     if(state.display==='delivery'){view.innerHTML=deliveryPageMarkup(state,{filter:state.deliveryFilter,query:state.deliveryQuery});return;}
     if(state.display==='results'){renderResults(view);return;}
     const board=boardById(state.activeBoard);
@@ -158,7 +153,7 @@ export function createWorkbenchViews(api) {
       '<textarea class="inline-text" data-board-context="'+id+'" data-pid="'+pid+'" aria-label="'+name+'在此看板的备注" title="'+note+'" placeholder="添加备注…" rows="2">'+esc(context)+'</textarea></div>';
     const noteReader=note?'<details class="board-context-reader"><summary aria-label="查看本板备注" title="'+note+'"><span>'+note+'</span><span class="board-context-collapse">收起备注</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 6 3 3 3-3"/></svg></summary><p>'+note+'</p></details>':'';
     return '<div class="board-ledger-row'+(emphasized?' emphasized':'')+(frozen?' frozen':'')+'" role="row" data-project-highlight="'+pid+'" style="--board-color:'+esc(board.color)+'">'+
-      '<div class="board-ledger-project" role="cell"><div class="board-ledger-title"><button type="button" data-project-open="'+pid+'" title="'+name+'">'+name+'</button>'+reviewMark(state.research.byId.get(project.id))+marker+assigneeListMarkup(projectAssignees(project),1)+
+      '<div class="board-ledger-project" role="cell"><div class="board-ledger-title"><button type="button" data-project-open="'+pid+'" title="'+name+'">'+name+'</button>'+marker+assigneeListMarkup(projectAssignees(project),1)+
       (frozen?'<span class="lifecycle-badge frozen">'+lifecycleLabels.frozen+'</span>':'')+(emphasized?'<span class="board-ledger-pin" role="img" aria-label="本板重点" title="本板重点">★</span>':'')+'</div></div>'+
       '<div class="board-ledger-priority" role="cell">'+(editable?priorityControl(project,true,'—'):priority?'<span class="priority" data-priority="'+esc(priority)+'">'+esc(priority)+'</span>':'')+'</div>'+
       '<div class="board-ledger-plan" role="cell">'+plan+'</div>'+

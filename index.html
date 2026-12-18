@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="canvas-items.css?v=20261210-outline-colors">
   <link rel="stylesheet" href="canvas-references.css?v=20261102-pan-fit"><link rel="stylesheet" href="child-projects.css?v=20261214-child-status">
   <link rel="stylesheet" href="workspace-polish.css?v=20261113-comment-pool">
-  <link rel="stylesheet" href="detail-panel.css?v=20261203-created-at-edit"><link rel="stylesheet" href="canvas-selection.css">
+  <link rel="stylesheet" href="detail-panel.css?v=20261218-start-date"><link rel="stylesheet" href="canvas-selection.css">
   <link rel="stylesheet" href="color-presets.css?v=20261210-outline-colors">
   <link rel="stylesheet" href="frame-layers.css?v=20261130-frame-colors">
   <link rel="stylesheet" href="tag-editor.css?v=20261130-tag-tones">
@@ -38,7 +38,6 @@
   <link rel="stylesheet" href="viewer-mode.css?v=20261214-workspace-tools">
   <link rel="stylesheet" href="action-board.css?v=20261123-action-focus">
   <link rel="stylesheet" href="global-search.css?v=20261214-board-only">
-  <link rel="stylesheet" href="research-review.css?v=20261217-research-cycle">
   <link rel="stylesheet" href="workspace-login.css?v=20261127-restore-session">
 </head>
 <body class="account-gated board-reader">
@@ -50,7 +49,6 @@
       <div class="sidebar-label">工作空间</div>
       <button class="sidebar-item active" id="canvasNav" aria-current="page"><span class="nav-symbol">▱</span><span>自由画板</span><small id="totalProjects" title="项目总数">—</small></button>
       <button class="sidebar-item" id="resultsNav"><span class="nav-symbol">◈</span><span>成果与历史</span><small id="resultsCount">0</small></button>
-      <button class="sidebar-item" id="researchNav"><span class="nav-symbol"><svg viewBox="0 0 20 20" aria-hidden="true"><path id="researchHourglass" d="M4 3h12M4 17h12M5.5 3v2.4c0 2.4 2.7 3.3 4.5 4.6s4.5 2.2 4.5 4.6V17m0-14v2.4c0 2.4-2.7 3.3-4.5 4.6s-4.5 2.2-4.5 4.6V17M8 14.5h4"/></svg></span><span>待 Review</span><small id="researchCount" hidden>0</small></button>
       <button class="sidebar-item" id="deliveryNav"><span class="nav-symbol">◷</span><span>延期记录</span><small id="deliveryCount" class="delivery-nav-count" hidden>0</small></button>
     </nav>
     <nav class="sidebar-section" aria-label="行动看板"><div class="sidebar-label label-actions"><span>行动看板</span><button data-create-board title="新建看板或导入分组" aria-label="新建看板或导入分组">＋</button></div><div id="quickBoardNav"></div></nav>
@@ -173,8 +171,7 @@
     "./project-list-model.js": "./project-list-model.js?v=20261210-attention-areas",
     "./deployment-config.js": "./deployment-config.js?v=20261105-sync",
     "./deployment-config.js?v=20261105-editions": "./deployment-config.js?v=20261105-sync",
-    "./research-cycle.js": "./research-cycle.js?v=20261217-research-cycle",
-    "./research-review.js": "./research-review.js?v=20261217-research-cycle",
+    "./research-cycle.js": "./research-cycle.js?v=20261218-start-date",
     "./delivery-controller.js?v=20261030-dates": "./delivery-controller.js?v=20261217-estimated-completion",
     "./delivery-undo.js": "./delivery-undo.js?v=20261217-estimated-completion",
     "./delivery-model.js": "./delivery-model.js?v=20261217-estimated-completion",
@@ -195,10 +192,10 @@
     "./project-assignee.js?v=20261126-multi-assignees": "./project-assignee.js?v=20261217-feishu-mentions",
     "./persistence.js": "./persistence.js?v=20261217-team-marks",
     "./project-detail-layout.js": "./project-detail-layout.js?v=20261112-lifecycle",
-    "./workbench-views.js?v=20261102-results": "./workbench-views.js?v=20261217-team-marks",
+    "./workbench-views.js?v=20261102-results": "./workbench-views.js?v=20261218-start-date",
     "./persistence.js?v=20261030-comment-interactions": "./persistence.js?v=20261217-team-marks",
     "./direction-focus.js?v=20261030-direction2": "./direction-focus.js?v=20261112-lifecycle",
-    "./workbench-views.js": "./workbench-views.js?v=20261217-team-marks",
+    "./workbench-views.js": "./workbench-views.js?v=20261218-start-date",
     "./direction-focus.js": "./direction-focus.js?v=20261112-lifecycle",
     "./rich-text.js": "./rich-text.js?v=20261217-feishu-mentions",
     "./rich-text.js?v=20261030-card-preview": "./rich-text.js?v=20261217-feishu-mentions",
@@ -207,6 +204,6 @@
 }
   </script>
   <script type="module" src="workspace-account.js?v=20261210-canvas-view"></script>
-  <script type="module" src="app.js?v=20261217-relation-search"></script>
+  <script type="module" src="app.js?v=20261218-start-date"></script>
 </body>
 </html>
