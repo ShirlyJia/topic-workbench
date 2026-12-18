@@ -5,7 +5,7 @@ import {createCanvasEditor} from './canvas-editor.js?v=20261030-detail';
 import {CANVAS_ITEM_LABELS, canvasItemBounds, translateCanvasItem, restoreYellowNotes} from './canvas-items.js?v=20261030-detail';
 import {enrichProjectContent} from './project-content.js';
 import {orderedComments,moveComment,setCommentPinned,mountCommentSorting} from './comment-order.js';
-import {DETAIL_SECTION_TITLES, detailLayout, detailSectionTitle, visibleDetailSections, moveDetailSection, setDetailSectionHidden, renameDetailSection, removeCustomSection, restoreCustomSection} from './project-detail-layout.js';
+import {DETAIL_SECTION_TITLES, detailLayout, detailSectionTitle, visibleDetailSections, moveDetailSection, setDetailSectionHidden, renameDetailSection, removeCustomSection} from './project-detail-layout.js';
 import {applyDomainTags} from './category-tags.js';
 import {currentWorkbenchAccount,openWorkbenchAccount,requestWorkbenchWorkspace,showWorkbench,workbenchAccountReady,workbenchViewScope} from './workspace-account.js?v=20261127-login-entry';
 import {canEditWorkspace,createWorkspaceSync,readWorkspace,watchWorkspace} from './workspace-sync.js?v=20261127-durable-sync';
@@ -29,7 +29,10 @@ import {relationPickerMarkup,mountRelationPicker} from './relation-picker.js';
 import {reconcileDelivery, recordDeliveryLifecycle, deliveryCases, isDeliveryDate, todayDate} from './delivery-model.js';
 import {deliveryCardMarkup, deliveryPlanMarkup} from './delivery-view.js';
 import {createDeliveryController} from './delivery-controller.js?v=20261030-dates';
-import {previewDeliveryUndo, applyDeliveryUndo} from './delivery-undo.js';
+import {previewDeliveryUndo} from './delivery-undo.js';
+import {boardChanges,reverseChanges} from './board-changes.js?v=20261218-1';
+import {createRecoveryPanel,preserveHistory} from './board-recovery.js?v=20261218-1';
+let recoveryPanel;
 import {resizeFrameBounds, frameResizeEdges, frameEdgeNames} from './frame-resize.js';
 import {mountDetailResize} from './detail-panel.js';
 import {wheelDelta, enclosedFrameIds, frameContainsCard, moveSelection, centeredCanvasView} from './canvas-gesture.js?v=20261102-nested-frames';
@@ -118,7 +121,7 @@ function save(history = true, {publish=true}={}) {
     if (publish&&!needsDraftReview) cloudSync?.change(documentData());
     if(recordHistory)$('toast').querySelector('[data-undo-latest]')?.remove();
     if(synced)workbench?.renderNav();
-    setSaveStatus(true);$('undo').disabled=!storage.canUndo();
+    setSaveStatus(true);$('undo').disabled=!canMaintain();
     return true;
   } catch(e) {
     setSaveStatus(false);
@@ -543,13 +546,13 @@ function revealActiveProject(center=false){
     const root=state.display==='list'?$('mobileList'):$('workbenchView');root.querySelector('.is-active-project')?.scrollIntoView({block:'nearest',inline:'nearest'});
   }
 }
-function detailUndo(message,restore){
+function detailUndo(message){
   if(dirty)return;
   toast(message);
   const button=document.createElement('button');
   button.type='button';button.className='toast-undo';button.textContent='撤销';
-  if(!restore)button.dataset.undoLatest='';
-  button.addEventListener('click',restore||undoWithDeliveryHistory,{once:true});
+  button.dataset.undoLatest='';
+  button.addEventListener('click',undoWithDeliveryHistory,{once:true});
   $('toast').append(button);
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,8000);
   return button;
@@ -1120,16 +1123,21 @@ function undoWithDeliveryHistory(event){
   if(trigger?.hasAttribute('data-undo-latest')&&!trigger.isConnected)return;
   if(dirty){toast('有未保存的修改。可在右上角重试保存或下载草稿。');return;}
   try{
-    const previous=storage.peekUndo();if(!previous)return;
+    if(!canMaintain())return;
+    if(!cloudSync?.pending()&&!needsDraftReview)return recoveryPanel?.open('undo');
+    const edit=storage.peekEdit();
+    if(!edit){toast('有未同步草稿，已保留。请在同步后查看历史。');return;}
+    const ops=boardChanges(edit.before,edit.after);
+    const previous=reverseChanges(documentData(),ops);
     const preview=previewDeliveryUndo(documentData(),previous);
     const apply=(reason='',actor='')=>{
       const current=clone(documentData());
-      const prev=storage.undo({transform:candidate=>{
-        const next=applyDeliveryUndo(current,candidate,{reason,actor});
-        recordDeliveryLifecycle(next,current,{actor});reconcileDelivery(next);return next;
-      }});
+      if(!storage.peekEdit()||!canMaintain()||(!cloudSync?.pending()&&!needsDraftReview)){
+        toast('同步状态已更新，请重新选择要撤销的操作。');return false;
+      }
+      const prev=storage.undo({transform:()=>preserveHistory(current,reverseChanges(current,ops),reason,actor)});
       if(!prev)return false;
-      restoreData(prev);cloudSync?.change(documentData());state.selected.clear();state.selectedFrames.clear();if(state.detail&&!Object.hasOwn(byId,state.detail)){state.detail=null;state.detailInstance=null;$('detail').hidden=true;writeProjectRoute(null,null,true);}renderAll();setSaveStatus(true);$('undo').disabled=!storage.canUndo();if($('tagDialog').open)tagRows();toast(preview.requiresReason?'已撤销，交付历史保留':'已撤销');return true;
+      restoreData(prev);if(!needsDraftReview)cloudSync?.change(documentData());state.selected.clear();state.selectedFrames.clear();if(state.detail&&!Object.hasOwn(byId,state.detail)){state.detail=null;state.detailInstance=null;$('detail').hidden=true;writeProjectRoute(null,null,true);}renderAll();setSaveStatus(true);$('undo').disabled=!canMaintain();if($('tagDialog').open)tagRows();toast(preview.requiresReason?'已撤销，交付历史保留':'已撤销');return true;
     };
     if(preview.requiresReason){
       editor('撤销交付变更','<p class="muted">这次撤销涉及交付日期或记录。填写原因后撤销，原记录继续保留。</p><ul class="delivery-undo-list">'+preview.changes.map(c=>'<li>'+esc(c.projectName)+' · '+esc(c.nodeTitle||'未命名计划')+(c.fromDate||c.toDate?'：'+(c.fromDate?'<time>'+esc(c.fromDate)+'</time>':'未设置')+' → '+(c.toDate?'<time>'+esc(c.toDate)+'</time>':'未设置'):'')+'</li>').join('')+'</ul>'+area('reason','撤销理由')+field('actor','记录人（选填）'),f=>{const reason=f.get('reason').trim();if(!reason)throw Error('请填写撤销理由');return apply(reason,f.get('actor').trim());},'撤销并留档');
@@ -1181,12 +1189,12 @@ function bindProjectContent(){
     if(action.hasAttribute('data-research-edit')){researchStartEditor(pid);return;}
     if(action.hasAttribute('data-section-rename')){focusDetailSection(action.dataset.sectionRename,true);return;}
     if(action.hasAttribute('data-move-section')){const key=action.dataset.moveSection,step=Number(action.dataset.step),keys=[...$('detailBody').querySelectorAll('[data-detail-section]')].map(el=>el.dataset.detailSection);mutate(()=>moveDetailSection(p,key,step,keys));focusDetailSection(key);return;}
-    if(action.hasAttribute('data-hide-section')){const key=action.dataset.hideSection,title=detailSectionTitle(p,key),keys=[...$('detailBody').querySelectorAll('[data-detail-section]')].map(el=>el.dataset.detailSection),index=keys.indexOf(key),next=keys[index+1]||keys[index-1];if(mutate(()=>setDetailSectionHidden(p,key,true))){focusDetailSection(next);detailUndo('已隐藏「'+title+'」，内容保留',()=>{if(!flushInline()||!byId[pid])return;mutate(()=>setDetailSectionHidden(byId[pid],key,false),'栏目已加回');if(state.detail===pid)focusDetailSection(key);});}return;}
+    if(action.hasAttribute('data-hide-section')){const key=action.dataset.hideSection,title=detailSectionTitle(p,key),keys=[...$('detailBody').querySelectorAll('[data-detail-section]')].map(el=>el.dataset.detailSection),index=keys.indexOf(key),next=keys[index+1]||keys[index-1];if(mutate(()=>setDetailSectionHidden(p,key,true))){focusDetailSection(next);detailUndo('已隐藏「'+title+'」，内容保留');}return;}
     if(action.hasAttribute('data-restore-section')){const key=action.dataset.restoreSection;mutate(()=>setDetailSectionHidden(p,key,false),'栏目已加回');focusDetailSection(key);return;}
     if(action.hasAttribute('data-toggle-closed')){const closed=!isClosedProject(p);mutate(()=>{setProjectClosed(p,closed);if(closed)setDetailSectionHidden(p,'result',false);},closed?'项目已结束，可以填写成果记录':'已恢复跟进');if(closed)focusDetailSection('result');return;}
-    if(action.hasAttribute('data-delete-section')){const id=action.dataset.deleteSection;let removed;const keys=[...$('detailBody').querySelectorAll('[data-detail-section]')].map(el=>el.dataset.detailSection),index=keys.indexOf('custom:'+id),next=keys[index+1]||keys[index-1];if(mutate(()=>removed=removeCustomSection(p,id))&&removed){focusDetailSection(next);detailUndo('已删除「'+(removed.section.title||'未命名栏目')+'」',()=>{if(!flushInline()||!byId[pid])return;mutate(()=>restoreCustomSection(byId[pid],removed),'栏目已恢复');if(state.detail===pid)focusDetailSection('custom:'+id,true);});}return;}
+    if(action.hasAttribute('data-delete-section')){const id=action.dataset.deleteSection;let removed;const keys=[...$('detailBody').querySelectorAll('[data-detail-section]')].map(el=>el.dataset.detailSection),index=keys.indexOf('custom:'+id),next=keys[index+1]||keys[index-1];if(mutate(()=>removed=removeCustomSection(p,id))&&removed){focusDetailSection(next);detailUndo('已删除「'+(removed.section.title||'未命名栏目')+'」');}return;}
     if(action.hasAttribute('data-pin-comment')){const id=action.dataset.pinComment,comment=p.comments.find(c=>c.id===id);if(!comment)return;const pinned=!comment.pinned;if(mutate(()=>p.comments=setCommentPinned(p.comments,id,pinned),pinned?'已置顶':'已取消置顶',{rollbackOnSaveFailure:true})){$('detailBody').querySelectorAll('[data-pin-comment]').forEach(button=>{if(button.dataset.pinComment===id)button.focus({preventScroll:true});});}return;}
-    if(action.hasAttribute('data-delete-comment')){const index=p.comments.findIndex(c=>c.id===action.dataset.deleteComment),comment=p.comments[index];if(!comment)return;if(mutate(()=>p.comments.splice(index,1))){$('commentForm')?.querySelector('[data-inline="commentDraft"]').focus();detailUndo('记录已删除',()=>{if(!flushInline()||!byId[pid])return;mutate(()=>{const current=byId[pid];if(!current.comments.some(c=>c.id===comment.id))current.comments.splice(Math.min(index,current.comments.length),0,comment);},'记录已恢复');});}return;}
+    if(action.hasAttribute('data-delete-comment')){const index=p.comments.findIndex(c=>c.id===action.dataset.deleteComment),comment=p.comments[index];if(!comment)return;if(mutate(()=>p.comments.splice(index,1))){$('commentForm')?.querySelector('[data-inline="commentDraft"]').focus();detailUndo('记录已删除');}return;}
     const id=uid('section');mutate(()=>p.customSections.push({id,title:'',body:''}),'已添加栏目');focusDetailSection('custom:'+id,true);
   });
 }
@@ -1806,6 +1814,7 @@ async function loadBoard(){
       draftKey:workspaceDraftKey,
       onStatus:setOnlineSaveStatus,
       onSaved:value=>{
+        if(!cloudSync?.pending())storage.clearUndo();
         release=asRelease(value);
         rememberLiveBaseline(localStorage,dataKey,release).catch(()=>{});
         showPublicationTime(release);
@@ -1876,8 +1885,27 @@ async function loadBoard(){
       resume.disabled=false;
     }
   });
+  if(localMaintainer){
+    const available=()=>canMaintain()&&!dirty&&!needsDraftReview&&!cloudSync.pending()&&!document.querySelector(pendingInputs);
+    recoveryPanel=createRecoveryPanel({
+      button:$('boardRecycle'),request:requestWorkbenchWorkspace,check:available,flush:flushInline,notify:toast,
+      validate:data=>storage.validate(data),actor:()=>currentWorkbenchAccount()?.name||'',
+      apply:saved=>{
+        if(Date.parse(release.updatedAt)>Date.parse(saved.updatedAt)||!available()||!cloudSync.acceptRemote({...saved,data:normalizeBoard(saved.data)}))return false;
+        release=asRelease(saved);
+        storage.clearUndo();
+        state.selected.clear();state.selectedFrames.clear();
+        updateSharedBoard(release);
+        storage.commit(documentData(),{recordHistory:false});
+        rememberLiveBaseline(localStorage,dataKey,release).catch(()=>{});
+        setSaveStatus(true);
+        return true;
+      }
+    });
+  }
   if (!viewingArchive) watchWorkspace('board',()=>release.revision,next=>{
     if (cloudSync && (needsDraftReview||dirty||document.querySelector(pendingInputs)||!cloudSync.acceptRemote({...next,data:normalizeBoard(next.data)}))) return;
+    storage.clearUndo();
     release=asRelease(next);
     updateSharedBoard(release);
     if (canMaintain()) {

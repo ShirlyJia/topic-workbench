@@ -22,11 +22,11 @@ button{border:1px solid #c1ccdb;border-radius:7px;background:#fff;padding:8px 14
 <nav><button id="backup" disabled>下载当前线上画板</button><button id="refresh" disabled>刷新统计</button></nav>
 <p id="download" role="status"></p></section>
 <section><h2>历史版本整理</h2>
-<p>逐版核对内容，完全一致后才回收重复数据。迁移前的所有版本永久保留。新版本保留最近 20 次和近 30 天每天最后一次保存。</p>
+<p>逐版核对内容，完全一致后才回收重复数据。画板保留近 30 天每天的最后一次保存。个人撤销保留 7 天内最新 20 次同步，回收站保留 30 天。</p>
 <progress id="progress" value="0" max="1"></progress>
 <p id="counts"></p>
 <nav><button id="start" disabled>开始整理</button><button id="pause" disabled>完成当前版本后暂停</button></nav>
 <p id="status" role="status"></p></section>
 </main>
-<script type="module" src="./board-storage.js?v=1"></script>
+<script type="module" src="./board-storage.js?v=20261218"></script>
 </html>

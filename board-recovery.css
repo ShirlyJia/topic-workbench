@@ -1,0 +1,20 @@
+.board-reader #boardRecycle{display:none}
+dialog.board-recovery{width:min(510px,calc(100vw - 28px));padding:20px 22px 12px;border:1px solid #e1e1dc;border-radius:14px;background:#fff;color:#282e30;box-shadow:0 16px 54px #17273020}
+.board-recovery header,.board-recovery footer,.board-recovery nav,.board-recovery li{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.board-recovery h2{font-size:17px;margin:0}
+.board-recovery button{background:transparent;border:0;border-radius:6px;cursor:pointer;padding:6px 9px;font:inherit;font-size:13px;color:#28605a}
+.board-recovery button:hover,.board-recovery button[aria-pressed=true]{color:#204944;background:#e9f3f1}
+.board-recovery button:disabled{opacity:.55;cursor:wait}
+.board-recovery .recovery-close{font-size:22px;color:#6e746f}
+.board-recovery nav{justify-content:flex-start;margin:14px 0 6px;gap:5px}
+.board-recovery p,.board-recovery footer,.board-recovery time{font-size:12px;color:#696e6b;line-height:1.6}
+.board-recovery ol{margin:0;padding:0;max-height:49vh;overflow:auto;overscroll-behavior:contain}
+.board-recovery li{padding:11px 0;border-top:1px solid #eeefec}
+.board-recovery li button,.board-recovery form button{flex:none;border:1px solid #c6d9d3;margin:0 4px}
+.board-recovery strong,.board-recovery time{display:block}
+.board-recovery strong{font-size:13px;font-weight:540;line-height:1.5;overflow-wrap:anywhere}
+.board-recovery footer{border-top:1px solid #e6e9e5;padding-top:9px}
+.board-recovery .recovery-status:not(:empty){font-size:13px;padding:14px 0;line-height:1.6}
+.board-recovery .has-error{color:#a33f17}
+.board-recovery form{padding:12px 4px;font-size:13px}
+.board-recovery input{box-sizing:border-box;width:100%;margin:10px 0}

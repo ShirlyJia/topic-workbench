@@ -348,8 +348,8 @@ export function createPersistence({ key = 'topic-workbench-v2', onStatus } = {})
       const next = JSON.stringify(data);
       globalThis.localStorage.setItem(key, next);
       if (recordHistory && lastSaved !== null && lastSaved !== next) {
-        history.push(lastSaved);
-        if (history.length > 10) history.shift();
+        history.push({before:lastSaved,after:next});
+        if (history.length > 20) history.shift();
       }
       lastSaved = next;
       report({ ok: true, message: '已保存到此浏览器' });
@@ -360,11 +360,11 @@ export function createPersistence({ key = 'topic-workbench-v2', onStatus } = {})
     }
   }
 
-  function peekUndo() { return history.length ? JSON.parse(history[history.length - 1]) : null; }
+  function peekUndo() { return history.length ? JSON.parse(history[history.length - 1].before) : null; }
 
   function undo({transform} = {}) {
     if (!history.length) return null;
-    const previous = history[history.length - 1];
+    const previous = history[history.length - 1].before;
     try {
       let data = JSON.parse(previous);
       if(transform!==undefined){if(typeof transform!=='function')fail('撤销转换必须是函数');const transformed=transform(data);if(transformed!==undefined)data=transformed;}
@@ -407,5 +407,9 @@ export function createPersistence({ key = 'topic-workbench-v2', onStatus } = {})
     }
   }
 
-  return { load, commit, undo, peekUndo, canUndo: () => history.length > 0, download, validate };
+  function peekEdit(){
+    const edit=history.at(-1);
+    return edit?{before:JSON.parse(edit.before),after:JSON.parse(edit.after)}:null;
+  }
+  return { load, commit, undo, peekUndo, peekEdit, clearUndo:()=>{history.length=0;}, canUndo: () => history.length > 0, download, validate };
 }

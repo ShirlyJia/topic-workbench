@@ -8,7 +8,10 @@ function render(state) {
   $('usage').classList.toggle('warn',bytes>=limit*.8);
   $('progress').max=Math.max(1,pinned+remaining);
   $('progress').value=pinned;
-  $('counts').textContent='已核验并保留 '+pinned+' 版，待整理 '+remaining+' 版，自动恢复点 '+rolling+' 个。';
+  $('progress').hidden=!remaining;
+  $('start').parentElement.hidden=!remaining;
+  $('start').parentElement.style.display=remaining?'flex':'none';
+  $('counts').textContent='每日恢复点 '+rolling+' 个。'+(pinned?'另有 '+pinned+' 份受保护的旧版本。':'')+(remaining?'待整理 '+remaining+' 版。':'');
   $('start').disabled=active||!remaining;
   return remaining;
 }

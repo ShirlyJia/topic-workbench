@@ -39,6 +39,7 @@
   <link rel="stylesheet" href="action-board.css?v=20261123-action-focus">
   <link rel="stylesheet" href="global-search.css?v=20261214-board-only">
   <link rel="stylesheet" href="workspace-login.css?v=20261127-restore-session">
+  <link rel="stylesheet" href="board-recovery.css?v=20261218-1">
 </head>
 <body class="account-gated board-reader">
   <a class="sr-only skip-link" href="#viewport">跳到画板</a>
@@ -64,7 +65,8 @@
     <div class="workspace-actions">
       <button type="button" id="saveStatus" class="save-status workspace-save-status" data-save-phase="loading"><span id="saveStatusLabel" aria-live="polite">正在载入</span></button>
       <div class="workspace-tools" id="workspaceTools" role="group" aria-label="画板操作">
-        <button type="button" id="undo" class="plain-button" title="撤销" aria-label="撤销" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4-4 4 4 4M3 8h9a4 4 0 0 1 0 8H9"/></svg></button>
+        <button type="button" id="undo" class="plain-button" title="撤销我的修改" aria-label="撤销" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4-4 4 4 4M3 8h9a4 4 0 0 1 0 8H9"/></svg></button>
+        <button type="button" id="boardRecycle" class="plain-button" title="回收站" aria-label="回收站"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M7 5V3h6v2m-8 0 1 12h8l1-12M8 8l.4 6M12 8l-.4 6"/></svg></button>
         <button type="button" id="help" class="plain-button" title="操作说明与快捷键" aria-label="帮助"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 1 1 3 1.6c-.7.4-1 .9-1 1.9m0 2.6h.01"/></svg></button>
       </div>
       <div id="workspaceAccount" class="workspace-account"></div>
@@ -190,10 +192,10 @@
     "./project-assignee.js": "./project-assignee.js?v=20261217-feishu-mentions",
     "./project-assignee.js?v=20261202-assignee-retry": "./project-assignee.js?v=20261217-feishu-mentions",
     "./project-assignee.js?v=20261126-multi-assignees": "./project-assignee.js?v=20261217-feishu-mentions",
-    "./persistence.js": "./persistence.js?v=20261217-team-marks",
+    "./persistence.js": "./persistence.js?v=20261218-recovery",
     "./project-detail-layout.js": "./project-detail-layout.js?v=20261112-lifecycle",
     "./workbench-views.js?v=20261102-results": "./workbench-views.js?v=20261218-start-date",
-    "./persistence.js?v=20261030-comment-interactions": "./persistence.js?v=20261217-team-marks",
+    "./persistence.js?v=20261030-comment-interactions": "./persistence.js?v=20261218-recovery",
     "./direction-focus.js?v=20261030-direction2": "./direction-focus.js?v=20261112-lifecycle",
     "./workbench-views.js": "./workbench-views.js?v=20261218-start-date",
     "./direction-focus.js": "./direction-focus.js?v=20261112-lifecycle",
@@ -204,6 +206,6 @@
 }
   </script>
   <script type="module" src="workspace-account.js?v=20261210-canvas-view"></script>
-  <script type="module" src="app.js?v=20261218-start-date"></script>
+  <script type="module" src="app.js?v=20261218-recovery-1"></script>
 </body>
 </html>
