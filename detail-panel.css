@@ -15,6 +15,27 @@
 .page-heading #loadCaption:empty{display:none}
 .app-shell>.page-heading{min-height:84px;padding-top:22px;padding-bottom:16px}
 .detail-top>span{white-space:nowrap}
+#detail.detail-panel .detail-top{container-type:inline-size;gap:6px;padding-block:4px;min-height:44px}
+#detail .detail-top button svg{display:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#detail .detail-top:has(#detailPinnedTitle:not([hidden])) :is(#detailCaption,#detailBack span){display:none}
+#detail .detail-top #detailPinnedTitle{
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  flex:1;min-width:0;height:auto;overflow:hidden;overflow-wrap:anywhere;
+  text-align:left;font-size:13px;line-height:17px;font-weight:600;color:var(--ink)
+}
+#detail[data-lifecycle="frozen"] #detailPinnedTitle{color:#334f60}
+#detail .detail-top #detailPinnedTitle:hover{background:transparent;color:#46647e}
+#detail .detail-top #detailPinnedTitle:focus-visible{outline:2px solid #7e9bb0;outline-offset:2px}
+#detail #closeDetail{flex-shrink:0}
+@container(max-width:460px){
+  #detail .detail-top :is(#copyProjectLink,#jumpComments){width:30px;height:32px;padding:0;flex:none}
+  #detail .detail-top button svg{display:block}
+  #detail .detail-top :is(#copyProjectLink,#jumpComments) span{display:none}
+  #detail .detail-top #detailSaveStatus{margin-left:0;padding-inline:3px}
+}
+@media(max-width:760px){
+  #detail.detail-panel .detail-top{min-height:61px}
+}
 #detail .detail-kind-row{flex-wrap:wrap}
 #detail .detail-created-at,#editorFields input[name="createdAt"],#editorFields input[name="researchStart"]{--date-ink:#72706a}
 #detail .detail-created-at{font-size:10px;line-height:1.4;color:var(--date-ink);white-space:nowrap;font-variant-numeric:tabular-nums}

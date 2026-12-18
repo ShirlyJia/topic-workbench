@@ -3,6 +3,29 @@ export function detailWidth(value, available) {
   return Math.max(min, Math.min(max, Number.isFinite(value) ? value : 560));
 }
 
+// The title can wrap or move when the panel is resized or a parent link appears.
+export function mountDetailTitle(body, button) {
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!body.contains(entry.target)) continue;
+      const above = entry.rootBounds && entry.boundingClientRect.top < entry.rootBounds.top;
+      button.hidden = !above || entry.intersectionRatio >= 0.5;
+      if (!button.hidden) {
+        const name = entry.target.value.trim() || '未命名项目';
+        button.textContent = name;
+        button.title = name + ' · 回到顶部';
+        button.setAttribute('aria-label', name + '，回到顶部');
+      }
+    }
+  }, {root:body, threshold:0.5});
+  button.addEventListener('click', () => { body.scrollTop = 0; });
+  return field => {
+    observer.disconnect();
+    button.hidden = true;
+    observer.observe(field);
+  };
+}
+
 export function mountDetailResize({panel, handle, container, key, onResize = () => {}}) {
   let preferred = 560, drag = null, frame;
   try { const saved = Number(localStorage.getItem(key)); if (saved > 0) preferred = saved; } catch {}

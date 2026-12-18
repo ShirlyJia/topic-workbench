@@ -34,7 +34,7 @@ import {boardChanges,reverseChanges} from './board-changes.js?v=20261218-1';
 import {createRecoveryPanel,preserveHistory} from './board-recovery.js?v=20261218-1';
 let recoveryPanel;
 import {resizeFrameBounds, frameResizeEdges, frameEdgeNames} from './frame-resize.js';
-import {mountDetailResize} from './detail-panel.js';
+import {mountDetailResize,mountDetailTitle} from './detail-panel.js';
 import {wheelDelta, enclosedFrameIds, frameContainsCard, moveSelection, centeredCanvasView} from './canvas-gesture.js?v=20261102-nested-frames';
 import {childBadgeMarkup, childProjectRows, childTreeMarkup, childSectionActionsMarkup, createChildProject, createChildRelation, parentProjectHintMarkup, parentCardMarkup} from './child-projects.js?v=20261203-created-date';
 import {detailNavigationMarkup,bindDetailNavigation} from './detail-navigation.js?v=20261119-detail-nav';
@@ -672,6 +672,7 @@ function lifecycleLog(p){
 }
 
 const detailTrail=[];
+const watchDetailTitle=mountDetailTitle($('detailBody'),$('detailPinnedTitle'));
 function syncDetailBack(){
   while(detailTrail.length&&!byId[detailTrail.at(-1).pid])detailTrail.pop();
   const previous=byId[detailTrail.at(-1)?.pid],button=$('detailBack');
@@ -802,6 +803,7 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
     if(!preserveView)revealActiveProject(center);
   }
   applyViewerMode($('detailBody'),canMaintain());signedComments.attach(pid,$('detailBody'),comment);syncDetailBack();
+  watchDetailTitle($('detailBody').querySelector('.project-title-editor [data-inline="name"]'));
   showMemberPhotos($('detailBody'),true);
   if(updateURL)writeProjectRoute(pid,state.detailInstance,!resetScroll);
   return true;
