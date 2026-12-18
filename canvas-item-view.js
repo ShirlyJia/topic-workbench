@@ -1,6 +1,7 @@
 /** Rendering only. Canvas objects remain independent of project facts. */
 import {CANVAS_ITEM_LABELS as labels} from './canvas-items.js';
 import {outlineColorVisual} from './color-presets.js';
+import {renderCanvasText} from './canvas-project-links.js';
 
 const NS='http://www.w3.org/2000/svg';
 const safeColor=(value,fallback)=>/^#[0-9a-f]{6}$/i.test(value||'')?value:fallback;
@@ -24,13 +25,13 @@ function handle(kind,id,label){
   return button;
 }
 
-export function renderCanvasItem(item,{selected=false,editable=false}={}){
+export function renderCanvasItem(item,{selected=false,editable=false,projects=[]}={}){
   const type=Object.hasOwn(labels,item.type)?item.type:'text',linear=type==='line'||type==='arrow',outline=type==='outline';
   const outlineTitle=outline&&typeof item.title==='string'?item.title.trim():'';
   const element=document.createElement('div');element.className=`canvas-item canvas-${type}${selected?' selected':''}`;
   element.dataset.canvasItem=item.id;element.tabIndex=0;element.setAttribute('role','group');
   const hint=outline?(outlineTitle?'：'+outlineTitle:'')+(editable?'，双击边线编辑标题':''):
-    linear?'，拖动移动，选中后可调整端点':'：'+(item.text?.trim().slice(0,70)||'未填写')+'，双击编辑';
+    linear?'，拖动移动，选中后可调整端点':'';
   element.setAttribute('aria-label',labels[type]+hint);
   if(linear){
     const padding=14,x=finite(item.x),y=finite(item.y),x2=finite(item.x2),y2=finite(item.y2);
@@ -72,8 +73,11 @@ export function renderCanvasItem(item,{selected=false,editable=false}={}){
     }else{
       element.style.fontSize=clamp(finite(item.fontSize,note?18:24),10,64)+'px';
       if(note)element.style.setProperty('--note-color',color);
-      element.title='双击编辑内容，拖动移动';
-      const content=document.createElement('div');content.className='canvas-item-text';content.textContent=typeof item.text==='string'?item.text:'';
+      if(editable)element.title='双击编辑内容，拖动移动';
+      const content=document.createElement('div');content.className='canvas-item-text';
+      const text=typeof item.text==='string'?item.text:'';
+      if(note)content.textContent=text;else renderCanvasText(content,text,projects);
+      element.setAttribute('aria-label',labels[type]+'：'+(content.textContent.trim().slice(0,70)||'未填写')+(editable?'，双击编辑':''));
       content.dataset.placeholder=note?'双击写便签…':'双击输入文字…';element.append(content);
     }
     const resize=handle('resize',item.id,'调整大小');resize.classList.add('canvas-resize-handle');element.append(resize);

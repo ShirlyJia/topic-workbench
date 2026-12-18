@@ -1,6 +1,7 @@
 import {colorPickerMarkup} from './color-presets.js?v=20261030-detail';
 import {CANVAS_ITEM_LABELS as labels, createCanvasItem, canvasItemBounds, translateCanvasItem} from './canvas-items.js?v=20261030-detail';
 import {renderCanvasItem} from './canvas-item-view.js';
+import {setupCanvasTextEditor,canvasTextSource} from './canvas-project-links.js';
 
 const kinds=new Set(Object.keys(labels));
 const isLine=item=>item.type==='line'||item.type==='arrow';
@@ -10,7 +11,7 @@ const copy=value=>JSON.parse(JSON.stringify(value));
 const $=id=>document.getElementById(id);
 
 /** Canvas-only presentation editing; projects and their relations stay independent. */
-export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,setTool,isPanning,clearProjects,closeDetail,toast,canEdit,onEditing,onTextSaved}) {
+export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,setTool,isPanning,clearProjects,closeDetail,openProjectLink,toast,canEdit,onEditing,onTextSaved}) {
   let selected=null,editing=null,pending=false,timer,drag=null,suppressClick=false,lastClick=null;
   const items=()=>getState().canvasItems||[];
   const current=()=>items().find(item=>item.id===selected);
@@ -21,12 +22,12 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
     editing=null;world.querySelectorAll('[data-canvas-item]').forEach(el=>el.remove());
     if(!items().some(item=>item.id===selected))selected=null;
     const editable=canEdit();
-    items().forEach(item=>world.append(renderCanvasItem(item,{selected:item.id===selected,editable})));
+    items().forEach(item=>world.append(renderCanvasItem(item,{selected:item.id===selected,editable,projects:getState().projects})));
     renderTools();
   }
   function refresh(id){
     const item=items().find(row=>row.id===id),old=element(id);if(!item){old?.remove();return;}
-    const next=renderCanvasItem(item,{selected:id===selected,editable:canEdit()});if(old)old.replaceWith(next);else world.append(next);
+    const next=renderCanvasItem(item,{selected:id===selected,editable:canEdit(),projects:getState().projects});if(old)old.replaceWith(next);else world.append(next);
   }
   function select(id){
     if(selected!==id&&!finishEditing())return false;
@@ -59,13 +60,16 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
     if(editing?.id===id){editing.focus();return;}
     closeDetail();clearProjects();
     const el=element(id),body=el?.querySelector(outline?'.canvas-outline-title':'.canvas-item-text');if(!el)return;
-    const input=document.createElement(outline?'input':'textarea');
+    const isText=item.type==='text';
+    const input=document.createElement(outline?'input':isText?'div':'textarea');
     if(outline){
       input.type='text';input.className='canvas-outline-title canvas-outline-title-editor';input.value=item.title||'';
       input.setAttribute('aria-label','虚线框标题');input.placeholder='输入标题';input.autocomplete='off';
     }else{
-      input.className='canvas-text-editor';input.value=item.text;
-      input.setAttribute('aria-label',item.type==='note'?'便签内容':'画板文字内容');input.placeholder=item.type==='note'?'记录想法、讨论或待办…':'输入文字…';
+      input.className='canvas-text-editor';
+      input.setAttribute('aria-label',isText?'画板文字内容':'便签内容');
+      if(isText)setupCanvasTextEditor(input,item.text,getState().projects);
+      else{input.value=item.text;input.placeholder='记录想法、讨论或待办…';}
     }
     input.spellcheck=false;
     if(body)body.replaceWith(input);else el.append(input);
@@ -76,7 +80,7 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
         const title=input.value.trim();if(title===(live.title||''))return;
         if(title)live.title=title;else delete live.title;
       }else{
-        live.text=input.value;
+        live.text=isText?canvasTextSource(input):input.value;
         const style=getComputedStyle(el),padding=['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'].reduce((sum,key)=>sum+(parseFloat(style[key])||0),0);input.style.height='auto';const height=input.scrollHeight;
         live.h=Math.max(live.h,height+padding);el.style.height=live.h+'px';input.style.height='100%';
       }
@@ -89,11 +93,13 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
       if(e.isComposing||e.keyCode===229)return;
       if(e.key==='Escape'||(e.key==='Enter'&&(outline||e.metaKey||e.ctrlKey))){e.preventDefault();e.stopPropagation();if(finishEditing())element(id)?.focus({preventScroll:true});}
     });
-    input.focus({preventScroll:true});input.setSelectionRange(input.value.length,input.value.length);
+    input.focus({preventScroll:true});
+    if(isText)window.getSelection().collapse(input,input.childNodes.length);
+    else input.setSelectionRange(input.value.length,input.value.length);
   }
   function fitText(item){
     if(!hasText(item)||!item.text)return;
-    const probe=renderCanvasItem(item);probe.style.visibility='hidden';probe.style.pointerEvents='none';probe.removeAttribute('data-canvas-item');world.append(probe);
+    const probe=renderCanvasItem(item,{projects:getState().projects});probe.style.visibility='hidden';probe.style.pointerEvents='none';probe.removeAttribute('data-canvas-item');world.append(probe);
     const style=getComputedStyle(probe),padding=['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'].reduce((sum,key)=>sum+(parseFloat(style[key])||0),0);
     item.h=Math.max(item.h,probe.querySelector('.canvas-item-text').scrollHeight+padding);probe.remove();
   }
@@ -122,7 +128,7 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
   viewport.addEventListener('pointerdown',e=>{
     const state=getState();if(!canEdit()||state.display!=='canvas'||state.mode==='gather'||isPanning(e)||e.button!==0)return;
     const target=e.target.closest('[data-canvas-item]');
-    if(e.target.closest('textarea,input,select,a')||(e.target.closest('button')&&!e.target.closest('[data-canvas-resize],[data-canvas-endpoint]')))return;
+    if(e.target.closest('textarea,input,select,a,[contenteditable="true"]')||(e.target.closest('button')&&!e.target.closest('[data-canvas-resize],[data-canvas-endpoint]')))return;
     if(!kinds.has(state.tool)&&!target){clear();return;}
     if(state.tool!=='select'&&!kinds.has(state.tool))return;
     if(!finishEditing()){stop(e);return;}
@@ -165,16 +171,25 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
   viewport.addEventListener('pointerup',e=>finishDrag(e),true);
   viewport.addEventListener('pointercancel',e=>finishDrag(e,true),true);
   viewport.addEventListener('wheel',e=>{if(drag)stop(e);},{capture:true,passive:false});
-  world.addEventListener('focusin',e=>{const item=e.target.closest('[data-canvas-item]');if(canEdit()&&item&&!e.target.closest('textarea,input,button')&&selected!==item.dataset.canvasItem){clearProjects();select(item.dataset.canvasItem);}});
+  world.addEventListener('focusin',e=>{const item=e.target.closest('[data-canvas-item]');if(canEdit()&&item&&!e.target.closest('textarea,input,button,a,[contenteditable="true"]')&&selected!==item.dataset.canvasItem){clearProjects();select(item.dataset.canvasItem);}});
   world.addEventListener('click',e=>{
-    const item=e.target.closest('[data-canvas-item]');if(!item||!canEdit())return;
+    const item=e.target.closest('[data-canvas-item]');if(!item)return;
+    const link=e.target.closest('a.canvas-project-link');
+    if(link){
+      e.stopPropagation();
+      if(openProjectLink&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
+        e.preventDefault();openProjectLink(new URL(link.href));
+      }
+      return;
+    }
+    if(!canEdit()||e.target.closest('[contenteditable="true"]'))return;
     e.stopPropagation();
     if(e.target.closest('[data-edit-outline-title]')){edit(item.dataset.canvasItem);return;}
     if(!suppressClick&&!e.target.closest('textarea,input,button'))select(item.dataset.canvasItem);
   },true);
-  world.addEventListener('dblclick',e=>{const target=e.target.closest('[data-canvas-item]');if(!target||e.target.closest('textarea,input,button'))return;e.preventDefault();e.stopImmediatePropagation();edit(target.dataset.canvasItem);},true);
+  world.addEventListener('dblclick',e=>{const target=e.target.closest('[data-canvas-item]');if(!target||e.target.closest('textarea,input,button,a,[contenteditable="true"]'))return;e.preventDefault();e.stopImmediatePropagation();edit(target.dataset.canvasItem);},true);
   document.addEventListener('keydown',e=>{
-    if(!canEdit()||!viewport.getClientRects().length||getState().display!=='canvas'||getState().mode==='gather'||e.target.closest('input,textarea,select,[contenteditable="true"],[data-project-flow],[data-resize-frame],[data-frame-head],[data-color-menu],[data-color-trigger],[data-tag],.detail-panel,[data-instance]')||document.querySelector('dialog[open]'))return;
+    if(!canEdit()||!viewport.getClientRects().length||getState().display!=='canvas'||getState().mode==='gather'||e.target.closest('input,textarea,select,a.canvas-project-link,[contenteditable="true"],[data-project-flow],[data-resize-frame],[data-frame-head],[data-color-menu],[data-color-trigger],[data-tag],.detail-panel,[data-instance]')||document.querySelector('dialog[open]'))return;
     if(drag&&e.key!=='Escape'){stop(e);return;}
     if(e.key==='Escape'&&(drag||selected||kinds.has(getState().tool))){if(drag)finishDrag(null,true);clear();setTool('select');stop(e);return;}
     if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&['t','n','l','a'].includes(e.key.toLowerCase())){setTool({t:'text',n:'note',l:'line',a:'arrow'}[e.key.toLowerCase()]);stop(e);return;}

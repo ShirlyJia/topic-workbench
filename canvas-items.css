@@ -11,7 +11,11 @@
 .canvas-note:hover{filter:drop-shadow(0 3px 3px #4b45351c) drop-shadow(3px 9px 9px #4b453524)}
 .canvas-text.selected,.canvas-note.selected,.canvas-text:focus-visible,.canvas-note:focus-visible{outline:2px solid #8eaabd;outline-offset:2px}
 .canvas-item-text{margin:0;width:100%;height:100%;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden;font:inherit;color:inherit;pointer-events:none}
-.canvas-item-text:empty::before{content:attr(data-placeholder);opacity:.42;font-weight:400}
+.canvas-text .canvas-project-link{pointer-events:auto;cursor:pointer;color:#356888;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.17em}
+.canvas-text .canvas-project-link:hover,.canvas-text .canvas-project-link:focus-visible{color:#234e6b;text-decoration-thickness:2px}
+.canvas-text:has(.canvas-project-link){min-height:min-content}
+.canvas-text:has(.canvas-project-link) .canvas-item-text{height:auto}
+.canvas-text-editor[contenteditable]:empty::before,.canvas-item-text:empty::before{content:attr(data-placeholder);opacity:.42;font-weight:400}
 .canvas-text-editor{display:block;width:100%;height:100%;min-height:0;padding:0;margin:0;resize:none;border:0;outline:0;background:transparent;color:inherit;font:inherit;line-height:inherit;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;touch-action:auto;cursor:text;box-shadow:none;border-radius:0}
 .canvas-item .canvas-text-editor:focus{border:0;outline:0;background:transparent;box-shadow:none}
 .canvas-item:has(.canvas-text-editor){cursor:text;outline:2px solid #8eaabd;outline-offset:2px}
