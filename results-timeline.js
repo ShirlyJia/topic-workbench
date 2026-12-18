@@ -1,6 +1,6 @@
 import {frozenNote} from './frozen-note.js';
 import {outcomeKind} from './workbench-model.js';
-import {projectTeamLabel} from './project-teams.js';
+import {projectTeamCaption,projectTeamLabel} from './project-teams.js';
 import {parentCardMarkup} from './child-projects.js';
 import {richEditorMarkup, richHTML, richHasContent} from './rich-text.js?v=20261030-card-preview';
 import {isDeliveryDate, todayDate} from './delivery-model.js';
@@ -32,8 +32,8 @@ function entryMarkup(project, date, data, editable) {
 
   const teams = projectTeamLabel(project);
   const participation = editable
-    ? `<button type="button" class="result-teams${teams?'':' is-empty'}" data-project-open="${pid}" data-edit-teams title="修改参与团队" aria-label="修改参与团队，${teams||'未标记'}">${teams||'＋ 团队'}</button>`
-    : teams ? `<span class="result-teams" title="参与团队">${teams}</span>` : '';
+    ? `<button type="button" class="result-teams${teams?'':' is-empty'}" data-project-open="${pid}" data-edit-teams title="修改${projectTeamCaption}" aria-label="修改${projectTeamCaption}，${teams||'未标记'}">${teams||'＋ '+projectTeamCaption}</button>`
+    : teams ? `<span class="result-teams" title="${projectTeamCaption}">${teams}</span>` : '';
   const materials = project.materials?.length || 0;
   return `<li class="result-event lifecycle-${kind}">
     <div class="result-stamp">${stamp}</div>
