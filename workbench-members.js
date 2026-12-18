@@ -7,15 +7,19 @@ globalThis.window?.addEventListener('workbench-account-changed',()=>{session++;q
 
 async function directory(params,signal) {
   const current=session;
-  const {people}=await requestWorkbenchWorkspace('members?'+params,{signal,timeout:10000});
-  if(current!==session||signal?.aborted)return [];
+  const {people,directory:state,more}=await requestWorkbenchWorkspace('members?'+params,{signal,timeout:10000});
+  if(current!==session||signal?.aborted)return {people:[]};
   const rows=[];
-  for(const {ref,name,avatarURL} of people||[]){
+  for(const {ref,name,avatarURL,mentionOnly} of people||[]){
     if(!isFlowMemberRef(ref)||typeof name!=='string'||!name.trim()||name.length>assigneeNameLimit)continue;
     photos.set(ref,avatarURL?feishuAvatarSource(avatarURL):'');
-    rows.push({ref,name});
+    rows.push({ref,name,...(mentionOnly===true?{mentionOnly:true}:{})});
   }
-  return rows;
+  return {people:rows,state,more};
+}
+
+export function searchMentionMembers(query,signal){
+  return directory(new URLSearchParams({purpose:'mention',query:query.trim().normalize('NFKC')}),signal);
 }
 
 export async function searchMembers(query,signal) {
@@ -23,7 +27,7 @@ export async function searchMembers(query,signal) {
   const cached=queries.get(key);
   if(cached?.until>Date.now())return cached.result;
   const current=session;
-  const people=await directory(new URLSearchParams({query:key}),signal);
+  const {people}=await directory(new URLSearchParams({query:key}),signal);
   const result={people,notice:'仅显示已用飞书登录过工作台的同事。'};
   if(session===current&&!signal?.aborted){
     queries.set(key,{result,until:Date.now()+60000});

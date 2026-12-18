@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>飞书同事搜索</title>
+<style>body{margin:12vh 8vw;color:#38495b;text-align:center;font:16px/1.7 system-ui,sans-serif}p{font-size:14px;color:#6c7885}</style>
+<strong>未完成授权</strong>
+<p>可以关闭此窗口，返回画板继续编辑。</p>
+<script>
+  const statusCode=new URLSearchParams(location.hash.slice(1)).get('mention_status');
+  if(statusCode==='ready')document.querySelector('strong').textContent='已连接飞书同事搜索';
+  if(statusCode&&'BroadcastChannel' in window){
+    const channel=new BroadcastChannel('topic-workbench-mention-access');
+    channel.postMessage(statusCode);
+    channel.close();
+    setTimeout(()=>window.close(),150);
+  }
+</script>
+</html>

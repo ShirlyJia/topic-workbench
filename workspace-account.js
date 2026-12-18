@@ -69,6 +69,16 @@ async function accountRequest(path,options) {
   }
 }
 
+export async function mentionAuthorizationURL(signal) {
+  const {authorizeUrl}=await serviceRequest('account/start',{
+    method:'POST',token:credential()?.token,body:{purpose:'mentions'},signal
+  });
+  const url=new URL(authorizeUrl);
+  if(url.origin!=='https://accounts.feishu.cn'||url.pathname!=='/open-apis/authen/v1/authorize'||
+    url.searchParams.get('scope')!=='contact:user:search')throw Error('飞书授权地址无效。');
+  return url.href;
+}
+
 export function requestWorkbenchComments(path,options) {
   return serviceRequest(path,{...options,token:credential()?.token,unavailable:'留言暂不可用，请稍后重试。'});
 }

@@ -18,7 +18,7 @@ function formMarkup(draft,busy,{account,editing=false,previous=[]}={}) {
   return '<form class="comment-composer" data-previous-mentions="'+previous.join(' ')+'" data-'+(editing?'signed-edit':'signed-new')+(busy?' inert':'')+'><div class="inline-field">'+
     richEditorMarkup({label,value:draft.text,html:draft.html,placeholder:'记下想法，输入 @ 提及同事…',collapsible:!editing,mentions:true})+
     '<button type="button" data-start-mention title="提及飞书成员" aria-label="提及飞书成员">@</button>'+
-    '</div><label data-mention-hint hidden><input type="checkbox" data-notify-mentions autocomplete="off" disabled>通过飞书通知本次新提及的同事</label>'+
+    '</div><label data-mention-hint hidden><input type="checkbox" data-notify-mentions autocomplete="off" disabled><span>通过飞书通知本次新提及的同事</span></label>'+
     '<div class="comment-compose-actions">'+(account?identity(account):'')+'<input name="title" aria-label="记录标题" maxlength="120" placeholder="标题（选填）" value="'+esc(draft.title)+'">'+
     '<button type="submit">'+(editing?'保存':'记一条 ↗')+'</button>'+
     (editing?'<button type="button" class="signed-cancel" data-signed-cancel>取消</button>':'')+'</div></form>';
