@@ -43,7 +43,8 @@ function contents(project,editable) {
       '<div class="flow-meta">'+nodeMeta(node,active,editable)+'</div></div>';
   }).join('');
   const add=editable?'<button type="button" class="flow-add-button" data-flow-add="" aria-label="添加节点" title="添加节点">'+icon('add')+(steps?'':'添加节点')+'</button>':'';
-  return '<div class="flow-strip"><span class="flow-strip-label">项目流程</span><div class="flow-rail" role="list" aria-label="项目流程节点">'+steps+'</div>'+add+'</div>'+
+  const links='<svg class="flow-links" aria-hidden="true" focusable="false"><path/></svg>';
+  return '<div class="flow-strip"><span class="flow-strip-label">项目流程</span><div class="flow-rail" role="list" aria-label="项目流程节点">'+links+steps+'</div>'+add+'</div>'+
     (editable?'<div id="projectFlowSettings" class="flow-options" role="region" aria-label="编辑流程节点" hidden></div><p class="flow-save-error" role="status" hidden></p>':'');
 }
 
@@ -84,14 +85,51 @@ export function flowMarkup(project,{editable=true}={}) {
   return inner?'<section class="project-flow" data-project-flow="'+esc(project.id)+'" aria-label="项目流程"'+(editable?'':' data-flow-readonly')+'>'+inner+'</section>':'';
 }
 
+// Flex lines stretch all nodes to the row height. Route returns through the gap
+// below that row so dates, names and controls always stay clear of the line.
+function drawFlowLinks(rail){
+  const bounds=rail.getBoundingClientRect();
+  if(!bounds.width)return;
+  const x=value=>Math.round(value-bounds.left)+.5;
+  const y=value=>Math.round(value-bounds.top)+.5;
+  const nodes=[...rail.querySelectorAll('.flow-node')].map(node=>{
+    const box=node.getBoundingClientRect();
+    const label=node.querySelector('.flow-node-label').getBoundingClientRect();
+    const dot=node.querySelector('.flow-dot').getBoundingClientRect();
+    return {left:x(box.left),right:x(box.right),top:y(box.top),bottom:y(box.bottom),
+      start:x(label.left)-1,end:x(label.right)+1,center:y(dot.top+dot.height/2)};
+  });
+  let path='';
+  for(let i=1;i<nodes.length;i++){
+    const prev=nodes[i-1],next=nodes[i];
+    path+='M'+prev.end+' '+prev.center;
+    if(prev.top===next.top){
+      path+='H'+next.start;
+    }else{
+      const right=prev.right+11,left=next.left-11,middle=(prev.bottom+next.top)/2;
+      path+='H'+(right-6)+'a6 6 0 0 1 6 6V'+(middle-6)+'a6 6 0 0 1 -6 6'+
+        'H'+(left+6)+'a6 6 0 0 0 -6 6V'+(next.center-6)+'a6 6 0 0 0 6 6H'+next.start+
+        'm-3 -3l3 3 -3 3';
+    }
+  }
+  rail.querySelector('.flow-links path').setAttribute('d',path);
+}
+
 /** Owns only the embedded strip. Project facts and persistence remain with the app. */
 export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=()=>{},onPendingChange=()=>{},canAutoSave=()=>true,showPhotos}={}) {
   const host=root?.matches?.('[data-project-flow]')?root:root?.querySelector('[data-project-flow]');
   const inert={flush:()=>true,destroy:()=>{}};
   if(!host)return inert;
-  // The surrounding pane can still be hidden while the strip mounts.
-  requestAnimationFrame(()=>{if(host.isConnected&&!host.querySelector('[aria-expanded="true"]'))revealCurrent();});
-  if(host.hasAttribute('data-flow-readonly'))return inert;
+  let rail;
+  const layout=new ResizeObserver(()=>drawFlowLinks(rail));
+  function watchRail(){
+    layout.disconnect();
+    rail=host.querySelector('.flow-rail');
+    layout.observe(rail);
+    rail.querySelectorAll('.flow-node,.flow-node-label').forEach(el=>layout.observe(el));
+  }
+  watchRail();
+  if(host.hasAttribute('data-flow-readonly'))return {flush:inert.flush,destroy:()=>layout.disconnect()};
   const owner=host.dataset.projectFlow, controller=new AbortController();
   let committing=false, destroyed=false, dragging=null, saveTimer;
   const project=()=>{const value=getProject();return value?.id===owner?value:null;};
@@ -101,21 +139,9 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
   const optionButton=id=>[...host.querySelectorAll('[data-flow-options]')].find(button=>button.dataset.flowOptions===id);
   function refresh(editId=null) {
     const value=project();if(!value||destroyed||!host.isConnected)return;
-    const rail=host.querySelector('.flow-rail'),scroll=rail?.scrollLeft||0;
     host.innerHTML=contents(value,true);
-    host.querySelector('.flow-rail').scrollLeft=scroll;
+    watchRail();
     if(editId)showOptions(editId,{focus:true});
-    else revealCurrent();
-  }
-  // Scroll only the timeline, never the surrounding project description.
-  function revealCurrent(){
-    const active=host.querySelector('.flow-node.current');
-    if(active)reveal(active);
-  }
-  function reveal(node){
-    const rail=node.closest('.flow-rail'),box=rail.getBoundingClientRect(),bounds=node.getBoundingClientRect();
-    if(bounds.right>box.right)rail.scrollLeft+=bounds.right-box.right+3;
-    else if(bounds.left<box.left)rail.scrollLeft+=bounds.left-box.left-3;
   }
   function commit(input, {automatic=false} = {}) {
     if(!input?.dataset.flowPending)return true;
@@ -206,7 +232,6 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     panel.innerHTML=settingsMarkup(flow.nodes[index],index,flow.nodes.length,id===flow.currentId,projectLifecycle(value));
     panel.hidden=false;
     trigger.setAttribute('aria-expanded','true');
-    reveal(trigger.closest('.flow-node'));
     showPhotos?.(panel,true);
     if(focus){
       const input=panel.querySelector('[data-flow-title]');
@@ -239,7 +264,6 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     const trigger=optionButton(id);
     const updated=readProjectFlow(project()).nodes.find(n=>n.id===id);
     trigger.nextElementSibling.innerHTML=nodeMeta(updated,flow.currentId===id,true);
-    reveal(trigger.closest('.flow-node'));
     error('');onChange({kind:'date',project:project(),nodeId:id});
   }
   function scheduleSave(input) {
@@ -364,5 +388,5 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     if(target&&target!==id&&index>=0)change('move',id,p=>moveFlowNode(p,id,index),{focus:id});
   });
   listen('dragend',()=>{dragging=null;host.querySelectorAll('.dragging,.drop-target').forEach(el=>el.classList.remove('dragging','drop-target'));});
-  return {flush,showOptions,destroy(){destroyed=true;clearTimeout(saveTimer);closeOptions();controller.abort();}};
+  return {flush,showOptions,destroy(){destroyed=true;layout.disconnect();clearTimeout(saveTimer);closeOptions();controller.abort();}};
 }

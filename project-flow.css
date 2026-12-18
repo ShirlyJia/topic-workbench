@@ -23,20 +23,29 @@
 .project-flow svg {display:block;flex:none}
 .flow-strip {display:flex;align-items:flex-start;gap:9px;min-width:0}
 .flow-strip-label {flex:none;color:var(--overview-muted,#75736e);font-size:11px;font-weight:500;line-height:30px}
-.flow-rail {display:flex;align-items:flex-start;gap:27px;min-width:0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--flow-line) transparent;overscroll-behavior-inline:contain;padding:3px;margin:-3px}
-.flow-node {position:relative;flex:none;min-width:0;max-width:min(230px,100%);display:flex;flex-direction:column;align-items:flex-start;gap:1px}
-.flow-node+.flow-node:before {content:"";position:absolute;left:-24px;top:15px;width:21px;height:1px;background:#d7d9d6}
+.flow-rail {
+  position:relative;display:flex;flex-wrap:wrap;align-items:stretch;min-width:0;
+  gap:16px clamp(16px,3cqi,26px);padding-inline:13px;margin-inline:-6px;
+}
+.project-flow .flow-links {
+  position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+  fill:none;stroke:#c5cdcf;stroke-width:1;stroke-linecap:round;stroke-linejoin:round;
+}
+.flow-node {
+  position:relative;flex:none;width:max-content;max-width:100%;min-width:0;
+  display:flex;flex-direction:column;align-items:flex-start;gap:1px;
+}
 .flow-node.dragging {opacity:.45}
 .flow-node.drop-target {outline:1px dashed var(--flow-focus);outline-offset:1px}
 .project-flow .flow-node-label {
-  display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:30px;
-  padding:4px 9px;font-size:12px;font-weight:500;line-height:20px;
+  display:inline-flex;align-items:flex-start;gap:8px;max-width:100%;min-height:30px;white-space:normal;
+  padding:5px 9px;font-size:12px;font-weight:500;line-height:20px;
 }
 .project-flow button.flow-node-label[aria-expanded=true]:enabled {background:var(--flow-tint);color:var(--flow-accent)}
 .project-flow .flow-node-label[aria-current] {font-weight:600;color:var(--flow-accent)}
-.flow-name {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.flow-dot {display:grid;place-items:center;width:10px;height:10px;flex:none;box-sizing:border-box;border-radius:50%;border:1.3px solid #b7bab8}
-.flow-node.passed .flow-dot {border:0;color:#617767;background:#e6eee8;width:14px;height:14px;margin-inline:-2px}
+.flow-name {min-width:0;overflow-wrap:anywhere;text-wrap:pretty}
+.flow-dot {margin-top:5px;display:grid;place-items:center;width:10px;height:10px;flex:none;box-sizing:border-box;border-radius:50%;border:1.3px solid #b7bab8}
+.flow-node.passed .flow-dot {border:0;color:#617767;background:#e6eee8;width:14px;height:14px;margin-top:3px;margin-inline:-2px}
 .flow-node.passed .flow-dot svg {width:11px;height:11px;stroke-width:2.3}
 .flow-node.current .flow-dot {border:2px solid white;background:var(--flow-accent);box-shadow:0 0 0 1.5px var(--flow-accent)}
 .flow-meta {display:flex;align-items:center;flex-wrap:wrap;gap:3px;padding:0 3px;max-width:100%;min-width:0;color:var(--flow-muted)}
@@ -106,9 +115,6 @@
   .project-flow .flow-owner-setting {min-width:0;padding-inline:1px}
   .project-flow input[data-flow-date] {width:114px}
   .flow-settings-head {gap:6px}
-  .flow-rail {gap:17px}
-  .flow-node+.flow-node:before {left:-16px;width:14px}
-  .flow-node {max-width:min(205px,100%)}
   .project-flow .flow-options {padding:9px}
 }
 @container(max-width:504px){
@@ -119,12 +125,10 @@
 @container(max-width:440px){
   .flow-strip {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 6px}
   .flow-strip-label {line-height:20px}
-  .flow-rail {grid-row:2;grid-column:1/-1;gap:15px;margin-inline:0}
+  .flow-rail {grid-row:2;grid-column:1/-1;margin-inline:0}
   .project-flow .flow-add-button {grid-row:1;grid-column:2;height:26px}
-  .flow-node+.flow-node:before {left:-14px;width:12px}
   .flow-settings-head {flex-wrap:wrap}
   .flow-name-field {flex:1 1 100%}
-  .flow-node {max-width:min(196px,100%)}
   .flow-node .flow-node-label {padding-inline:6px}
   .project-flow .flow-tool {min-width:29px;min-height:30px}
 }
@@ -134,7 +138,7 @@
 @media(pointer:coarse){
   .project-flow input[data-flow-date] {height:34px}
   .project-flow :is(.flow-tool,.flow-node-label,.flow-add-button,.flow-when,.flow-owner-setting,.flow-ending,.flow-switch) {min-height:34px}
-  .flow-node+.flow-node:before {top:17px}
+  .project-flow .flow-node-label {padding-block:7px}
 }
 @media(prefers-reduced-motion:reduce){
   .project-flow button,.project-flow [data-flow-reminder]::before {transition:none}
