@@ -1,5 +1,4 @@
 import {frozenNote} from './frozen-note.js';
-import {outcomeKind} from './workbench-model.js';
 import {projectTeamCaption,projectTeamLabel} from './project-teams.js';
 import {parentCardMarkup} from './child-projects.js';
 import {richEditorMarkup, richHTML, richHasContent} from './rich-text.js?v=20261030-card-preview';
@@ -28,7 +27,7 @@ function entryMarkup(project, date, data, editable) {
   const freeze=frozenNote(project);
   const conclusion = richEditorMarkup({value:kind==='frozen'?freeze.text:project[field]??(kind==='terminated'?project.result:'')??'',html:kind==='frozen'?freeze.html:formatted[field]??(kind==='terminated'?formatted.result:'')??'',label:project.name+'的'+label,
     placeholder:kind==='completed'?'待补结论 · 点击填写':'待补原因 · 点击填写',attrs:'data-inline="'+field+'" data-timeline-pid="'+pid+'"',collapsible:true});
-  const status = '<span class="lifecycle-badge '+kind+'">'+lifecycleLabels[kind]+'</span>'+(project.outcome ? '<span class="outcome-chip '+outcomeKind(project)+'">'+esc(project.outcome)+'</span>' : '');
+  const status = '<span class="lifecycle-badge '+kind+'">'+lifecycleLabels[kind]+'</span>';
 
   const teams = projectTeamLabel(project);
   const participation = editable

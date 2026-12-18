@@ -61,7 +61,7 @@ function tagsHTML(project, tagById) {
 
 function metadataHTML(project) {
   const assignee = assigneeListMarkup(projectAssignees(project),Infinity);
-  const values = [['类型',project.kind === 'direction' ? '方向' : ''],['优先级',project.priority],['状态',project.status],['结果状态',project.outcome],['结束日期',isClosedProject(project)?project.closedAt:'',true]];
+  const values = [['类型',project.kind === 'direction' ? '方向' : ''],['优先级',project.priority],['状态',project.status],['结束日期',isClosedProject(project)?project.closedAt:'',true]];
   const fields = values.filter(([,value]) => present(value));
   return (fields.length || assignee) ? `<dl class="snapshot-meta">${assignee ? `<div><dt>负责人</dt><dd>${assignee}</dd></div>` : ''}${fields.map(([label,value,isDate]) => `<div><dt>${esc(label)}</dt><dd>${isDate?`<time>${esc(value)}</time>`:esc(value)}</dd></div>`).join('')}</dl>` : '';
 }
@@ -135,7 +135,7 @@ function canvasHTML(data, projectById, tagById) {
   const cardSVG = instances.map(instance => {
     const project = projectById.get(instance.pid), title = text(project.name) || '未命名项目';
     const tags = tagsFor(project,tagById).map(tag => text(tag.name)).filter(Boolean);
-    const metadata = [project.priority,project.outcome || project.status].filter(present).join(' · ');
+    const metadata = [project.priority,project.status].filter(present).join(' · ');
     const note = (instance.focus ? '★ 本处重点  ' : '') + text(instance.context || project.description || project.summary);
     return `<g transform="translate(${n(instance.x)} ${n(instance.y)})"><title>${esc(title)}${present(instance.context) ? ' — '+esc(instance.context) : ''}</title><rect width="282" height="152" rx="6" fill="#ffffff" stroke="${instance.focus ? '#a29b80' : '#deded6'}" stroke-width="${instance.focus ? '2' : '1'}"/><text x="15" y="28" font-size="14" font-weight="600" fill="#37352f">${wrap(title,18,2).map((line,index) => `<tspan x="15" dy="${index ? '21' : '0'}">${esc(line)}</tspan>`).join('')}</text><text x="15" y="78" font-size="11" fill="#73726e">${esc(wrap(metadata,22,1)[0])}</text><text x="15" y="103" font-size="11" fill="#73726e">${esc(wrap(tags.join(' · '),22,1)[0])}</text><text x="15" y="130" font-size="11" fill="#73726e">${esc(wrap(note,22,1)[0])}</text></g>`;
   }).join('');
@@ -242,7 +242,7 @@ function deliveryHistoryHTML(data){
 function projectsHTML(data, projects, projectById, tagById) {
   if (!projects.length) return '<p class="snapshot-empty muted">这份快照没有项目记录。</p>';
   return `<div class="snapshot-projects">${projects.map(project => {
-    return `<details class="snapshot-project"><summary>${present(project.priority) ? `<span class="snapshot-badge">${esc(project.priority)}</span>` : ''}<strong>${esc(project.name || '未命名项目')}</strong>${present(project.outcome) ? `<small>${esc(project.outcome)}</small>` : ''}</summary><div class="snapshot-project-body">${metadataHTML(project)}${flowHTML(project)}<div class="snapshot-tags">${tagsHTML(project,tagById)}</div>${richParagraph('问题陈述',project.description,project.richText?.description)}${paragraph('历史摘要',project.summary)}${commentsHTML(project)}${customSectionsHTML(project)}${resultsHTML(project,data)}${plansHTML(project)}${materialsHTML(project)}${placementNotesHTML(project,data)}${relationsHTML(project,data,projectById)}</div></details>`;
+    return `<details class="snapshot-project"><summary>${present(project.priority) ? `<span class="snapshot-badge">${esc(project.priority)}</span>` : ''}<strong>${esc(project.name || '未命名项目')}</strong></summary><div class="snapshot-project-body">${metadataHTML(project)}${flowHTML(project)}<div class="snapshot-tags">${tagsHTML(project,tagById)}</div>${richParagraph('问题陈述',project.description,project.richText?.description)}${paragraph('历史摘要',project.summary)}${commentsHTML(project)}${customSectionsHTML(project)}${resultsHTML(project,data)}${plansHTML(project)}${materialsHTML(project)}${placementNotesHTML(project,data)}${relationsHTML(project,data,projectById)}</div></details>`;
   }).join('')}</div>`;
 }
 

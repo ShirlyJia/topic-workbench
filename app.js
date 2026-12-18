@@ -36,7 +36,7 @@ let recoveryPanel;
 import {resizeFrameBounds, frameResizeEdges, frameEdgeNames} from './frame-resize.js';
 import {mountDetailResize,mountDetailTitle} from './detail-panel.js';
 import {wheelDelta, enclosedFrameIds, frameContainsCard, moveSelection, centeredCanvasView} from './canvas-gesture.js?v=20261102-nested-frames';
-import {childBadgeMarkup, childProjectRows, childTreeMarkup, childSectionActionsMarkup, createChildProject, createChildRelation, parentProjectHintMarkup, parentCardMarkup} from './child-projects.js?v=20261203-created-date';
+import {childBadgeMarkup, childProjectRows, childTreeMarkup, childSectionActionsMarkup, createChildProject, createChildRelation, parentProjectHintMarkup, parentCardMarkup} from './child-projects.js';
 import {detailNavigationMarkup,bindDetailNavigation} from './detail-navigation.js?v=20261119-detail-nav';
 import {applyProfessionalColors, colorPickerMarkup, DEFAULT_TAG_COLOR, frameColorVisual, installColorPickers, tagColorStyle} from './color-presets.js?v=20261030-detail';
 import {moveFramesToEdge} from './frame-layers.js';
@@ -190,7 +190,7 @@ function cardMarkup(p,{instance,showCategoryTags}){
     : '';
   const nodes=visibleNodes(p),node=nodes.find(n=>n.focus)||nodes.find(n=>n.owner||n.targetDate||n.estimatedDate),children=childProjectRows(p.id,state);
   const expandable=p.kind==='direction',expanded=expandable&&(instance?instance.childrenExpanded===true:expandedDirectionTrees.has(p.id));
-  const eyebrow=[p.kind==='direction'?'<button type="button" class="direction-card-focus" data-focus-direction="'+esc(p.id)+'" aria-label="聚焦方向：'+esc(p.name)+'" aria-pressed="'+(state.focusDirection===p.id)+'" title="聚焦此方向及关联小项目">'+directionIcon+'方向</button>':'',projectLifecycle(p)==='frozen'?'<span class="lifecycle-badge frozen">'+lifecycleLabels.frozen+'</span>':'',esc(p.outcome)].filter(Boolean).join(' · ');
+  const eyebrow=[p.kind==='direction'?'<button type="button" class="direction-card-focus" data-focus-direction="'+esc(p.id)+'" aria-label="聚焦方向：'+esc(p.name)+'" aria-pressed="'+(state.focusDirection===p.id)+'" title="聚焦此方向及关联小项目">'+directionIcon+'方向</button>':'',projectLifecycle(p)==='frozen'?'<span class="lifecycle-badge frozen">'+lifecycleLabels.frozen+'</span>':''].filter(Boolean).join(' · ');
   const actions=instance?'<div class="card-placement-actions" role="group" aria-label="此处卡片操作">'+
     '<button type="button" class="card-copy" data-copy-instance="'+esc(instance.id)+'" data-hint="复制到画板" aria-keyshortcuts="Control+D Meta+D" aria-label="复制'+esc(p.name)+'到画板"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M13 5V3H3v10h2"/></svg></button>'+
     '<button type="button" class="card-remove-reference" data-remove-instance="'+esc(instance.id)+'" data-hint="移除此处引用" aria-label="移除此处引用"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><path d="M6.5 10h7" stroke-linecap="round"/></svg></button></div>':'';
@@ -499,7 +499,7 @@ function relatedMarkup(pid){
   let html='';
   for(const [key,title,other] of [['main','关联小项目','child'],['child','所属主项目','main']]){
     const links=state.relations.filter(r=>r[key]===pid);if(!links.length&&key!=='main')continue;
-    const rows=links.map(r=>{const p=byId[r[other]];return '<div class="relation-row"><button class="related-card" data-related="'+esc(p.id)+'"><strong>'+esc(p.name)+'<span>↗</span></strong>'+(p.outcome?'<small>'+esc(p.outcome)+'</small>':'')+((isClosedProject(p)?p.result:p.description)?'<small class="shared-result">'+esc(isClosedProject(p)?p.result:displayDescription(p.description))+'</small>':'')+'</button>'+(r.context?'<p class="relation-context">'+esc(r.context)+'</p>':'')+'<div class="row-actions">'+(r.draft?'<span class="draft-badge">待确认</span>':'')+actionButton('编辑关联','relation-edit',r.id)+'</div></div>';}).join('');
+    const rows=links.map(r=>{const p=byId[r[other]];return '<div class="relation-row"><button class="related-card" data-related="'+esc(p.id)+'"><strong>'+esc(p.name)+'<span>↗</span></strong>'+((isClosedProject(p)?p.result:p.description)?'<small class="shared-result">'+esc(isClosedProject(p)?p.result:displayDescription(p.description))+'</small>':'')+'</button>'+(r.context?'<p class="relation-context">'+esc(r.context)+'</p>':'')+'<div class="row-actions">'+(r.draft?'<span class="draft-badge">待确认</span>':'')+actionButton('编辑关联','relation-edit',r.id)+'</div></div>';}).join('');
     html+=section(title+' · '+links.length,rows);
   }
   return html;
@@ -643,7 +643,6 @@ function inlineRelations(pid){
       const closed = isClosedProject(project);
       const summary = closed ? project.result : displayDescription(project.description);
       return '<div class="relation-row"><button class="related-card" data-related="'+esc(project.id)+'"><strong>'+title+'<span>↗</span></strong>'+
-        (project.outcome ? '<small>'+esc(project.outcome)+'</small>' : '')+
         (summary ? '<small class="shared-result">'+esc(summary)+'</small>' : '')+'</button>'+
         inlineText('context','这项关联的说明',relation.context,{relation:relation.id,rows:2,placeholder:'可选：它与本方向有什么关系'})+
         '<div class="row-actions">'+(relation.draft ? '<button class="draft-badge" data-confirm-relation="'+esc(relation.id)+'">待确认 · 点击确认</button>' : '<span></span>')+
@@ -785,8 +784,7 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
   const statuses=Object.entries(lifecycleLabels).map(([value,label])=>'<option value="'+value+'"'+(projectLifecycle(p)===value?' selected':'')+'>'+label+'</option>').join('');
   html+='<div class="detail-project-overview" role="group" aria-label="项目概况"><div class="detail-edit-properties">'+
     '<label class="lifecycle-control"><span>项目状态</span><select data-project-lifecycle aria-label="项目状态">'+statuses+'</select></label>'+
-    '<label><span>优先级</span>'+priorityControl(p)+'</label>'+topicDirectionField(p,maintainer)+assigneeFieldMarkup(projectAssignees(p),maintainer)+
-    '<label class="free-status"><span>结果状态</span><input class="inline-input" data-inline="outcome" aria-label="结果状态" value="'+esc(p.outcome||'')+'" placeholder="自由填写"></label></div>'+
+    '<label><span>优先级</span>'+priorityControl(p)+'</label>'+topicDirectionField(p,maintainer)+assigneeFieldMarkup(projectAssignees(p),maintainer)+'</div>'+
     flowMarkup(p,{editable:maintainer})+projectTeamField(p,maintainer)+
     (maintainer||p.tagIds.length?'<div class="detail-tags">'+detailTagContents(p,maintainer)+'</div>':'')+'</div>';
   html+=lifecycleLog(p);
@@ -881,14 +879,14 @@ document.addEventListener('click',e=>{const button=e.target.closest('[data-selec
 document.addEventListener('change',e=>{if(e.target.matches('[name="recordLifecycle"]'))$('editorFields').querySelectorAll('[data-lifecycle-fields]').forEach(section=>section.hidden=!section.dataset.lifecycleFields.split(' ').includes(e.target.value));});
 function projectEditor(pid=null){
   const creatingHistory=!pid&&state.display==='results';
-  const p=byId[pid]||{name:'',kind:'project',priority:'',description:'',outcome:''};
+  const p=byId[pid]||{name:'',kind:'project',priority:'',description:''};
   const historyKind=workbench?.historyFilter()==='all'?'completed':workbench?.historyFilter()||'completed';
   const initialTeams=p.participatingTeams||[];
   const resultFields=creatingHistory?lifecycleFields(historyKind):'';
-  editor(pid?'编辑项目':creatingHistory?'添加历史记录':'新建项目',field('name','标题',p.name,'text','required maxlength="180"')+'<div class="form-grid">'+selectField('kind','呈现为',p.kind,[['project','项目'],['direction','长期方向']])+field('priority','项目优先级',p.priority,'text','list="priorities" placeholder="可留空，自由填写"')+'</div><datalist id="priorities"><option>P0</option><option>P1</option><option>P2</option></datalist>'+(creatingHistory?'':projectTeamField(p,true))+richArea('description','问题陈述',p.description,p.richText?.description)+resultFields+field('outcome','结果状态',p.outcome,'text','placeholder="自由填写，可留空"'),form=>{
+  editor(pid?'编辑项目':creatingHistory?'添加历史记录':'新建项目',field('name','标题',p.name,'text','required maxlength="180"')+'<div class="form-grid">'+selectField('kind','呈现为',p.kind,[['project','项目'],['direction','长期方向']])+field('priority','项目优先级',p.priority,'text','list="priorities" placeholder="可留空，自由填写"')+'</div><datalist id="priorities"><option>P0</option><option>P1</option><option>P2</option></datalist>'+(creatingHistory?'':projectTeamField(p,true))+richArea('description','问题陈述',p.description,p.richText?.description)+resultFields,form=>{
     const name=form.get('name').trim();if(!name)throw Error('标题不能为空');let nextId=pid;
     const ok=mutate(()=>{
-      const values=Object.fromEntries(['name','kind','priority','description','outcome'].map(k=>[k,form.get(k).trim()]));
+      const values=Object.fromEntries(['name','kind','priority','description'].map(k=>[k,form.get(k).trim()]));
       values.richText={...(p.richText||{}),description:form.get('_rich:description')||''};
       if(pid){
         Object.assign(byId[pid],values);

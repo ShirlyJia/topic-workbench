@@ -171,8 +171,6 @@
 .direction-result>button {font-size:13px;display:block;text-align:left;padding:3px 0;}
 .direction-result p {margin:5px 0;}
 .direction-result small {display:block;color:#8e8578;font-size:11px;}
-.outcome-chip {font-size:10px;color:#6c8676;background:#edf3ee;padding:2px 5px;border-radius:3px;}
-.outcome-chip.stopped {color:#9a826a;background:#f5efe7;}
 .relation-row .inline-field {margin-bottom:0;}
 .relation-row .inline-text {font-size:12px;}
 .detail-section:has(.material-row) {margin-top:18px;}
@@ -223,9 +221,6 @@
 .quick-projects>[data-project-highlight].is-active-project {padding-left:6px;padding-right:6px;}
 .project-card.is-active-project .detail-arrow {opacity:1;color:#55788f;}
 .related-card .shared-result {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
-.detail-edit-properties .free-status {flex:1;min-width:180px;}
-.free-status>span {white-space:nowrap;}
-.free-status .inline-input {font-size:12px;padding:4px 6px;min-width:100px;}
 .project-lifecycle {font-size:11px;padding:5px 7px;border:1px solid #e8e5df;border-radius:4px;color:#837b6f;white-space:nowrap;}
 .project-lifecycle:hover,.project-lifecycle:focus-visible {background:#f4f2ee;color:#4e5e67;}
 .problem-statement {padding-top:5px;}
@@ -234,7 +229,6 @@
 .problem-statement textarea {min-height:120px;line-height:1.95;}
 textarea[data-autogrow] {resize:none;overflow-y:hidden;}
 .result-editor>h3 {font-size:13px;font-weight:550;margin:0 7px 12px;}
-.outcome-chip.ended {color:#777d91;background:#f0f0f6;}
 .custom-section {position:relative;margin:22px 0 0;padding-top:14px;border-top:1px solid #efede8;}
 .custom-section-head {display:flex;gap:10px;align-items:center;}
 .custom-section-head .inline-input {font-size:13px;font-weight:550;flex:1;}
@@ -281,7 +275,6 @@ textarea[data-autogrow] {resize:none;overflow-y:hidden;}
 }
 @media(max-width:760px){
   .comment-entry header>button,.custom-section .row-delete{opacity:1;}
-  .detail-edit-properties .free-status{min-width:165px;}
   .project-lifecycle{margin-left:auto;}
 }
 @media(prefers-reduced-motion:reduce){.detail-panel,.gather-panel .project-card{animation:none;}}
