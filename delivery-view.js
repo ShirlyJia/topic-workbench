@@ -1,4 +1,4 @@
-import {deliveryState, deliveryCases, todayDate} from './delivery-model.js';
+import {deliveryState, deliveryCases, todayDate, isDeliveryDate} from './delivery-model.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const eventLabels = {baseline:'已确认日期首次留档',confirmed:'确认预计完成日期',reconfirmed:'重新确认预计完成日期',rescheduled:'延后交付',advanced:'提前交付',corrected:'更正日期',withdrawn:'撤销日期确认',overdue:'发现交付逾期',delivered:'记录已交付',reopened:'恢复跟进',removed:'移除计划',projectClosed:'项目结束',projectReopened:'项目恢复跟进',projectDeleted:'项目删除',undo:'撤销调整',restored:'恢复计划'};
@@ -38,6 +38,37 @@ function orderedPlans(project,today) {
   return (project.planNodes||[]).map(node=>({node,state:deliveryState(project,node,{today})}))
     .filter(item=>item.state.date||item.node.targetDate)
     .sort((a,b)=>(rank[a.state.kind]??7)-(rank[b.state.kind]??7)||Number(!!b.node.focus)-Number(!!a.node.focus)||(a.state.date||a.node.targetDate).localeCompare(b.state.date||b.node.targetDate));
+}
+
+// Follow the same order and "passed" boundary as the project flow editor.
+// Calendar order can differ when stages overlap or a milestone slips.
+function boardFlowDate(project) {
+  const {nodes=[],currentId}=project.flow||{};
+  if (!nodes.length || project.planNodes?.some(node=>isDeliveryDate(node.estimatedDate))) return null;
+  const current=nodes.findIndex(node=>node.id===currentId);
+  let previous=null;
+  for (const [index,node] of nodes.entries()) {
+    if (!isDeliveryDate(node.estimatedDate)) continue;
+    if (index<current) {
+      previous=node;
+      continue;
+    }
+    const label=current<0?'流程节点':index===current?'当前节点':'后续节点';
+    return {node,label};
+  }
+  return previous && {node:previous,label:'此前节点'};
+}
+
+// A flow hint belongs only on the board. It must not produce a delivery
+// summary, a link to a nonexistent plan, or an overdue event.
+export function boardDateMarkup(project,{today,compact=false,owner=''}={}) {
+  const ownerHTML=compact&&owner?'<span class="board-ledger-owner" title="'+esc(owner)+'">'+esc(owner)+'</span>':'';
+  const hint=boardFlowDate(project);
+  if (!hint) return deliveryCardMarkup(project,{today,compact})||ownerHTML;
+  const {node,label}=hint,title=label+' · '+node.title+' · '+node.estimatedDate;
+  return '<div class="'+(compact?'board-plan-summary':'delivery-card-date')+' flow-date-summary">'+
+    '<span class="flow-date-hint" title="'+esc(title)+'">'+label+dateHTML(node.estimatedDate)+
+    '<span class="flow-date-name">· '+esc(node.title)+'</span></span>'+ownerHTML+'</div>';
 }
 
 /** One date summary per project; overdue work takes precedence over a manually focused plan. */

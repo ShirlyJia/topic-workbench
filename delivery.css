@@ -13,6 +13,11 @@
 .delivery-card-context{display:flex;align-items:center;gap:7px;color:#9a9389;font-size:10px;margin-top:5px;min-width:0}
 .delivery-card-context>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:63%}.delivery-other-count{margin-left:auto;white-space:nowrap}
 .delivery-tone-overdue.delivery-card-date{border-top-color:#edd4cd}.delivery-tone-overdue.delivery-card-date time{color:#a84b3f}
+/* Node dates are informational. Scoped ink also covers the global time style. */
+.delivery-card-date.flow-date-summary{margin-top:8px;padding-top:0;border:0}
+.flow-date-hint{--date-ink:#73777b;display:flex;align-items:baseline;gap:5px;min-width:0;max-width:100%;color:var(--date-ink);font-size:11px;line-height:1.5;white-space:nowrap}
+.flow-date-summary .flow-date-hint time{font-size:12px;font-weight:500}
+.flow-date-name{overflow:hidden;text-overflow:ellipsis}
 .delivery-plan{margin:10px 0 6px;padding:12px;border:1px solid var(--delivery-line);border-radius:5px;background:#fff;font-variant-numeric:tabular-nums}
 .delivery-plan-date{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .delivery-plan-date>div{min-width:0}.delivery-eyebrow{display:block;color:#8d877d;font-size:10px;line-height:1.5;margin-bottom:3px}

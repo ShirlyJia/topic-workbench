@@ -4,7 +4,7 @@ import {DEFAULT_HISTORY_FILTER,resultsTimelineMarkup} from './results-timeline.j
 import {mountRichEditors, flushRichEditors, destroyRichEditors} from './rich-text.js?v=20261030-card-preview';
 import {colorPickerMarkup,colorChoices} from './color-presets.js';
 import {deliveryCases,todayDate} from './delivery-model.js';
-import {deliveryCardMarkup,deliveryPageMarkup} from './delivery-view.js';
+import {boardDateMarkup,deliveryPageMarkup} from './delivery-view.js';
 import {displayPriority,visibleNodes} from './presentation.js';
 import {parentProjectRows} from './child-projects.js';
 import {setProjectClosed} from './project-flow.js';
@@ -143,7 +143,7 @@ export function createWorkbenchViews(api) {
     const id=esc(board.id),pid=esc(project.id),name=esc(project.name),priority=displayPriority(project);
     const frozen=projectLifecycle(project)==='frozen',emphasized=board.emphasisIds.includes(project.id);
     const nodes=visibleNodes(project),owner=nodes.find(node=>node.focus&&node.owner)?.owner||nodes.find(node=>node.owner)?.owner;
-    const plan=deliveryCardMarkup(project,{today,compact:true})||(owner?'<span class="board-ledger-owner" title="'+esc(owner)+'">'+esc(owner)+'</span>':'');
+    const plan=boardDateMarkup(project,{today,compact:true,owner});
     const context=board.contexts?.[project.id]||'',note=esc(context.trim());
     const parents=parentProjectRows(project.id,state);
     const parentLabel=parents.length?'所属主项目：'+parents.map(({project,draft})=>project.name+(draft?'（待确认）':'')).join('、'):'';

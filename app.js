@@ -27,7 +27,7 @@ import {flowMarkup, mountProjectFlow} from './project-flow-view.js';
 import {projectTeamField, setProjectTeams} from './project-teams.js';
 import {relationPickerMarkup,mountRelationPicker} from './relation-picker.js';
 import {reconcileDelivery, recordDeliveryLifecycle, deliveryCases, isDeliveryDate, todayDate} from './delivery-model.js';
-import {deliveryCardMarkup, deliveryPlanMarkup} from './delivery-view.js';
+import {boardDateMarkup, deliveryCardMarkup, deliveryPlanMarkup} from './delivery-view.js';
 import {createDeliveryController} from './delivery-controller.js?v=20261030-dates';
 import {previewDeliveryUndo} from './delivery-undo.js';
 import {boardChanges,reverseChanges} from './board-changes.js?v=20261218-1';
@@ -197,7 +197,7 @@ function cardMarkup(p,{instance,showCategoryTags}){
   return childBadgeMarkup(children.length,p.id,{expandable,expanded})+(eyebrow||instance?.focus?'<div class="card-eyebrow">'+eyebrow+(instance?.focus?'<span class="focus-mark">★ 本处重点</span>':'')+'</div>':'')+'<div class="card-heading">'+pageIcon+'<h3 class="card-title">'+esc(p.name)+'</h3>'+actions+'<button class="detail-arrow" data-open="'+esc(p.id)+'" aria-label="查看'+esc(p.name)+'详情">↗</button></div>'+
   parentCardMarkup(p.id,state,{preferredParent:focusedDirection?.rows.find(row=>row.project.id===p.id)?.parent.id})+'<div class="card-tags">'+priorityControl(p,true)+(instance||mobile()?cardTopicDirection(p):'')+assigneeListMarkup(projectAssignees(p))+categoryTags+'</div>'+
   (p.description?'<p class="card-note">'+esc(displayDescription(p.description))+'</p>':'')+
-  deliveryCardMarkup(p)+(node?.owner&&!node.targetDate&&!node.estimatedDate?'<div class="card-footer">'+esc(node.owner)+'</div>':'')+
+  boardDateMarkup(p)+(node?.owner&&!node.targetDate&&!node.estimatedDate?'<div class="card-footer">'+esc(node.owner)+'</div>':'')+
   ((projectInstances(p.id).length>1||instance?.context)?'<div class="card-reference">'+(projectInstances(p.id).length>1?'<span>'+projectInstances(p.id).length+' 处引用</span>':'')+(instance?.context?'<span title="'+esc(instance.context)+'">有本处备注</span>':'')+'</div>':'')+(expanded?childTreeMarkup(children):'');
 }
 function cardElement(p,instance=null,{showCategoryTags=!instance}={}){const el=document.createElement('article');el.className='project-card'+(p.kind==='direction'?' direction-card':'')+(projectLifecycle(p)==='frozen'?' lifecycle-frozen':'');el.dataset.pid=p.id;el.tabIndex=0;el.setAttribute('aria-label',p.name+'，按回车查看详情');if(instance){el.dataset.instance=instance.id;el.style.left=instance.x+'px';el.style.top=instance.y+'px';}el.innerHTML=cardMarkup(p,{instance,showCategoryTags});if(!canMaintain())el.querySelectorAll('[data-priority-editor]').forEach(control=>control.disabled=true);el.addEventListener('click',e=>{
