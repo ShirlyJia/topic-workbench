@@ -1,6 +1,19 @@
 /* More breathing room around controls and documents; canvas coordinates stay intact. */
 .sidebar {padding-left:10px;padding-right:10px;}
-.sidebar-head {gap:10px;margin-bottom:28px;}
+.sidebar-head {flex:none;gap:10px;margin-bottom:28px;}
+.sidebar-pages {min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:-5px;padding:5px;}
+.sidebar-handbook {
+  display:flex;align-items:center;align-self:flex-start;flex:none;gap:9px;
+  margin-top:auto;padding:9px;min-height:36px;border-radius:6px;
+  color:var(--muted);font-size:12px;white-space:nowrap;
+}
+.sidebar-handbook:is(:hover,:focus-visible) {background:#ededeb;color:var(--ink);text-decoration:none;}
+@media (hover:hover) and (min-width:761px) {
+  .sidebar-handbook:not(:hover,:focus-visible) span {display:none;}
+}
+@media (hover:none), (max-width:760px) {
+  .sidebar-handbook {min-height:44px;margin-bottom:env(safe-area-inset-bottom,0px);}
+}
 .sidebar-section {margin-bottom:28px;}
 .sidebar-label {padding-bottom:10px;}
 .sidebar-item {min-height:38px;padding:8px 10px;gap:10px;}
