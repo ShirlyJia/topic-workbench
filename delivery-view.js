@@ -64,7 +64,7 @@ function boardFlowDate(project) {
 export function boardDateMarkup(project,{today,compact=false,owner=''}={}) {
   const ownerHTML=compact&&owner?'<span class="board-ledger-owner" title="'+esc(owner)+'">'+esc(owner)+'</span>':'';
   const hint=boardFlowDate(project);
-  if (!hint) return deliveryCardMarkup(project,{today,compact})||ownerHTML;
+  if (!hint) return deliveryCardMarkup(project,{today,compact,countdownOnHover:true})||ownerHTML;
   const {node,label}=hint,title=label+' · '+node.title+' · '+node.estimatedDate;
   return '<div class="'+(compact?'board-plan-summary':'delivery-card-date')+' flow-date-summary">'+
     '<span class="flow-date-hint" title="'+esc(title)+'">'+label+dateHTML(node.estimatedDate)+
@@ -72,7 +72,7 @@ export function boardDateMarkup(project,{today,compact=false,owner=''}={}) {
 }
 
 /** One date summary per project; overdue work takes precedence over a manually focused plan. */
-export function deliveryCardMarkup(project,{today=todayDate(),compact=false}={}) {
+export function deliveryCardMarkup(project,{today=todayDate(),compact=false,countdownOnHover=false}={}) {
   const rows=orderedPlans(project,today);if(!rows.length)return '';
   const {node,state}=rows[0],confirmedDate=state.date||node.estimatedDate||'',date=confirmedDate||node.targetDate;
   const dateLabel=confirmedDate?'预计完成日期':'期望日期',status=confirmedDate?label(state,today,node):'期望';
@@ -83,8 +83,10 @@ export function deliveryCardMarkup(project,{today=todayDate(),compact=false}={})
       dateHTML(date)+(short?'<span class="board-plan-status'+(state.kind==='overdue'?' overdue':'')+'">'+esc(short)+'</span>':'')+
       (node.owner?'<span class="board-ledger-owner" title="'+esc(node.owner)+'">'+esc(node.owner)+'</span>':'')+'</div>';
   }
+  const hoverOnly=countdownOnHover&&state.kind==='scheduled'&&state.calendarComplete&&state.remainingWorkdays>0;
+  const badge=hoverOnly?'':'<span class="delivery-state">'+esc(status)+'</span>';
   return '<div class="delivery-card-date delivery-tone-'+tone(state,today)+'" aria-label="'+esc(dateLabel+' '+date+' '+status)+'">'+
-    '<div class="delivery-card-date-main"><span class="delivery-calendar" aria-hidden="true">▣</span><span class="delivery-date-label">'+dateLabel+'</span>'+dateHTML(date)+'<span class="delivery-state">'+esc(status)+'</span></div>'+
+    '<div class="delivery-card-date-main"'+(hoverOnly?' title="'+esc(status)+'"':'')+'><span class="delivery-calendar" aria-hidden="true">▣</span><span class="delivery-date-label">'+dateLabel+'</span>'+dateHTML(date)+badge+'</div>'+
     ((node.title||node.owner||rows.length>1)?'<div class="delivery-card-context">'+(node.title?'<span>'+esc(node.title)+'</span>':'')+(node.owner?'<span>'+esc(node.owner)+'</span>':'')+(rows.length>1?'<span class="delivery-other-count">另 '+(rows.length-1)+' 项计划</span>':'')+'</div>':'')+'</div>';
 }
 
