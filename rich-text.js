@@ -1,8 +1,8 @@
 /** Small shared editor. Rich HTML is optional; plain text stays available to cards/search. */
 import {safeImageWidth,mountImageResize} from './rich-image-resize.js';
 import {colorChoices} from './color-presets.js';
-import {richToolbarMarkup,copyRichStyles,mountRichFormatting} from './rich-formatting.js?v=20261123-inline-citations';
-import {createRichHistory,textSelection,restoreTextSelection} from './rich-history.js?v=20261117-full-editor';
+import {richToolbarMarkup,copyRichStyles,mountRichFormatting,formatRows,inlineStates,inlineCommands} from './rich-formatting.js?v=20261222-rich-edit';
+import {createRichHistory,textSelection,restoreTextSelection} from './rich-history.js?v=20261222-rich-edit';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const supportedImages = /^image\/(png|jpeg|webp|gif)$/i;
 const imageData = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/i;
@@ -364,7 +364,7 @@ function convertTaskItems(editor,list,enabled) {
 function toggleTaskList(editor) {
   let list=currentList(editor);
   if(list?.dataset.richList==='task'){convertTaskItems(editor,list,false);return;}
-  if(!list||list.tagName!=='UL'){document.execCommand('insertUnorderedList');list=currentList(editor);}
+  if(!list||list.tagName!=='UL'){if(!formatRows(editor,'ul'))document.execCommand('insertUnorderedList');list=currentList(editor);}
   if(list)convertTaskItems(editor,list,true);
 }
 function editorRange(editor) {
@@ -372,9 +372,13 @@ function editorRange(editor) {
   return selection?.rangeCount && editor.contains(selection.anchorNode) && editor.contains(selection.focusNode) ? selection.getRangeAt(0).cloneRange() : null;
 }
 function selectRange(editor, range) {
-  editor.focus({preventScroll:true});
+  if(document.activeElement!==editor)editor.focus({preventScroll:true});
   const selection = window.getSelection();
   if (!range || !editor.contains(range.startContainer) || !editor.contains(range.endContainer)) { range = document.createRange(); range.selectNodeContents(editor); range.collapse(false); }
+  // Replacing an identical caret clears the browser's pending typing styles.
+  const live=selection.rangeCount&&selection.getRangeAt(0);
+  if(live&&live.startContainer===range.startContainer&&live.startOffset===range.startOffset&&
+      live.endContainer===range.endContainer&&live.endOffset===range.endOffset)return;
   selection.removeAllRanges(); selection.addRange(range);
 }
 function updateImageTools(editor) {
@@ -458,18 +462,29 @@ export function mountRichEditors(root, {onChange, onError, onCommit} = {}) {
     state.message = message;
     state.resize=mountImageResize(editor,{getImage:()=>state.image,notify:()=>notify(editor),message,signal:controller.signal});
     const colorTrigger=wrapper.querySelector('[data-rich-command="foreColor"]');
-    const remember = () => {
-      const range = editorRange(editor);if(range)state.range=range;state.history?.remember();
+    const typeIcon=wrapper.querySelector('.rich-type-icon');
+    const updateToolbar = () => {
+      const range=editorRange(editor);if(!range)return;
+      state.range=range;
       if(range&&colorTrigger){const color=safeTextColor(document.queryCommandValue('foreColor'))||defaultTextColor;colorTrigger.style.setProperty('--rich-text-color',color);const highlight=safeTextColor(document.queryCommandValue('hiliteColor'))||'#f7d86b';wrapper.querySelector('[data-rich-command=highlight]')?.style.setProperty('--rich-highlight-color',highlight);}
-      if(range){
-        const inTasks=currentList(editor)?.dataset.richList==='task';
-        for(const command of ['bold','italic','underline','strikeThrough','insertOrderedList','insertUnorderedList','taskList','blockquote']){
-          const button=wrapper.querySelector('[data-rich-command="'+command+'"]');
-          const pressed=command==='taskList'?inTasks:command==='blockquote'?document.queryCommandValue('formatBlock')==='blockquote':command==='insertUnorderedList'&&inTasks?false:document.queryCommandState(command);
-          button?.setAttribute('aria-pressed',String(Boolean(pressed)));
-        }
+      const states=inlineStates(editor,range);
+      state.block=states.block;
+      const icon=/^h[123]$/.test(state.block)?state.block.toUpperCase():'Aa';
+      if(typeIcon.textContent!==icon)typeIcon.textContent=icon;
+      const inTasks=currentList(editor)?.dataset.richList==='task';
+      states.taskList=inTasks;
+      states.blockquote=state.block==='blockquote';
+      if(inTasks)states.insertUnorderedList=false;
+      for(const command of [...inlineCommands,'insertOrderedList','insertUnorderedList','taskList','blockquote']){
+        const button=wrapper.querySelector('[data-rich-command="'+command+'"]');
+        const pressed=states[command]??document.queryCommandState(command);
+        button?.setAttribute('aria-pressed',String(pressed));
       }
     };
+    const remember=()=>{updateToolbar();state.history?.remember();};
+    listen(document,'selectionchange',()=>{
+      if(state.editing&&document.activeElement===editor&&!state.composing&&!state.transactionDepth)updateToolbar();
+    });
     const setEditing=(editing,{restoreFocus=true}={})=>{
       if(!editing){
         if(!flushRichEditors(wrapper)||onCommit?.(editor)===false)return;
@@ -540,6 +555,11 @@ export function mountRichEditors(root, {onChange, onError, onCommit} = {}) {
         else return;
       }
       if(!state.composing&&(event.metaKey||event.ctrlKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();if(!state.pending)state.history[event.key.toLowerCase()==='y'||event.shiftKey?'redo':'undo']();remember();return;}
+      if(!event.defaultPrevented&&!state.composing&&!event.isComposing&&(event.metaKey||event.ctrlKey)){
+        const key=event.key.toLowerCase(),digit=event.code.replace(/^Digit/,'');
+        const action=event.altKey?null:event.shiftKey?({'7':'insertOrderedList','8':'insertUnorderedList'})[digit]:({b:'bold',i:'italic',u:'underline'})[key];
+        if(action){event.preventDefault();remember();runCommand(action);return;}
+      }
       if(!state.composing&&event.key==='Enter'&&!event.shiftKey&&window.getSelection()?.isCollapsed){
         const item=taskItem(editor,window.getSelection()?.anchorNode);
         if(item&&!item.textContent.trim()&&!item.querySelector('img')){
@@ -571,22 +591,38 @@ export function mountRichEditors(root, {onChange, onError, onCommit} = {}) {
       if(externalImage)message('网页图片请复制图片本身后粘贴，或拖入本地图片。',true);
     });
     listen(wrapper.querySelector('.rich-toolbar'),'mousedown',event=>{if(event.target.closest('button')){remember();event.preventDefault();}});
-    listen(wrapper,'click',event=>{
-      const command=event.target.closest('[data-rich-command]')?.dataset.richCommand;if(!command)return;event.preventDefault();event.stopPropagation();
+    function runCommand(command){
+      if(!state.editing||state.composing)return;
       if(command==='undo'||command==='redo'){if(!state.pending&&!state.composing)state.history[command]();remember();return;}
       if(formatting.handle(command))return;
       if(command==='removeImage'){if(state.image){const range=document.createRange();range.selectNode(state.image);selectRange(editor,range);edit(editor,()=>document.execCommand('delete'));state.image=null;updateImageTools(editor);}return;}
       if(command==='resetImageSize'){state.resize.reset();return;}
       selectRange(editor,state.range);
+      if(inlineCommands.includes(command)&&window.getSelection().isCollapsed){
+        // This only changes how the next characters will be typed. Do not
+        // autosave or create an undo entry until content actually changes.
+        state.history.boundary();document.execCommand(command);updateToolbar();return;
+      }
       edit(editor,()=>{
-        if(command==='heading')document.execCommand('formatBlock',false,'h3');
+        if(inlineCommands.includes(command)){
+          const mixed=inlineStates(editor,editorRange(editor))[command]==='mixed';
+          document.execCommand(command);
+          // Chromium toggles based on the first character in a mixed range.
+          if(mixed&&!document.queryCommandState(command))document.execCommand(command);
+        }
         else if(command==='blockquote')document.execCommand('formatBlock',false,document.queryCommandValue('formatBlock')==='blockquote'?'p':'blockquote');
         else if(command==='taskList'){toggleTaskList(editor);notify(editor);}
         else if(['insertOrderedList','insertUnorderedList'].includes(command)&&currentList(editor)?.dataset.richList==='task'){
           if(command==='insertOrderedList')document.execCommand(command);else convertTaskItems(editor,currentList(editor),false);
+        }else if(command==='insertUnorderedList'||command==='insertOrderedList'){
+          if(!formatRows(editor,command==='insertUnorderedList'?'ul':'ol'))document.execCommand(command);
         }else document.execCommand(command,false,null);
       });
       remember();
+    }
+    listen(wrapper,'click',event=>{
+      const button=event.target.closest('[data-rich-command]');if(!button)return;
+      event.preventDefault();event.stopPropagation();runCommand(button.dataset.richCommand);
     });
     syncTaskControls(editor);updateEmpty(editor);
     state.history=createRichHistory(editor,{read:()=>readRichEditor(editor).html,restore:html=>{state.range=null;state.image=null;state.nextFontSize=null;editor.innerHTML=richHTML(html,'',{mentions:editor.hasAttribute('data-rich-mentions')});syncTaskControls(editor);updateEmpty(editor);updateImageTools(editor);notify(editor);},onState:availability=>{for(const name of ['undo','redo'])wrapper.querySelector('[data-rich-command="'+name+'"]').disabled=!availability[name];}});

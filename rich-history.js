@@ -1,23 +1,53 @@
-/** Per-field undo, including DOM operations such as tables, tasks and image resizing. */
+// A text offset alone cannot distinguish the end of one line from the start
+// of the next (or several empty lines). Keep paths, never detached DOM nodes.
+function boundary(editor,node,offset){
+  const path=[],type=node.nodeType;
+  while(node!==editor){
+    path.push(Array.prototype.indexOf.call(node.parentNode.childNodes,node));
+    node=node.parentNode;
+  }
+  return {path:path.reverse(),type,offset};
+}
+function resolve(editor,point,index){
+  if(!point)return null;
+  const node=point.path.reduce((parent,i)=>parent?.childNodes[i],editor);
+  if(node?.nodeType!==point.type||point.offset>(node.length??node.childNodes.length))return null;
+  const prefix=document.createRange();prefix.selectNodeContents(editor);prefix.setEnd(node,point.offset);
+  return prefix.toString().length===index?[node,point.offset]:null;
+}
 export function textSelection(editor) {
-  const range=window.getSelection()?.rangeCount?window.getSelection().getRangeAt(0):null;
+  const selection=window.getSelection(),range=selection?.rangeCount?selection.getRangeAt(0):null;
   if(!range||!editor.contains(range.commonAncestorContainer))return null;
   const prefix=document.createRange();prefix.selectNodeContents(editor);prefix.setEnd(range.startContainer,range.startOffset);
-  return {start:prefix.toString().length,end:prefix.toString().length+range.toString().length};
+  const start=prefix.toString().length,from=boundary(editor,range.startContainer,range.startOffset);
+  return {start,end:start+range.toString().length,from,
+    to:range.collapsed?from:boundary(editor,range.endContainer,range.endOffset),
+    backward:!range.collapsed&&selection.anchorNode===range.endContainer&&selection.anchorOffset===range.endOffset};
 }
 export function restoreTextSelection(editor,bookmark) {
   const range=document.createRange();range.selectNodeContents(editor);range.collapse(false);
   if(bookmark){
-    const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);let offset=0,start=null,end=null;
-    while(walker.nextNode()){
-      const node=walker.currentNode,length=node.nodeValue.length;
-      if(!start&&bookmark.start<=offset+length)start=[node,Math.max(0,bookmark.start-offset)];
-      if(bookmark.end<=offset+length){end=[node,Math.max(0,bookmark.end-offset)];break;}offset+=length;
+    // Normalization (e.g. replacing a font tag or decorating a link) may
+    // change the path. Fall back to the same side of the text boundary.
+    function locate(point,index){
+      const exact=resolve(editor,point,index);if(exact)return exact;
+      const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);
+      let offset=0,last;
+      while(walker.nextNode()){
+        const node=walker.currentNode;
+        if(index<offset+node.length||(index===offset+node.length&&point?.offset!==0))return [node,index-offset];
+        offset+=node.length;last=node;
+      }
+      return last?[last,last.length]:null;
     }
+    const start=locate(bookmark.from,bookmark.start),end=bookmark.to===bookmark.from&&bookmark.start===bookmark.end?start:locate(bookmark.to,bookmark.end);
     if(start){range.setStart(...start);if(end)range.setEnd(...end);else range.collapse(true);}
   }
-  editor.focus({preventScroll:true});const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+  editor.focus({preventScroll:true});const selection=window.getSelection();
+  if(bookmark?.backward)selection.setBaseAndExtent(range.endContainer,range.endOffset,range.startContainer,range.startOffset);
+  else{selection.removeAllRanges();selection.addRange(range);}
 }
+/** Per-field undo, including DOM operations such as tables, tasks and image resizing. */
 export function createRichHistory(editor,{read,restore,onState}) {
   let entries=[],index=0,depth=0,lastKind='',lastAt=0,restoring=false;
   const snapshot=()=>({html:read(),selection:textSelection(editor)});

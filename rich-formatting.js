@@ -1,4 +1,4 @@
-import {restoreTextSelection,textSelection} from './rich-history.js?v=20261117-full-editor';
+import {restoreTextSelection,textSelection} from './rich-history.js?v=20261222-rich-edit';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=content=>`<svg viewBox="0 0 24 24" aria-hidden="true">${content}</svg>`;
 const icons={
@@ -19,16 +19,18 @@ const icons={
   emoji:icon('<circle cx="12" cy="12" r="9"/><path d="M8 9h.01M16 9h.01M7 14a5 5 0 0 0 10 0"/>'),
   highlight:icon('<path d="m10 3 8 8-7 7-8-8 7-7Zm-6 9-2 6h6m5-12 5 5"/><path d="M3 22h18" style="stroke:var(--rich-highlight-color,#f7d86b);stroke-width:3"/>')
 };
-const tool=(command,title,label,menu=false)=>`<button type="button" data-rich-command="${command}" title="${title}" aria-label="${title}"${menu?' aria-haspopup="menu" aria-expanded="false"':''}>${label}</button>`;
+const shortcuts={bold:'B',italic:'I',underline:'U',insertOrderedList:'Shift 7',insertUnorderedList:'Shift 8'};
+const tool=(command,title,label,menu=false)=>`<button type="button" data-rich-command="${command}" title="${title}${shortcuts[command]?'（⌘/Ctrl '+shortcuts[command]+'）':''}" aria-label="${title}"${menu?' aria-haspopup="menu" aria-expanded="false"':''}>${label}</button>`;
 const separator='<span class="rich-tool-separator" aria-hidden="true"></span>';
 const chevron='<span class="rich-color-chevron" aria-hidden="true">⌄</span>';
 export function richToolbarMarkup(){
-  return tool('undo','撤销（⌘/Ctrl Z）',icons.undo)+tool('redo','重做（⌘/Ctrl Shift Z）',icons.redo)+tool('formatPainter','格式刷',icons.brush)+separator+
-    tool('textStyle','文字样式','<span class="rich-type-icon">Aa</span>'+chevron,true)+
+  return tool('textStyle','文字样式','<span class="rich-type-icon">Aa</span>'+chevron,true)+separator+
+    tool('bold','加粗','<b>B</b>')+tool('italic','斜体','<i>I</i>')+tool('underline','下划线','<u>U</u>')+tool('strikeThrough','删除线','<s>S</s>')+separator+
+    tool('insertUnorderedList','项目符号',icons.bullets)+tool('insertOrderedList','编号列表',icons.ordered)+tool('taskList','任务列表',icons.task)+separator+
+    tool('undo','撤销（⌘/Ctrl Z）',icons.undo)+tool('redo','重做（⌘/Ctrl Shift Z）',icons.redo)+tool('formatPainter','格式刷',icons.brush)+separator+
     tool('foreColor','文字颜色','<span class="rich-color-letter" aria-hidden="true">A</span>'+chevron,true)+
     tool('highlight','文字高亮',icons.highlight+chevron,true)+separator+
-    tool('bold','加粗','<b>B</b>')+tool('italic','斜体','<i>I</i>')+tool('underline','下划线','<u>U</u>')+tool('strikeThrough','删除线','<s>S</s>')+separator+
-    tool('alignment','对齐方式',icons.align+chevron,true)+tool('insertOrderedList','编号列表',icons.ordered)+tool('insertUnorderedList','项目符号',icons.bullets)+tool('taskList','任务列表',icons.task)+tool('blockquote','引用',icons.quote)+tool('indentation','缩进',icons.indent+chevron,true)+separator+
+    tool('alignment','对齐方式',icons.align+chevron,true)+tool('blockquote','引用',icons.quote)+tool('indentation','缩进',icons.indent+chevron,true)+separator+
     tool('divider','分隔线',icons.divider)+tool('table','表格',icons.table,true)+tool('image','插入图片',icons.image)+tool('link','链接',icons.link,true)+tool('code','代码',icons.code,true)+tool('emoji','表情',icons.emoji,true);
 }
 const fonts={default:'',sans:'Arial, "Microsoft YaHei", sans-serif',serif:'Georgia, SimSun, serif',mono:'ui-monospace, SFMono-Regular, Consolas, monospace'};
@@ -47,9 +49,135 @@ export function copyRichStyles(source,target,safeColor){
   if(font)target.style.fontFamily=font;if(size)target.style.fontSize=size;
   if(/^(left|center|right|justify)$/.test(style.textAlign||source.getAttribute('align')||''))target.style.textAlign=style.textAlign||source.getAttribute('align');
   if(/^(bold|[6-9]00)$/.test(style.fontWeight))target.style.fontWeight='700';
+  else if(/^(normal|400)$/.test(style.fontWeight))target.style.fontWeight='normal';
   if(style.fontStyle==='italic')target.style.fontStyle='italic';
   const decoration=(style.textDecorationLine||style.textDecoration||'').split(/\s+/).filter(v=>['underline','line-through'].includes(v));if(decoration.length)target.style.textDecorationLine=decoration.join(' ');
   if(/^(P|DIV|H[123]|LI|PRE|BLOCKQUOTE)$/.test(target.tagName)&&/^\d+(?:\.\d+)?px$/.test(style.marginLeft)){const value=Number.parseFloat(style.marginLeft);if(value>0&&value<=320)target.style.marginLeft=value+'px';}
+}
+export const inlineCommands=['bold','italic','underline','strikeThrough'];
+export function inlineStates(editor,range){
+  const states=Object.fromEntries(inlineCommands.map(name=>[name,document.queryCommandState(name)]));
+  states.block=(document.queryCommandValue('formatBlock')||'p').toLowerCase().replace(/^div$/,'p');
+  if(!range||range.collapsed||range.commonAncestorContainer.nodeType===Node.TEXT_NODE)return states;
+  // queryCommandState can report just the first run. Compare the selected
+  // runs, including underline / strike inherited visually from an ancestor.
+  const walker=document.createTreeWalker(range.commonAncestorContainer,NodeFilter.SHOW_TEXT);
+  let first=true;
+  while(walker.nextNode()){
+    const node=walker.currentNode;
+    if(!node.length||!range.intersectsNode(node)||(node===range.startContainer&&range.startOffset===node.length)||
+       (node===range.endContainer&&!range.endOffset)||node.parentElement.closest('[contenteditable=false]'))continue;
+    const style=getComputedStyle(node.parentElement);
+    const block=node.parentElement.closest('h1,h2,h3,blockquote,pre')?.localName||'p';
+    states.block=first||states.block===block?block:'mixed';
+    const run={bold:Number(style.fontWeight)>=600,italic:style.fontStyle==='italic',underline:false,strikeThrough:false};
+    for(let el=node.parentElement;el&&el!==editor;el=el.parentElement){
+      const lines=getComputedStyle(el).textDecorationLine;
+      if(lines.includes('underline'))run.underline=true;
+      if(lines.includes('line-through'))run.strikeThrough=true;
+    }
+    for(const name of inlineCommands)states[name]=(first||states[name]===run[name])?run[name]:'mixed';
+    first=false;
+  }
+  return states;
+}
+
+// Pasted lines sometimes share one paragraph. Keep their text nodes so the
+// selection, links and inline marks still refer to the same content.
+function splitLines(row){
+  if(!row.querySelector(':scope > br:not(:last-child)'))return [row];
+  const lines=[row.cloneNode(false)];
+  for(const child of [...row.childNodes]){
+    if(child.nodeName==='BR'&&child.nextSibling){
+      if(!lines.at(-1).hasChildNodes())lines.at(-1).append(child);
+      lines.push(row.cloneNode(false));
+    }else lines.at(-1).append(child);
+  }
+  row.replaceWith(...lines);
+  return lines;
+}
+
+// Native formatBlock can merge several paragraphs into one heading, and
+// insertList can put a list inside a <p> which is split on reload. Move the
+// original inline nodes for ordinary rows. Leave complex blocks to the browser.
+export function formatRows(editor,target){
+  const selection=window.getSelection();
+  if(!selection.rangeCount)return false;
+  const range=selection.getRangeAt(0);
+  if(!editor.contains(range.commonAncestorContainer))return false;
+  const selector='p,div,h1,h2,h3,li';
+  const {startContainer,startOffset,endContainer,endOffset,collapsed}=range;
+  const start=startContainer.nodeType===Node.TEXT_NODE?startContainer.parentElement:startContainer;
+  const row=start===editor||start.matches('ul,ol')?start.childNodes[startOffset]:start.closest(selector);
+  if(!row?.matches?.(selector)||!editor.contains(row)||row===editor)return false;
+  const parent=row.parentElement,list=parent.matches('ul,ol')?parent:null;
+  if(list?.dataset.richList==='task'||(!range.collapsed&&!parent.contains(range.endContainer)))return false;
+  let rows=collapsed?[row]:[...parent.childNodes].filter(node=>range.intersectsNode(node));
+  if(!rows.length||rows.some(node=>!node.matches?.(list?'li':'p,div,h1,h2,h3')||
+     node.querySelector('div,p,h1,h2,h3,ul,ol,pre,table,blockquote,hr,figure')))return false;
+  const backward=!collapsed&&selection.anchorNode===endContainer&&selection.anchorOffset===endOffset;
+  const typing=collapsed?inlineCommands.filter(name=>document.queryCommandState(name)&&
+    !(name==='bold'&&row.matches('h1,h2,h3'))):[];
+  if(!list&&startContainer.nodeType===Node.TEXT_NODE&&endContainer.nodeType===Node.TEXT_NODE&&
+     rows.some(node=>node.querySelector(':scope > br:not(:last-child)'))){
+    rows=rows.flatMap(splitLines);
+    range.setStart(startContainer,startOffset);range.setEnd(endContainer,endOffset);
+    rows=rows.filter(node=>range.intersectsNode(node));
+  }
+  // A drag ending at the next line's start doesn't select that line.
+  if(rows.length>1&&rows.at(-1).contains(range.endContainer)){
+    const tail=range.cloneRange();tail.setStart(rows.at(-1),0);
+    if(!tail.toString()&&!tail.cloneContents().querySelector('img,br'))rows.pop();
+  }
+  if(list&&target==='p')return true;
+  if(list?.localName===target)target='p';
+  const asList=target==='ul'||target==='ol';
+  const output=document.createDocumentFragment(),nextList=asList?document.createElement(target):null;
+  if(nextList)output.append(nextList);
+  const after=rows.at(-1).nextSibling;
+  const mapped=new Map();
+  for(const node of rows){
+    const next=document.createElement(nextList?'li':target);
+    if(node.style.cssText)next.style.cssText=node.style.cssText;
+    next.append(...node.childNodes);
+    // Explicit pasted sizes would otherwise override the chosen heading.
+    if(!asList&&(target!=='p'||node.matches('h1,h2,h3'))){
+      for(const el of [next,...next.querySelectorAll('[style*="font-size"]')]){
+        if(el.style.fontSize)el.style.removeProperty('font-size');
+        if(!el.style.cssText)el.removeAttribute('style');
+      }
+    }
+    mapped.set(node,next);(nextList||output).append(next);node.remove();
+  }
+  if(list){
+    if(after){
+      const rest=list.cloneNode(false);
+      for(let item=after;item;){
+        const sibling=item.nextSibling;rest.append(item);item=sibling;
+      }
+      output.append(rest);
+    }
+    list.after(output);if(!list.childElementCount)list.remove();
+  }else parent.insertBefore(output,after);
+  if(nextList){
+    // Extending a numbered list one paragraph at a time must continue at 2, 3…
+    const adjacent=node=>node?.localName===target&&!node.dataset.richList&&!node.hasAttribute('start');
+    const left=nextList.previousSibling,right=nextList.nextSibling;
+    if(adjacent(left)){nextList.prepend(...left.childNodes);left.remove();}
+    if(adjacent(right)){nextList.append(...right.childNodes);right.remove();}
+  }
+
+  const point=(node,offset,end)=>{
+    if(node===parent){
+      const replacement=mapped.get(end?rows.at(-1):rows[0]);
+      return [replacement,end?replacement.childNodes.length:0];
+    }
+    return [mapped.get(node)||node,offset];
+  };
+  const from=point(startContainer,startOffset,false),to=collapsed?from:point(endContainer,endOffset,true);
+  selection.setBaseAndExtent(...(backward?to:from),...(backward?from:to));
+  for(const name of typing)if(!document.queryCommandState(name))document.execCommand(name);
+  return true;
 }
 let activePopup=null;
 const emojis=[['😀','开心'],['😊','微笑'],['😎','自信'],['🤔','思考'],['👍','赞'],['👏','鼓掌'],['🙌','庆祝'],['🤝','合作'],['✅','完成'],['☑️','勾选'],['❗','注意'],['❓','问题'],['💡','想法'],['📌','置顶'],['🎯','目标'],['🚀','启动'],['🔥','重点'],['⭐','星标'],['❤️','喜欢'],['💬','讨论'],['📝','记录'],['📅','日期'],['⏳','等待'],['🔍','查找'],['📊','数据'],['📎','附件'],['🔗','链接'],['🧩','模块'],['🛠️','修复'],['📦','交付'],['🎉','庆祝完成'],['❄️','冻结']];
@@ -107,13 +235,19 @@ export function mountRichFormatting({editor,wrapper,state,listen,remember,select
     const choices=[{name:highlight?'无高亮':'默认颜色',value:highlight?'transparent':'#37352f'},...colorChoices(highlight?'surface':'ink')];
     open(name,choices.map(c=>row(c.value,`<span class="rich-color-sample" style="${highlight?'background':'color'}:${c.value}" aria-hidden="true">A</span><span>${esc(c.name)}</span><span class="rich-color-check" aria-hidden="true">✓</span>`,`data-rich-color="${c.value}" role="menuitemradio" aria-checked="${selected===c.value}"`)).join(''),value=>apply(()=>command(highlight?'hiliteColor':'foreColor',value)),{className:'rich-color-menu'});
   }
+  function setBlock(tag){
+    state.nextFontSize=null;
+    if(!formatRows(editor,tag))command('formatBlock',tag);
+  }
   function textStyles(){
-    const current=(document.queryCommandValue('formatBlock')||'p').toLowerCase();
-    const popup=open('textStyle',[['p','正文'],['h1','标题 1'],['h2','标题 2'],['h3','标题 3']].map(([tag,label])=>row(tag,`<span class="rich-style-${tag}">${label}</span>`,`aria-pressed="${current===tag}"`)).join('')+'<hr><div class="rich-style-settings"><label>字体<select data-rich-font aria-label="字体"><option value="default">默认字体</option><option value="sans">无衬线</option><option value="serif">衬线 / 宋体</option><option value="mono">等宽字体</option></select></label><label>字号<select data-rich-size aria-label="字号"><option value="">默认字号</option>'+[12,14,16,18,20,24,30,36,48,64].map(size=>`<option value="${size}px">${size}</option>`).join('')+'</select></label></div><hr>'+row('clear','清除文字格式'),action=>apply(()=>{if(action==='clear'){state.nextFontSize=null;command('removeFormat');command('formatBlock','p');}else command('formatBlock',action);}),{className:'rich-style-menu'});
+    const current=state.block||'p';
+    const modifier=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘⌥':'Ctrl Alt ';
+    const popup=open('textStyle',[['p','正文'],['h1','标题 1'],['h2','标题 2'],['h3','标题 3']].map(([tag,label])=>row(tag,`<span class="rich-style-${tag}">${label}</span><kbd aria-hidden="true">${modifier}${tag[1]||0}</kbd>`,`aria-pressed="${current===tag}"`)).join('')+'<hr><div class="rich-style-settings"><label>字体<select data-rich-font aria-label="字体"><option value="default">默认字体</option><option value="sans">无衬线</option><option value="serif">衬线 / 宋体</option><option value="mono">等宽字体</option></select></label><label>字号<select data-rich-size aria-label="字号"><option value="">默认字号</option>'+[12,14,16,18,20,24,30,36,48,64].map(size=>`<option value="${size}px">${size}</option>`).join('')+'</select></label></div><hr>'+row('clear','清除文字格式'),action=>apply(()=>{if(action==='clear'){command('removeFormat');setBlock('p');}else setBlock(action);}),{className:'rich-style-menu'});
     if(!popup)return;const font=popup.menu.querySelector('[data-rich-font]'),size=popup.menu.querySelector('[data-rich-size]');
     const node=state.range?.startContainer,currentElement=node?.nodeType===1?node:node?.parentElement;
     const computed=currentElement?getComputedStyle(currentElement):getComputedStyle(editor),actualFont=safeFontFamily(computed.fontFamily);font.value=Object.keys(fonts).find(key=>fonts[key]===actualFont)||'default';
-    size.value=safeFontSize(computed.fontSize);popup.on(font,'change',()=>apply(()=>command('fontName',fonts[font.value]||'-apple-system, BlinkMacSystemFont, sans-serif')));popup.on(size,'change',()=>apply(()=>inlineSize(size.value||getComputedStyle(editor).fontSize)));
+    size.value=safeFontSize(computed.fontSize);if(size.selectedIndex<0)size.value='';
+    popup.on(font,'change',()=>apply(()=>command('fontName',fonts[font.value]||'-apple-system, BlinkMacSystemFont, sans-serif')));popup.on(size,'change',()=>apply(()=>inlineSize(size.value||getComputedStyle(editor).fontSize)));
   }
   function linkMenu(){
     const link=inside('a'),selection=range(),selected=selection?.toString()||'',initial=link?.textContent||selected;
@@ -170,7 +304,10 @@ export function mountRichFormatting({editor,wrapper,state,listen,remember,select
   listen(editor,'keydown',event=>{
     if(/^(Arrow|Home|End)/.test(event.key))state.nextFontSize=null;
     if(event.key==='Escape'&&state.brush){event.preventDefault();stopPainter();}
-    if(!state.editing||state.composing||event.defaultPrevented)return;
+    if(!state.editing||state.composing||event.isComposing||event.defaultPrevented)return;
+    if((event.metaKey||event.ctrlKey)&&event.altKey&&!event.shiftKey&&/^Digit[0-3]$/.test(event.code)&&!event.getModifierState('AltGraph')){
+      event.preventDefault();const n=event.code.at(-1);remember();apply(()=>setBlock(n==='0'?'p':'h'+n));return;
+    }
     if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();remember();linkMenu();return;}
     if(inside('pre')){
       if(event.key==='Enter'){event.preventDefault();edit(editor,()=>{if(event.metaKey||event.ctrlKey){const p=document.createElement('p');p.innerHTML='<br>';inside('pre').after(p);selectContents(p);}else command('insertText','\n');});remember();}
