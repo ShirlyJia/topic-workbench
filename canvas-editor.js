@@ -2,6 +2,7 @@ import {colorPickerMarkup} from './color-presets.js?v=20261030-detail';
 import {CANVAS_ITEM_LABELS as labels, createCanvasItem, canvasItemBounds, translateCanvasItem} from './canvas-items.js?v=20261030-detail';
 import {renderCanvasItem} from './canvas-item-view.js';
 import {setupCanvasTextEditor,canvasTextSource} from './canvas-project-links.js';
+import {resizeFrameBounds} from './frame-resize.js';
 
 const kinds=new Set(Object.keys(labels));
 const isLine=item=>item.type==='line'||item.type==='arrow';
@@ -134,7 +135,16 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
     if(!finishEditing()){stop(e);return;}
     const point=toWorld(e.clientX,e.clientY);clearProjects();closeDetail();
     if(kinds.has(state.tool)){const item=createCanvasItem(state.tool,point);drag={type:'create',item,start:point,moved:false};if(item.type!=='outline')preview(item);}
-    else{const id=target.dataset.canvasItem;select(id);const item=current();if(!item)return;const endpoint=e.target.closest('[data-canvas-endpoint]')?.dataset.canvasEndpoint;drag={type:endpoint?'endpoint':e.target.closest('[data-canvas-resize]')?'resize':'move',id,start:point,old:copy(item),endpoint,moved:false};}
+    else{
+      const id=target.dataset.canvasItem;select(id);const item=current();if(!item)return;
+      const endpoint=e.target.closest('[data-canvas-endpoint]')?.dataset.canvasEndpoint;
+      const resize=e.target.closest('[data-canvas-resize]'),edge=resize?.dataset.resizeEdge;
+      drag={type:endpoint?'endpoint':resize?'resize':'move',id,start:point,old:copy(item),endpoint,edge,moved:false};
+      if(edge){
+        viewport.style.cursor=getComputedStyle(resize).cursor;
+        viewport.classList.add('frame-resizing');
+      }
+    }
     viewport.setPointerCapture(e.pointerId);stop(e);
   },true);
   viewport.addEventListener('pointermove',e=>{
@@ -152,7 +162,10 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
     }else if(g.moved){
       const item=items().find(row=>row.id===g.id);if(!item)return;Object.assign(item,copy(g.old));
       if(g.type==='move')translateCanvasItem(item,dx,dy);
-      if(g.type==='resize'){const [minWidth,minHeight]=boxMinimum[item.type];item.w=Math.max(minWidth,g.old.w+dx);item.h=Math.max(minHeight,g.old.h+dy);}
+      if(g.type==='resize'){
+        const [minWidth,minHeight]=boxMinimum[item.type];
+        Object.assign(item,resizeFrameBounds(g.old,g.edge||'se',dx,dy,{minWidth,minHeight}));
+      }
       if(g.type==='endpoint'){const start=g.endpoint==='end'?{x:item.x,y:item.y}:{x:item.x2,y:item.y2},end=snapEnd(start,p,e.shiftKey);if(g.endpoint==='end'){item.x2=end.x;item.y2=end.y;}else{item.x=end.x;item.y=end.y;}}
       refresh(g.id);
     }
@@ -160,12 +173,18 @@ export function createCanvasEditor({world,viewport,getState,mutate,save,toWorld,
   },true);
   function finishDrag(e,cancel=false){
     if(!drag)return;const g=drag;drag=null;world.querySelector('[data-canvas-draft]')?.remove();
+    if(g.edge){viewport.classList.remove('frame-resizing');viewport.style.removeProperty('cursor');}
     if(e?.pointerId!==undefined&&viewport.hasPointerCapture(e.pointerId))viewport.releasePointerCapture(e.pointerId);
     if(cancel){if(g.old){const item=items().find(row=>row.id===g.id);if(item)Object.assign(item,g.old);refresh(g.id);}if(e)stop(e);return;}
     suppressClick=true;setTimeout(()=>suppressClick=false,80);
     if(g.type==='create'){
       if(g.moved||g.item.type!=='outline')add(g.item);
-    }else if(g.moved){const item=items().find(row=>row.id===g.id);if(item&&g.type==='resize')fitText(item);save();refresh(g.id);renderTools();}else{element(g.id)?.focus({preventScroll:true});const stamp=Date.now();if(lastClick?.id===g.id&&stamp-lastClick.time<400){lastClick=null;edit(g.id);}else lastClick={id:g.id,time:stamp};}
+    }else if(g.moved){
+      const item=items().find(row=>row.id===g.id);if(item&&g.type==='resize')fitText(item);
+      save();refresh(g.id);renderTools();
+    }else if(g.edge){
+      lastClick=null;
+    }else{element(g.id)?.focus({preventScroll:true});const stamp=Date.now();if(lastClick?.id===g.id&&stamp-lastClick.time<400){lastClick=null;edit(g.id);}else lastClick={id:g.id,time:stamp};}
     if(e)stop(e);
   }
   viewport.addEventListener('pointerup',e=>finishDrag(e),true);

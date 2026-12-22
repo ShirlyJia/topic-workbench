@@ -2,6 +2,7 @@
 import {CANVAS_ITEM_LABELS as labels} from './canvas-items.js';
 import {outlineColorVisual} from './color-presets.js';
 import {renderCanvasText} from './canvas-project-links.js';
+import {frameEdgeNames} from './frame-resize.js';
 
 const NS='http://www.w3.org/2000/svg';
 const safeColor=(value,fallback)=>/^#[0-9a-f]{6}$/i.test(value||'')?value:fallback;
@@ -56,7 +57,7 @@ export function renderCanvasItem(item,{selected=false,editable=false,projects=[]
     const note=type==='note',color=outline?outlineColorVisual(item.color).value:safeColor(item.color,note?'#fff3bf':'#37352f');
     Object.assign(element.style,{left:finite(item.x)+'px',top:finite(item.y)+'px',width:Math.max(1,finite(item.w,240))+'px',height:Math.max(1,finite(item.h,160))+'px',color:note?contrastText(color):color});
     if(outline){
-      if(editable)element.title='拖动边线移动，双击编辑标题';
+      if(editable)element.title='拖动四角调整大小，拖动边线移动，双击编辑标题';
       for(const side of ['top','right','bottom','left']){
         const edge=document.createElement('span');edge.className='canvas-outline-edge';
         edge.dataset.outlineEdge=side;edge.setAttribute('aria-hidden','true');element.append(edge);
@@ -80,7 +81,14 @@ export function renderCanvasItem(item,{selected=false,editable=false,projects=[]
       element.setAttribute('aria-label',labels[type]+'：'+(content.textContent.trim().slice(0,70)||'未填写')+(editable?'，双击编辑':''));
       content.dataset.placeholder=note?'双击写便签…':'双击输入文字…';element.append(content);
     }
-    const resize=handle('resize',item.id,'调整大小');resize.classList.add('canvas-resize-handle');element.append(resize);
+    if(!outline||editable){
+      for(const edge of outline?['nw','ne','sw','se']:['se']){
+        const resize=handle('resize',item.id,outline?'调整虚线框'+frameEdgeNames[edge]:'调整大小');
+        resize.classList.add('canvas-resize-handle');
+        if(outline)resize.dataset.resizeEdge=edge;
+        element.append(resize);
+      }
+    }
   }
   return element;
 }

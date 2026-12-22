@@ -30,9 +30,12 @@
   border:2px dashed currentColor;border-radius:4px;
   background:transparent;pointer-events:none;
 }
+/* Hovered project cards rise to 7. Keep corners reachable without blocking the interior. */
+.canvas-outline:has(>.canvas-resize-handle){z-index:8}
+.canvas-outline.selected{z-index:9}
 .canvas-outline:focus-visible{outline:2px solid #8eaabd;outline-offset:2px}
 .canvas-outline-title{
-  position:absolute;left:0;bottom:calc(100% + 6px);width:max-content;max-width:clamp(112px,100%,380px);
+  position:absolute;z-index:1;left:0;bottom:calc(100% + max(6px,var(--frame-grip,7px)));width:max-content;max-width:clamp(112px,100%,380px);
   margin:0;padding:0;border:0;border-radius:3px;color:color-mix(in srgb,currentColor 44%,#37352f);
   font-family:inherit;font-size:14px;font-weight:550;line-height:20px;
   text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -60,8 +63,27 @@ button.canvas-outline-title:hover{color:#37352f}
 .canvas-handle:hover{background:transparent}
 .canvas-handle:hover::after{border-color:#4b728e;background:#f3f8fb}
 .canvas-handle[data-canvas-endpoint]{cursor:crosshair}
-.canvas-resize-handle{right:-10px;bottom:-10px;transform:none;cursor:nwse-resize}
+.canvas-resize-handle{cursor:nwse-resize}
+.canvas-resize-handle:not([data-resize-edge]){right:-10px;bottom:-10px;transform:none}
 .canvas-resize-handle::after{border-radius:1px}
+/* Center on the dashed stroke and keep each grip reachable at canvas zoom. */
+.canvas-outline>.canvas-resize-handle{
+  width:min(calc(100% + 2px),calc(var(--frame-hit,12px)*1.5));
+  height:min(calc(100% + 2px),calc(var(--frame-hit,12px)*1.5));
+  pointer-events:auto;
+}
+.canvas-outline:hover>.canvas-resize-handle{opacity:1}
+.canvas-outline>.canvas-resize-handle::after{
+  left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(100%,var(--frame-grip,7px));height:min(100%,var(--frame-grip,7px));
+  border-width:var(--frame-stroke,1px);
+}
+.canvas-outline>[data-resize-edge^="n"]{top:-1px}
+.canvas-outline>[data-resize-edge^="s"]{top:calc(100% + 1px)}
+.canvas-outline>[data-resize-edge$="w"]{left:-1px}
+.canvas-outline>[data-resize-edge$="e"]{left:calc(100% + 1px)}
+.canvas-outline>:is([data-resize-edge="ne"],[data-resize-edge="sw"]){cursor:nesw-resize}
+.viewport:is(.panning,.framing,.annotating) .canvas-outline>.canvas-resize-handle{display:none}
 .canvas-item-tools{position:absolute;left:50%;bottom:75px;transform:translateX(-50%);z-index:16;display:flex;align-items:center;gap:5px;max-width:calc(100% - 32px);padding:7px 9px;border:1px solid #dedcd4;border-radius:6px;background:#fffffff5;box-shadow:0 4px 14px #37352f0d;color:#57534c;font-size:12px;white-space:nowrap}
 .canvas-item-tools label{display:flex;align-items:center;gap:5px;font-size:11px;color:#827b70}
 .canvas-item-tools button{font:inherit;color:inherit;padding:5px 7px;border-radius:4px;white-space:nowrap}
