@@ -7,9 +7,9 @@ import {enrichProjectContent} from './project-content.js';
 import {orderedComments,moveComment,setCommentPinned,mountCommentSorting} from './comment-order.js';
 import {DETAIL_SECTION_TITLES, detailLayout, detailSectionTitle, visibleDetailSections, moveDetailSection, setDetailSectionHidden, renameDetailSection, removeCustomSection} from './project-detail-layout.js';
 import {applyDomainTags} from './category-tags.js';
-import {currentWorkbenchAccount,openWorkbenchAccount,requestWorkbenchWorkspace,showWorkbench,workbenchAccountReady,workbenchViewScope} from './workspace-account.js?v=20261127-login-entry';
+import {currentWorkbenchAccount,openWorkbenchAccount,requestWorkbenchWorkspace,showWorkbench,workbenchAccountReady,workbenchViewScope,offlineBoard,cacheConfirmedBoard,restoreBoardCopy} from './workspace-account.js?v=20261127-login-entry';
 import {canEditWorkspace,createWorkspaceSync,readWorkspace,watchWorkspace} from './workspace-sync.js?v=20261127-durable-sync';
-import {mountBoardSyncStatus} from './board-sync-view.js?v=20261214-draft-recovery';
+import {mountBoardSyncStatus} from './board-sync-view.js?v=20261222-recovery';
 import { enrichWorkbench, isClosedProject, sortProjectsByPriority, collectDirectionResults, syncFrameBoards } from './workbench-model.js';
 import { createWorkbenchViews, colorControl } from './workbench-views.js?v=20261102-results';
 import { createPersistence } from './persistence.js';
@@ -79,7 +79,7 @@ let canvasViewKey = '', canvasViewReady = false, lastCanvasView = '';
 let localSavePhase='loading', onlineSaveStatus=null;
 const saveStatusLabels={
   loading:'载入中',saved:'本机已保存',saving:'自动保存中',failed:'保存失败',
-  incomplete:'待补齐',reader:'可留言',draft:'本机旧稿',recovery:'需要恢复',unavailable:'未载入'
+  incomplete:'待补齐',reader:'可留言',offline:'本机只读',draft:'本机旧稿',recovery:'需要恢复',unavailable:'未载入'
 };
 let cloudSync = null, directoryConnection = '';
 let viewingArchive=false,needsDraftReview=false,recoveryDraftId='';
@@ -91,7 +91,7 @@ let storage = createPersistence({key:storageKey('topic-workbench-v2'),onStatus: 
 }});
 function documentData() { return {schemaVersion:2, workbenchVersion:state.workbenchVersion, frameBoardSyncVersion:state.frameBoardSyncVersion, domainTagVersion:state.domainTagVersion, projectContentVersion:state.projectContentVersion, canvasNoteStyleVersion:state.canvasNoteStyleVersion, quickBoards:state.quickBoards, deliveryEvents:state.deliveryEvents||[], sourceDetachedVersion:state.sourceDetachedVersion, projects:state.projects, tags:state.tagDefinitions, relations:state.relations, frames:state.frames, instances:state.instances, canvasItems:state.canvasItems||[], view:state.boardView}; }
 function refreshSaveStatus(){
-  let local=localSavePhase;
+  let local=offlineBoard()?'offline':localSavePhase;
   if(local==='saved'){
     const invalid=document.querySelector('[data-pending][aria-invalid="true"],[data-flow-pending][aria-invalid="true"]');
     if(invalid)local='incomplete';
@@ -802,7 +802,13 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
     $('closeDetail').focus({preventScroll:true});
     if(!preserveView)revealActiveProject(center);
   }
-  applyViewerMode($('detailBody'),canMaintain());signedComments.attach(pid,$('detailBody'),comment);syncDetailBack();
+  applyViewerMode($('detailBody'),canMaintain());
+  if(!offlineBoard())signedComments.attach(pid,$('detailBody'),comment);
+  else {
+    const holder=$('detailBody').querySelector('[data-signed-composer]');
+    if(holder)holder.textContent='重新连接后可查看和发送团队留言。';
+  }
+  syncDetailBack();
   watchDetailTitle($('detailBody').querySelector('.project-title-editor [data-inline="name"]'));
   showMemberPhotos($('detailBody'),true);
   if(updateURL)writeProjectRoute(pid,state.detailInstance,!resetScroll);
@@ -1769,6 +1775,7 @@ function showPublicationTime(release) {
   time.dateTime=release.updatedAt;
   time.textContent=`${year}-${month}-${day} ${hour}:${minute}:${second}`;
   stamp.title='北京时间 · 版本 '+release.revision.slice(0,8);
+  if(!offlineBoard())cacheConfirmedBoard(release);
   stamp.hidden=false;
 }
 function updateSharedBoard(release) {
@@ -1788,7 +1795,7 @@ window.addEventListener('online',retryBoardOnReturn);
 window.addEventListener('focus',retryBoardOnReturn);
 document.addEventListener('visibilitychange',retryBoardOnReturn);
 async function loadBoard(){
- if(boardLoading||state||!currentWorkbenchAccount())return;
+ if(boardLoading||state||(!currentWorkbenchAccount()&&!offlineBoard()))return;
  clearTimeout(boardRetryTimer);
  boardRetryTimer=undefined;
  boardLoading=true;
@@ -1809,19 +1816,29 @@ async function loadBoard(){
   removeRetiredSession({local:localStorage,session:sessionStorage,location,history});
   const dataKey=storageKey('topic-workbench-live-v1');
   const asRelease=value=>validateRelease({...value,board:value.data});
-  const cached=await readConfirmedLiveBoard(localStorage,dataKey);
-  const online=await readWorkspace('board',cached?.revision);
-  let release=online.unchanged && online.revision===cached?.revision
-    ? validateRelease({...online,board:cached.board})
-    : asRelease(online);
+  let release=offlineBoard();
+  if(!release){
+    const cached=await readConfirmedLiveBoard(localStorage,dataKey);
+    try {
+      const online=await readWorkspace('board',cached?.revision);
+      release=online.unchanged && online.revision===cached?.revision
+        ? validateRelease({...online,board:cached.board})
+        : asRelease(online);
+    } catch(error) {
+      release=await restoreBoardCopy(error);
+      if(!release)throw error;
+    }
+  }
+  const offline=Boolean(offlineBoard());
+  if(offline)validateRelease(release);
   if (!showWorkbench()) return;
   useBoardEdition(release.updatedAt.slice(0,10)+'-'+release.revision.slice(0,16));
   if (canEditWorkspace()) await boardPublication.loadDrafts().catch(()=>{});
-  const viewOnline=new URLSearchParams(location.search).get('view')==='online';
+  const viewOnline=offline||new URLSearchParams(location.search).get('view')==='online';
   viewingArchive=canEditWorkspace()&&!viewOnline&&!!boardPublication.edition&&boardPublication.active!==boardPublication.edition;
   localMaintainer=canEditWorkspace()&&!viewingArchive&&!viewOnline;
   document.body.classList.toggle('board-reader',!canMaintain());
-  const workspaceDraftKey=dataKey+':shared:'+currentWorkbenchAccount().name;
+  const workspaceDraftKey=offline?'':dataKey+':shared:'+currentWorkbenchAccount().name;
   const boardKey=viewingArchive?storageKey('topic-workbench-v2'):dataKey;
   storage=createPersistence({key:boardKey,onStatus:result=>{if(result?.ok===false)setSaveStatus(false);}});
   const seed=release.board;
@@ -1921,7 +1938,7 @@ async function loadBoard(){
       }
     });
   }
-  if (!viewingArchive) watchWorkspace('board',()=>release.revision,next=>{
+  if (!viewingArchive&&!offline) watchWorkspace('board',()=>release.revision,next=>{
     if (cloudSync && (needsDraftReview||dirty||document.querySelector(pendingInputs)||!cloudSync.acceptRemote({...next,data:normalizeBoard(next.data)}))) return;
     storage.clearUndo();
     release=asRelease(next);
@@ -1951,7 +1968,7 @@ async function loadBoard(){
 }
 async function boot(){
  await workbenchAccountReady;
- if (!currentWorkbenchAccount()) return;
+ if (!currentWorkbenchAccount()&&!offlineBoard()) return;
  await loadBoard();
 }
 clearRetiredMeetingRoute();

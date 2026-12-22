@@ -1,10 +1,12 @@
 import {mountWorkspaceLogin} from './workspace-login.js?v=20261130-connection-resume';
+import {rememberBoard,loadBoardCopy,forgetBoardCopy} from './workspace-offline.js?v=20261222-recovery';
 
 const service = 'https://topic-workbench-link-check.pages.dev';
 const sessionKey = 'topic-workbench-account-v1';
 const verifierKey = sessionKey+':verifier';
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 let verifiedProfile = null, profileToken = '';
+let readingCopy=null;
 const encode = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 const hash = async text => encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))));
 const userIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M4 16a6 6 0 0 1 12 0"/></svg>';
@@ -25,6 +27,7 @@ function credential() {
 }
 
 async function serviceRequest(path,{method='GET',token,body,file,asBlob=false,timeout=12000,signal,unavailable='账号验证暂不可用，请稍后重试。'}={}) {
+  if(readingCopy && method!=='GET')throw Error('本机副本仅供查看，恢复连接后再操作。');
   const headers = {};
   if (token) headers.Authorization = 'Bearer '+token;
   if (body) headers['Content-Type'] = 'application/json';
@@ -43,7 +46,7 @@ async function serviceRequest(path,{method='GET',token,body,file,asBlob=false,ti
     const result = await response.json().catch(()=>null);
     if (!result || typeof result!=='object' || Array.isArray(result) || (!response.ok && typeof result.error!=='string')) {
       // A network gateway can return an HTML denial before the application receives the request.
-      throw Object.assign(Error(unavailable),{temporary:true});
+      throw Object.assign(Error(unavailable),{temporary:true,httpStatus:response.status});
     }
     if (!response.ok) {
       if (response.status===401 && token && token===profileToken) {
@@ -88,7 +91,83 @@ export function requestWorkbenchWorkspace(path,options) {
 }
 
 export function currentWorkbenchAccount() {
+  if(readingCopy)return null;
   return credential()?.token===profileToken ? verifiedProfile : null;
+}
+
+function sameSession(session) {
+  const active=credential();
+  return !!active && active.token===session.token && active.expiresAt===session.expiresAt;
+}
+
+export function cacheConfirmedBoard(release) {
+  if(!currentWorkbenchAccount())return;
+  const session=credential();
+  if(session)rememberBoard(session,release,()=>sameSession(session)&&!!currentWorkbenchAccount());
+}
+
+export function offlineBoard() {
+  return readingCopy && sameSession(readingCopy.session) ? readingCopy.release : null;
+}
+
+// An offline copy never grants a profile, API access or editor rights. Only a
+// fresh session and successful board read may return this tab to normal mode.
+export async function restoreBoardCopy(error,expectedToken=profileToken,stillCurrent=()=>true) {
+  const status=error?.status||error?.httpStatus;
+  if(!error?.temporary || (status && status!==408 && status!==429 && status<500))return null;
+  const session=credential();
+  if(!session || session.token!==expectedToken || readingCopy)return null;
+  const release=await Promise.race([loadBoardCopy(session),new Promise(resolve=>setTimeout(()=>resolve(null),2200))]);
+  if(!release||!sameSession(session)||!stillCurrent()||readingCopy)return null;
+  let busy=false,closing=false;
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='copy-reconnect';
+  button.textContent='重新连接';
+  const close=()=>{
+    if(closing)return;
+    closing=true;
+    document.body.classList.add('account-gated','account-opening');
+    for(const d of document.querySelectorAll('dialog[open]'))d.close();
+    location.reload();
+  };
+  const invalidate=()=>{
+    if(sameSession(session)){
+      localStorage.removeItem(sessionKey);
+      forgetBoardCopy();
+    }
+    close();
+  };
+  const check=async()=>{
+    if(!sameSession(session))return close();
+    if(closing||document.hidden||busy)return;
+    busy=true;
+    button.disabled=true;
+    button.textContent='连接中…';
+    try{
+      const {user}=await accountRequest('session',{token:session.token});
+      if(!sameSession(session))return close();
+      if(user===null)return invalidate();
+      if(!user?.name || !['member','editor'].includes(user.role))return;
+      const latest=await serviceRequest('workspace/board?revision='+release.revision,{token:session.token});
+      if((latest.unchanged&&latest.revision===release.revision)||latest.data?.schemaVersion===2)close();
+    }catch(e){
+      if(e.status===401||e.status===403)invalidate();
+      else if(e.httpStatus===401||e.httpStatus===403)close();
+    }finally{
+      busy=false;
+      button.disabled=false;
+      button.textContent='重新连接';
+    }
+  };
+  readingCopy={session,release,check};
+  document.body.classList.add('reading-copy');
+  const account=document.getElementById('workspaceAccount');
+  if(account)account.after(button);
+  button.addEventListener('click',check);
+  setTimeout(close,Math.max(0,session.expiresAt-Date.now()+50));
+  setInterval(check,60000);
+  return release;
 }
 
 export async function workbenchViewScope() {
@@ -96,7 +175,7 @@ export async function workbenchViewScope() {
 }
 
 export function showWorkbench() {
-  if (!currentWorkbenchAccount()) return false;
+  if (!currentWorkbenchAccount()&&!offlineBoard()) return false;
   document.body.classList.remove('account-gated','account-opening');
   return true;
 }
@@ -146,11 +225,11 @@ function mountAccount(root) {
   if (gated && (credential() || exchanging)) document.body.classList.add('account-opening');
   const renderLogin = gated ? mountWorkspaceLogin(()=>runAccountAction(false),refresh) : null;
   let user = null, busy = '', error = '', verifiedToken = '', verifiedAt = 0, generation = 0, verifying, expiryTimer;
-  let initialized = false, finishReady, retryTimer, retryDelay = 1500, reconnecting = false;
+  let initialized = false, finishReady, retryTimer, retryDelay = 1500, reconnecting = false, retryStatus=0;
   const ready = new Promise(resolve=>{finishReady=resolve;});
 
   function settleInitialAccount() {
-    if (initialized || (gated && !user && credential())) return;
+    if (initialized || (gated && !user && credential() && !offlineBoard())) return;
     initialized = true;
     finishReady();
   }
@@ -178,7 +257,7 @@ function mountAccount(root) {
     action.classList.toggle('sign-in',!user);
     if (renderLogin) {
       const restoring = !exchanging && !user && Boolean(credential());
-      renderLogin({user,busy,error,opening:exchanging||Boolean(user)||restoring,retry:restoring&&reconnecting,checking:Boolean(verifying)});
+      renderLogin({user,busy,error,retryStatus,opening:exchanging||Boolean(user)||restoring,retry:restoring&&reconnecting,checking:Boolean(verifying)});
     }
     const token = user ? verifiedToken : '';
     if (profileToken!==token || verifiedProfile?.name!==user?.name || verifiedProfile?.avatar!==user?.avatar || verifiedProfile?.role!==user?.role) {
@@ -219,6 +298,7 @@ function mountAccount(root) {
   async function refresh() {
     if (exchanging) return;
     clearTimeout(retryTimer);
+    if(readingCopy)return readingCopy.check();
     const current = credential();
     if (!current) {
       reconnecting = false;
@@ -245,26 +325,31 @@ function mountAccount(root) {
       user = result.user;
       verifiedToken = user ? current.token : '';
       verifiedAt = Date.now();
-      if (!user) localStorage.removeItem(sessionKey);
+      if (!user) { localStorage.removeItem(sessionKey); forgetBoardCopy(); }
       retryDelay = 1500;
       error = user ? '' : '登录已失效，请重新登录。';
     } catch (e) {
       if (attempt !== generation || credential()?.token !== current.token) return;
       error = e.message;
+      retryStatus = e.status || e.httpStatus || 0;
       reconnecting = e.status !== 401 && e.status !== 403;
       if (e.status === 401 || e.status === 403) {
         localStorage.removeItem(sessionKey);
+        forgetBoardCopy();
         user = null;
         verifiedToken = '';
+      } else if (gated && !user && !initialized && document.getElementById('world')) {
+        await restoreBoardCopy(e,current.token,()=>attempt===generation);
       }
     } finally {
       if (attempt === generation) {
         verifying = null;
         render();
         settleInitialAccount();
-        if (gated && !user && reconnecting && !document.hidden && credential()) {
+        if (gated && !user && reconnecting && !readingCopy && !document.hidden && credential()) {
+          if(retryStatus===503)retryDelay=Math.max(15000,retryDelay);
           retryTimer = setTimeout(refresh,retryDelay);
-          retryDelay = Math.min(retryDelay*2,30000);
+          retryDelay = Math.min(retryDelay*2,60000);
         }
       }
     }
@@ -280,7 +365,7 @@ function mountAccount(root) {
       if (signingOut) {
         const token = credential()?.token;
         await accountRequest('logout',{method:'POST',token});
-        if (!credential() || credential()?.token===token) localStorage.removeItem(sessionKey);
+        if (!credential() || credential()?.token===token) { localStorage.removeItem(sessionKey); forgetBoardCopy(); }
         generation++;
         verifying = null;
         user = null;
@@ -360,9 +445,9 @@ function mountAccount(root) {
     render();
     refresh();
   });
-  window.addEventListener('storage',event=>{ if (event.key===sessionKey) refresh(); });
+  window.addEventListener('storage',event=>{ if (event.key===sessionKey||event.key===null) refresh(); });
   window.addEventListener('workbench-session-invalid',()=>{
-    if (credential()?.token===verifiedToken) localStorage.removeItem(sessionKey);
+    if (credential()?.token===verifiedToken) { localStorage.removeItem(sessionKey); forgetBoardCopy(); }
     error = '登录已失效，请重新登录。';
     refresh();
   });

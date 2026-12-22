@@ -15,16 +15,27 @@ body.account-gated.account-opening > #workbenchOpening {
   font: 14px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
   text-align: center;
 }
-#workbenchOpening p { margin: 0; }
+#workbenchOpening [hidden] { display: none; }
+#workbenchOpening .workbench-login-brand { margin-bottom: 10px; color: #4d6588; }
+#workbenchOpening h1 { margin: 0 0 8px; font-size: clamp(20px,3vw,25px); line-height:1.4; color:#272e37; font-weight: 620; }
+#workbenchOpening p { margin: 0; max-width: 32em; text-wrap: pretty; }
+#workbenchOpening h1:not([hidden]) + p { line-height: 1.85; }
 #workbenchOpening button {
-  min-height: 34px;
-  padding: 3px 12px;
-  color: #454846;
-  border: 1px solid #deded8;
-  border-radius: 5px;
-  background: #fff;
+  margin-top: 10px;
+  min-height: 40px;
+  padding: 6px 24px;
+  color: #fff;
+  border: 1px solid #445e83;
+  border-radius: 7px;
+  background: #455f84;
 }
-#workbenchOpening button:hover { background: #f4f3ef; }
+#workbenchOpening button:hover { background: #374e70; }
+.reading-copy #workspaceAccount { display:none; }
+.reading-copy .app-header .workspace-save-status { color:#80540c; background:#fff3d9; }
+.reading-copy .workspace-save-status::before { background:#b27616; }
+.reading-copy .copy-reconnect { color:#405d84; border:1px solid #d1d8e1; border-radius:6px; padding:5px 9px; white-space:nowrap; font-size:12px; }
+.reading-copy .copy-reconnect:hover { background:#f0f4f9; }
+.reading-copy .copy-reconnect:disabled { opacity:.7; }
 body.account-gated:not(.account-opening) > #workbenchLogin {
   --login-ink: #262b31;
   --login-muted: #61646c;

@@ -12,6 +12,7 @@ const states={
   failed:{title:'本机保存失败',description:'改动还在当前页面，可以重试保存或下载草稿。',retry:'保存',backup:true},
   incomplete:{title:'有必填项未完成',description:'补齐当前编辑里的必填项后，会自动保存。'},
   reader:{label:'线上版',title:'当前查看线上版',description:'当前账号可以查看项目和留言。'},
+  offline:{label:'本机只读',title:'正在查看上次同步的画板',description:'工作台暂时无法同步。这份副本不含未提交的草稿，暂时无法编辑或留言。连接恢复后将自动载入线上版本。'},
   draft:{label:'本机旧稿',title:'当前查看本机旧稿',description:'这份草稿保存在当前浏览器。可以下载草稿或返回线上画板。',online:true,backup:true},
   recovery:{title:'本机记录无法读取',description:'原记录已保留。可以用画板里的「导出原始记录」下载备份。'},
   unavailable:{title:'画板暂未载入',description:'暂时无法读取线上画板。',retry:'载入'},
