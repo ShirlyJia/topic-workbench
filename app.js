@@ -73,7 +73,7 @@ const viewport = $('viewport'), world = $('world');
 const navigationArea = $('canvasNavigation');
 const boardSyncStatus=mountBoardSyncStatus($('saveStatus'));
 const syncStatusPanel=boardSyncStatus.panel;
-let boardLoading=false,initialBoardView='canvas';
+let boardLoading=false,initialBoardView=new URLSearchParams(location.search).get('section')==='schedule'?'schedule':'canvas';
 let recoveryCheck = 0, viewPaintFrame = 0, viewSaveTimer = 0, paintedScale;
 let canvasViewKey = '', canvasViewReady = false, lastCanvasView = '';
 let localSavePhase='loading', onlineSaveStatus=null;
@@ -1097,7 +1097,7 @@ async function copyProjectLink(pid,instanceId=null){
 function updateWorkspaceTitle(){
   const display=state?.display;
   const board=state?.quickBoards.find(item=>item.id===state.activeBoard);
-  $('pageTitle').textContent=display==='delivery'?'延期记录':display==='results'?'成果与历史':display==='boards'&&board?board.name:display==='list'?'项目列表':'自由画板';
+  $('pageTitle').textContent=display==='schedule'?'项目日程':display==='delivery'?'延期记录':display==='results'?'成果与历史':display==='boards'&&board?board.name:display==='list'?'项目列表':'自由画板';
 }
 function navigate(display,board=null,{keepFilters=false}={}){
   if(!state){
@@ -1118,9 +1118,14 @@ function setDisplay(display){
   if(!flushInline())return;canvasEditor?.clear();if(display==='boards'&&!state.quickBoards.some(b=>b.id===state.activeBoard))display='canvas';if(mobile()&&display==='canvas')display='list';state.display=display;
   if(display!=='boards')state.activeBoard=null;
   $('newProject').textContent=display==='results'?'＋ 添加记录':'＋ 新项目';
+  document.body.classList.toggle('schedule-screen',display==='schedule');
+  const url=new URL(location.href);
+  if(display==='schedule')url.searchParams.set('section','schedule');
+  else if(url.searchParams.get('section')==='schedule')url.searchParams.delete('section');
+  if(url.href!==location.href)history.replaceState(history.state,'',url);
   document.body.classList.toggle('delivery-screen',display==='delivery');
   document.body.classList.toggle('action-board-screen',display==='boards');
-  document.body.classList.toggle('list-view',display==='list');document.body.classList.toggle('workbench-screen',['boards','results','delivery'].includes(display));
+  document.body.classList.toggle('list-view',display==='list');document.body.classList.toggle('workbench-screen',['boards','results','delivery','schedule'].includes(display));
   for(const [id,value] of [['canvasView','canvas'],['listView','list']]){$(id).classList.toggle('active',value===display);$(id).setAttribute('aria-pressed',String(value===display));}
   updateWorkspaceTitle();
   state.mode='highlight';state.selected.clear();state.selectedFrames.clear();applyFilter();renderSelection();workbench?.renderNav();canvasEditor?.sync();
@@ -1306,9 +1311,12 @@ function editProjectTags(pid,{id,name,selected=true}){
 }
 function bindWorkspaceShell(){
   $('toggleSidebar').addEventListener('click',()=>toggleSidebar());$('collapseSidebar').addEventListener('click',()=>toggleSidebar(false));$('sidebarBackdrop').addEventListener('click',()=>toggleSidebar(false));
+  $('scheduleNav').addEventListener('click',()=>navigate('schedule'));
   $('canvasNav').addEventListener('click',()=>navigate('canvas'));$('resultsNav').addEventListener('click',()=>navigate('results'));$('deliveryNav').addEventListener('click',()=>navigate('delivery'));
   window.addEventListener('popstate',()=>{
     clearRetiredMeetingRoute();
+    const schedule=new URLSearchParams(location.search).get('section')==='schedule';
+    if(state&&schedule!==(state.display==='schedule'))setDisplay(schedule?'schedule':'canvas');
     if(!followProjectRoute())writeProjectRoute(state?.detail,state?.detailInstance,true);
   });
   syncStatusPanel.querySelector('[data-sync-retry]').addEventListener('click',event=>{

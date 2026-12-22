@@ -3,6 +3,7 @@ import {isHistoryProject,lifecycleLabels,projectLifecycle} from './project-lifec
 import {DEFAULT_HISTORY_FILTER,resultsTimelineMarkup} from './results-timeline.js';
 import {mountRichEditors, flushRichEditors, destroyRichEditors} from './rich-text.js?v=20261030-card-preview';
 import {colorPickerMarkup,colorChoices} from './color-presets.js';
+import {createScheduleView} from './schedule-view.js';
 import {deliveryCases,todayDate} from './delivery-model.js';
 import {boardDateMarkup,deliveryPageMarkup} from './delivery-view.js';
 import {displayPriority,visibleNodes} from './presentation.js';
@@ -22,6 +23,7 @@ export function createWorkbenchViews(api) {
   const {getState,update,openProject,priorityControl,canMaintain,navigate,editor,field,area,matches} = api;
   const boardById = id => getState().quickBoards.find(b=>b.id===id);
   const pendingText = new Map(), composing = new WeakSet();
+  const schedule=createScheduleView($('workbenchView'),{getState,flush,afterRender:api.afterRender});
   let historyFilter=DEFAULT_HISTORY_FILTER;
   let flushingText = false, deferredRender = false, renameSession = null, creationDraft = null;
   function textIdentity(el){
@@ -94,7 +96,7 @@ export function createWorkbenchViews(api) {
     const overdue=deliveryCases(state).filter(r=>r.state.kind==='overdue'&&!r.removed).length;
     $('deliveryCount').textContent=overdue;$('deliveryCount').hidden=!overdue;
     $('deliveryReminder').hidden=!overdue||state.display!=='boards';$('deliveryReminder').textContent=overdue+' 项计划已超过预计完成日期 · 查看延期记录 →';
-    for(const [id,selected] of [['canvasNav',['canvas','list'].includes(state.display)],['resultsNav',state.display==='results'],['deliveryNav',state.display==='delivery']]){
+    for(const [id,selected] of [['canvasNav',['canvas','list'].includes(state.display)],['scheduleNav',state.display==='schedule'],['resultsNav',state.display==='results'],['deliveryNav',state.display==='delivery']]){
       $(id).classList.toggle('active',selected);selected?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current');
     }
   }
@@ -110,7 +112,8 @@ export function createWorkbenchViews(api) {
   }
   function renderContent(){
     const state=getState(),view=$('workbenchView');
-    view.hidden=!['boards','results','delivery'].includes(state.display);if(view.hidden)return;
+    view.hidden=!['boards','results','delivery','schedule'].includes(state.display);if(view.hidden)return;
+    if(state.display==='schedule'){schedule.render();return;}
     if(state.display==='delivery'){view.innerHTML=deliveryPageMarkup(state,{filter:state.deliveryFilter,query:state.deliveryQuery});return;}
     if(state.display==='results'){renderResults(view);return;}
     const board=boardById(state.activeBoard);

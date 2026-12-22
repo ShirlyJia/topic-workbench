@@ -1,0 +1,64 @@
+import {deliveryState,isDeliveryDate,todayDate} from './delivery-model.js';
+import {projectLifecycle} from './project-lifecycle.js';
+import {displayPriority} from './presentation.js';
+import {sortProjectsByPriority} from './workbench-model.js';
+
+export function addDays(day,amount) {
+  const date=new Date(day+'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate()+amount);
+  return date.toISOString().slice(0,10);
+}
+export function monthCells(month) {
+  const first=month+'-01', offset=(new Date(first+'T00:00:00Z').getUTCDay()+6)%7;
+  const days=new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate();
+  return Array.from({length:Math.ceil((days+offset)/7)*7},(_,i)=>addDays(first,i-offset));
+}
+const people=list=>(list||[]).map(person=>person?.name?.trim()).filter(Boolean).join('、');
+const byDate=(a,b)=>a.date.localeCompare(b.date);
+
+// The board can have many placements for one project. Read project records only.
+// Dates never move a project forward. Only the delivery model can mark a plan late.
+export function projectSchedule(projects,today=todayDate()) {
+  const rows=[];
+  for(const project of sortProjectsByPriority(projects)) {
+    if(projectLifecycle(project)!=='active')continue;
+    const nodes=project.flow?.nodes||[];
+    const at=nodes.findIndex(n=>n.id===project.flow?.currentId);
+    const current=nodes[at];
+    const owner=people(project.assignees)||project.assignee?.name||'';
+    const events=[];
+    nodes.forEach((node,index)=>{
+      if(index<at||!isDeliveryDate(node.estimatedDate))return;
+      events.push({kind:'node',label:at<0?'流程节点':index===at?'当前节点':'后续节点',date:node.estimatedDate,
+        title:node.title,owner:people(node.assignees),current:index===at});
+    });
+    for(const plan of project.planNodes||[]){
+      const state=deliveryState(project,plan,{today});
+      if(!state.date||!['draft','scheduled','due','overdue'].includes(state.kind))continue;
+      const late=state.kind==='overdue'&&state.calendarComplete;
+      events.push({kind:'plan',title:plan.title||'',owner:plan.owner||people(plan.followUps),
+        date:state.date,confirmed:state.kind!=='draft',late,
+        label:state.kind==='draft'?'预计完成 · 待确认':late?'预计完成 · 已延期':'预计完成'});
+    }
+    events.sort(byDate);
+    rows.push({id:project.id,name:project.name||'未命名项目',priority:displayPriority(project),
+      owner,stage:current?.title??(project.flow===undefined?'进行中':'未指定节点'),
+      stageOwner:people(current?.assignees),events});
+  }
+  return rows.sort((a,b)=>(a.events[0]?.date||'9999-12-31').localeCompare(b.events[0]?.date||'9999-12-31'));
+}
+
+export function matchProjects(rows,query) {
+  const text=query.trim().toLocaleLowerCase();
+  return text?rows.filter(row=>[row.name,row.stage,row.owner,row.stageOwner,row.priority,
+    ...row.events.flatMap(item=>[item.title,item.owner,item.date])].join(' ').toLocaleLowerCase().includes(text)):rows;
+}
+
+export function selectPeriod(rows,period,today) {
+  if(period==='all')return rows;
+  if(period==='undated')return rows.filter(row=>!row.events.length);
+  const end=addDays(today,6);
+  const match=period==='week'?event=>event.date>=today&&event.date<=end:event=>event.date.startsWith(period);
+  return rows.map(row=>({...row,events:row.events.filter(match)})).filter(row=>row.events.length)
+    .sort((a,b)=>byDate(a.events[0],b.events[0]));
+}

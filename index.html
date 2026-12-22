@@ -40,6 +40,7 @@
   <link rel="stylesheet" href="global-search.css?v=20261214-board-only">
   <link rel="stylesheet" href="workspace-login.css?v=20261127-restore-session">
   <link rel="stylesheet" href="board-recovery.css?v=20261218-1">
+  <link rel="stylesheet" href="schedule.css?v=20261222-agenda">
 </head>
 <body class="account-gated board-reader">
   <a class="sr-only skip-link" href="#viewport">跳到画板</a>
@@ -50,6 +51,7 @@
       <nav class="sidebar-section" aria-label="页面">
         <div class="sidebar-label">工作空间</div>
         <button class="sidebar-item active" id="canvasNav" aria-current="page"><span class="nav-symbol">▱</span><span>自由画板</span><small id="totalProjects" title="项目总数">—</small></button>
+        <button class="sidebar-item" id="scheduleNav"><span class="nav-symbol" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="4" width="16" height="14" rx="2.5"/><path d="M6 2v4m8-4v4M2 8.5h16M6 12h2m3 0h2M6 15h2"/></svg></span><span>项目日程</span></button>
         <button class="sidebar-item" id="resultsNav"><span class="nav-symbol">◈</span><span>成果与历史</span><small id="resultsCount">0</small></button>
         <button class="sidebar-item" id="deliveryNav"><span class="nav-symbol">◷</span><span>延期记录</span><small id="deliveryCount" class="delivery-nav-count" hidden>0</small></button>
       </nav>
@@ -226,10 +228,12 @@
     "./persistence.js": "./persistence.js?v=20261218-recovery",
     "./detail-panel.js": "./detail-panel.js?v=20261218-pinned-title",
     "./project-detail-layout.js": "./project-detail-layout.js?v=20261112-lifecycle",
-    "./workbench-views.js?v=20261102-results": "./workbench-views.js?v=20261221-node-date",
+    "./schedule-model.js": "./schedule-model.js?v=20261222-agenda",
+    "./schedule-view.js": "./schedule-view.js?v=20261222-agenda",
+    "./workbench-views.js?v=20261102-results": "./workbench-views.js?v=20261222-agenda",
     "./persistence.js?v=20261030-comment-interactions": "./persistence.js?v=20261218-recovery",
     "./direction-focus.js?v=20261030-direction2": "./direction-focus.js?v=20261112-lifecycle",
-    "./workbench-views.js": "./workbench-views.js?v=20261221-node-date",
+    "./workbench-views.js": "./workbench-views.js?v=20261222-agenda",
     "./direction-focus.js": "./direction-focus.js?v=20261112-lifecycle",
     "./rich-text.js": "./rich-text.js?v=20261217-feishu-mentions",
     "./rich-text.js?v=20261030-card-preview": "./rich-text.js?v=20261217-feishu-mentions",
@@ -238,6 +242,6 @@
 }
   </script>
   <script type="module" src="workspace-account.js?v=20261218-company-mentions"></script>
-  <script type="module" src="app.js?v=20261221-node-date"></script>
+  <script type="module" src="app.js?v=20261222-agenda"></script>
 </body>
 </html>
