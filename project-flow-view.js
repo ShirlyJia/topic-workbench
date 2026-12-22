@@ -116,7 +116,7 @@ function drawFlowLinks(rail){
 }
 
 /** Owns only the embedded strip. Project facts and persistence remain with the app. */
-export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=()=>{},onPendingChange=()=>{},canAutoSave=()=>true,showPhotos}={}) {
+export function mountProjectFlow(root,{getProject,mutate,beforeCurrent,toast=()=>{},onChange=()=>{},onPendingChange=()=>{},canAutoSave=()=>true,showPhotos}={}) {
   const host=root?.matches?.('[data-project-flow]')?root:root?.querySelector('[data-project-flow]');
   const inert={flush:()=>true,destroy:()=>{}};
   if(!host)return inert;
@@ -327,7 +327,7 @@ export function mountProjectFlow(root,{getProject,mutate,toast=()=>{},onChange=(
     if(!button||button.hasAttribute('data-flow-assignee'))return;
     event.stopPropagation();
     if(button.hasAttribute('data-flow-add')){add(button.dataset.flowAdd);return;}
-    if(button.hasAttribute('data-flow-current')){change('current',button.dataset.flowCurrent,p=>setCurrentFlowNode(p,button.dataset.flowCurrent));return;}
+    if(button.hasAttribute('data-flow-current')){if(!flush()||beforeCurrent?.(button.dataset.flowCurrent))return;change('current',button.dataset.flowCurrent,p=>setCurrentFlowNode(p,button.dataset.flowCurrent));return;}
     if(button.hasAttribute('data-flow-move')){move(button.dataset.flowMove,Number(button.dataset.step));return;}
     if(button.hasAttribute('data-flow-options')){
       const id=button.dataset.flowOptions,panel=settings();

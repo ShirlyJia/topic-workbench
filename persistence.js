@@ -1,3 +1,4 @@
+import {validateColumns,validateStage} from './schedule-stages.js';
 import {validatePlanPeople} from './plan-follow-up.js';
 import {validateDelivery} from './delivery-model.js';
 import {validateResearchCycle} from './research-cycle.js';
@@ -133,6 +134,7 @@ export function createPersistence({ key = 'topic-workbench-v2', onStatus } = {})
   function validate(data) {
     safeJson(data);
     record(data, 'data');
+    validateColumns(data.scheduleStages);
     if (data.schemaVersion !== 2) fail('schemaVersion 必须为 2');
     if (data.projectContentVersion !== undefined && data.projectContentVersion !== 1) fail('projectContentVersion 必须为 1');
     if (data.domainTagVersion !== undefined && data.domainTagVersion !== 1) fail('domainTagVersion 必须为 1');
@@ -176,6 +178,7 @@ export function createPersistence({ key = 'topic-workbench-v2', onStatus } = {})
       if (project.closed !== undefined && typeof project.closed !== 'boolean') fail(`${path}.closed 必须为布尔值`);
       validateProjectFlow(project.flow, `${path}.flow`);
       validateProjectLifecycle(project,path);
+      validateStage(project);
       validateProjectTeams(project.participatingTeams,path+'.participatingTeams');
       validateResearchCycle(project.researchCycle,path);
       if (project.comments !== undefined) {

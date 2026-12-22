@@ -96,11 +96,11 @@ function matchingPerson(rows, person) {
   return sameName.length===1 && (!person.avatar || !sameName[0].avatar) ? sameName[0] : undefined;
 }
 
-export function mountAssigneePicker({root, getProject, knownPeople, recentStorageKey, beforeOpen, lookup, lookupAvatars, assign, updateAvatars, flowNodes=false, planNodes=false, showPhotos, authorizeSearch}) {
-  const linked=flowNodes||planNodes;
-  const title=planNodes?'计划跟进人':flowNodes?'节点负责人':'负责人';
-  const triggerSelector=planNodes?'[data-plan-assignee]':flowNodes?'[data-flow-assignee]':'[data-assignee-trigger]';
-  const titleId=planNodes?'plan-assignee-dialog-title':flowNodes?'flow-assignee-dialog-title':'assignee-dialog-title';
+export function mountAssigneePicker({root, getProject, knownPeople, recentStorageKey, beforeOpen, lookup, lookupAvatars, assign, updateAvatars, stageOwners=false, flowNodes=false, planNodes=false, showPhotos, authorizeSearch}) {
+  const linked=stageOwners||flowNodes||planNodes;
+  const title=stageOwners?'阶段负责人':planNodes?'计划跟进人':flowNodes?'节点负责人':'负责人';
+  const triggerSelector=stageOwners?'[data-stage-owner]':planNodes?'[data-plan-assignee]':flowNodes?'[data-flow-assignee]':'[data-assignee-trigger]';
+  const titleId=stageOwners?'stage-owner-dialog-title':planNodes?'plan-assignee-dialog-title':flowNodes?'flow-assignee-dialog-title':'assignee-dialog-title';
   const dialog = document.createElement('dialog');
   dialog.className = 'assignee-dialog';
   dialog.setAttribute('aria-labelledby',titleId);

@@ -8,7 +8,6 @@ import {deliveryCases,todayDate} from './delivery-model.js';
 import {boardDateMarkup,deliveryPageMarkup} from './delivery-view.js';
 import {displayPriority,visibleNodes} from './presentation.js';
 import {parentProjectRows} from './child-projects.js';
-import {setProjectClosed} from './project-flow.js';
 import {isClosedProject, sortProjectsByPriority, boardFromFrame, linkBoardToFrame} from './workbench-model.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -23,7 +22,7 @@ export function createWorkbenchViews(api) {
   const {getState,update,openProject,priorityControl,canMaintain,navigate,editor,field,area,matches} = api;
   const boardById = id => getState().quickBoards.find(b=>b.id===id);
   const pendingText = new Map(), composing = new WeakSet();
-  const schedule=createScheduleView($('workbenchView'),{getState,flush,afterRender:api.afterRender});
+  const schedule=createScheduleView($('workbenchView'),{...api,flush:()=>flush()&&api.flush()});
   let historyFilter=DEFAULT_HISTORY_FILTER;
   let flushingText = false, deferredRender = false, renameSession = null, creationDraft = null;
   function textIdentity(el){
@@ -286,7 +285,7 @@ export function createWorkbenchViews(api) {
     if(b.hasAttribute('data-import-frames')){boardEditor(null,'frames');return;}
     if(b.hasAttribute('data-board-create-mode')){rememberCreationDraft();createBoardEditor(b.dataset.boardCreateMode);return;}
     if(b.hasAttribute('data-delete-board')){removeBoard(b.dataset.deleteBoard);return;}
-    if(b.hasAttribute('data-reopen-project')){update(()=>{const p=getState().projects.find(p=>p.id===b.dataset.reopenProject);setProjectClosed(p,false);},'已恢复跟进，历史结果保留');return;}
+    if(b.hasAttribute('data-reopen-project')){if(canMaintain()&&flush())api.reopen(b.dataset.reopenProject);return;}
     if(!canMaintain()||!flush())return;
     const row=b.closest('.board-ledger-row');
     if(b.hasAttribute('data-focus-board-context')){

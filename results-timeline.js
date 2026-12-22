@@ -1,3 +1,4 @@
+import {stageKey,stageNames,transferred,dispositions} from './schedule-stages.js';
 import {frozenNote} from './frozen-note.js';
 import {projectTeamCaption,projectTeamLabel} from './project-teams.js';
 import {parentCardMarkup} from './child-projects.js';
@@ -27,7 +28,8 @@ function entryMarkup(project, date, data, editable) {
   const freeze=frozenNote(project);
   const conclusion = richEditorMarkup({value:kind==='frozen'?freeze.text:project[field]??(kind==='terminated'?project.result:'')??'',html:kind==='frozen'?freeze.html:formatted[field]??(kind==='terminated'?formatted.result:'')??'',label:project.name+'的'+label,
     placeholder:kind==='completed'?'待补结论 · 点击填写':'待补原因 · 点击填写',attrs:'data-inline="'+field+'" data-timeline-pid="'+pid+'"',collapsible:true});
-  const status = '<span class="lifecycle-badge '+kind+'">'+lifecycleLabels[kind]+'</span>';
+  const labelText=transferred(project)?'落地完成 · '+(dispositions[project.scheduleStage?.outcome]||stageNames(data.scheduleStages)[stageKey(project)]):lifecycleLabels[kind];
+  const status = '<span class="lifecycle-badge '+kind+'">'+esc(labelText)+'</span>';
 
   const teams = projectTeamLabel(project);
   const participation = editable
@@ -42,7 +44,7 @@ function entryMarkup(project, date, data, editable) {
       ${facts('问题陈述',description,formatted.description)}
       <div class="result-conclusion"><span class="result-label">${label}</span>${conclusion}</div>
       ${kind==='frozen'?'':facts(kind==='completed'?'影响与证据':'已有进展与可复用信息',project.impact,formatted.impact)}
-      <footer><button type="button" data-project-open="${pid}">项目详情${materials?' · '+materials+' 份资料':''} ↗</button><button type="button" data-reopen-project="${pid}">恢复跟进</button></footer>
+      <footer><button type="button" data-project-open="${pid}">项目详情${materials?' · '+materials+' 份资料':''} ↗</button><button type="button" data-reopen-project="${pid}">${transferred(project)?'重启研究':'恢复跟进'}</button></footer>
     </article></li>`;
 }
 

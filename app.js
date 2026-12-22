@@ -1,3 +1,5 @@
+import {stageDetail,createStageEditor,stageVersion} from './stage-editor.js';
+import {stageKey,stageNames,transferred,finishOptions,dispositions,logStage} from './schedule-stages.js';
 import {applyViewerMode,removeRetiredSession} from './viewer-mode.js';
 import {buildSearchIndex,matchesKeywords} from './global-search.js';
 import {mountGlobalSearch} from './global-search-view.js?v=20261214-board-only';
@@ -22,7 +24,7 @@ import {richEditorMarkup, mountRichEditors, readRichEditor, richHTML, richHasCon
 import {frozenNote,saveFrozenNote} from './frozen-note.js';
 import {freezeCommentPickerMarkup,mountFreezeCommentPickers} from './freeze-comment-picker.js';
 import {projectLifecycle,isHistoryProject,lifecycleLabels,lifecycleField,lifecycleConclusionLabel,lifecycleDate} from './project-lifecycle.js';
-import {readProjectFlow, setCurrentFlowNode, setProjectClosed, setProjectLifecycle, setFlowNodeAssignees} from './project-flow.js';
+import {readProjectFlow, setCurrentFlowNode, setProjectLifecycle, setFlowNodeAssignees} from './project-flow.js';
 import {flowMarkup, mountProjectFlow} from './project-flow-view.js';
 import {projectTeamField, setProjectTeams} from './project-teams.js';
 import {relationPickerMarkup,mountRelationPicker} from './relation-picker.js';
@@ -61,7 +63,7 @@ const safeURL = value => { try { const u = new URL(value); return ['https:','htt
 const dateOnly = value => /^\d{4}-\d{2}-\d{2}/.test(value || '') ? value.slice(0,10) : '';
 const textValue = value => typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
 const pageIcon = '<svg class="page-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2h7l4 4v12H5zM12 2v5h4M8 11h5M8 14h4"/></svg>';
-let projectList = null, workbench = null, canvasEditor = null, flowEditor = null, deliveryController = null, tagEditor = null, projectTagPicker = null;
+let changeStage,projectList = null, workbench = null, canvasEditor = null, flowEditor = null, deliveryController = null, tagEditor = null, projectTagPicker = null;
 const inlineTimers = new Map();
 const signedComments = createSignedComments({notify:toast});
 const composingInputs='[data-inline-composing],[data-flow-composing]';
@@ -89,7 +91,7 @@ function refreshSearchIndex(){searchEntries=buildSearchIndex(state);projectSearc
 let storage = createPersistence({key:storageKey('topic-workbench-v2'),onStatus: result => {
   if (result?.ok === false || result?.success === false) setSaveStatus(false);
 }});
-function documentData() { return {schemaVersion:2, workbenchVersion:state.workbenchVersion, frameBoardSyncVersion:state.frameBoardSyncVersion, domainTagVersion:state.domainTagVersion, projectContentVersion:state.projectContentVersion, canvasNoteStyleVersion:state.canvasNoteStyleVersion, quickBoards:state.quickBoards, deliveryEvents:state.deliveryEvents||[], sourceDetachedVersion:state.sourceDetachedVersion, projects:state.projects, tags:state.tagDefinitions, relations:state.relations, frames:state.frames, instances:state.instances, canvasItems:state.canvasItems||[], view:state.boardView}; }
+function documentData() { return {schemaVersion:2,...(state.scheduleStages?{scheduleStages:state.scheduleStages}:{}), workbenchVersion:state.workbenchVersion, frameBoardSyncVersion:state.frameBoardSyncVersion, domainTagVersion:state.domainTagVersion, projectContentVersion:state.projectContentVersion, canvasNoteStyleVersion:state.canvasNoteStyleVersion, quickBoards:state.quickBoards, deliveryEvents:state.deliveryEvents||[], sourceDetachedVersion:state.sourceDetachedVersion, projects:state.projects, tags:state.tagDefinitions, relations:state.relations, frames:state.frames, instances:state.instances, canvasItems:state.canvasItems||[], view:state.boardView}; }
 function refreshSaveStatus(){
   let local=offlineBoard()?'offline':localSavePhase;
   if(local==='saved'){
@@ -150,7 +152,7 @@ function scheduleViewSave() {
   clearTimeout(viewSaveTimer);
   viewSaveTimer = setTimeout(flushViewSave, 180);
 }
-function restoreData(data) {const {tags,view,...rest}=data;state = {...state,...rest,boardView:view,canvasItems:data.canvasItems||[],tagDefinitions:tags}; indexData();}
+function restoreData(data) {const {tags,view,...rest}=data;state = {...state,...rest,scheduleStages:data.scheduleStages,boardView:view,canvasItems:data.canvasItems||[],tagDefinitions:tags}; indexData();}
 function indexData() {
   projects=state.projects;
   byId=Object.fromEntries(projects.map(p=>[p.id,p]));
@@ -783,11 +785,14 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
   const parentHint=parentProjectHintMarkup(p.id,state);
   let html='<div class="detail-title-tools"><div class="detail-kind-row"><label class="kind-select"><select data-inline="kind" aria-label="项目类型"><option value="project"'+(p.kind!=='direction'?' selected':'')+'>项目</option><option value="direction"'+(p.kind==='direction'?' selected':'')+'>长期方向</option></select></label>'+(parentHint?'<span class="detail-child-label">子项目</span>':'')+projectCreatedAtMarkup(p.createdAt,maintainer)+researchStartMarkup(p,maintainer)+'</div>'+navigation+'</div>';
   html+=parentHint+'<div class="project-title-editor">'+inlineText('name','项目标题',p.name,{title:true,rows:1,autogrow:true})+'<button type="button" data-edit-project-title aria-label="修改项目标题">✎ 改标题</button></div>';
-  const statuses=Object.entries(lifecycleLabels).map(([value,label])=>'<option value="'+value+'"'+(projectLifecycle(p)===value?' selected':'')+'>'+label+'</option>').join('');
+  const statuses=Object.entries(lifecycleLabels).filter(([value])=>!transferred(p)||['active','completed'].includes(value)).map(([value,label])=>{
+    const text=transferred(p)?(value==='active'?'重启研究':'落地完成'):label;
+    return '<option value="'+value+'"'+(projectLifecycle(p)===value?' selected':'')+'>'+text+'</option>';
+  }).join('');
   html+='<div class="detail-project-overview" role="group" aria-label="项目概况"><div class="detail-edit-properties">'+
     '<label class="lifecycle-control"><span>项目状态</span><select data-project-lifecycle aria-label="项目状态">'+statuses+'</select></label>'+
     '<label><span>优先级</span>'+priorityControl(p)+'</label>'+topicDirectionField(p,maintainer)+assigneeFieldMarkup(projectAssignees(p),maintainer)+'</div>'+
-    flowMarkup(p,{editable:maintainer})+projectTeamField(p,maintainer)+
+    stageDetail(p,state.scheduleStages,maintainer)+flowMarkup(p,{editable:maintainer})+projectTeamField(p,maintainer)+
     (maintainer||p.tagIds.length?'<div class="detail-tags">'+detailTagContents(p,maintainer)+'</div>':'')+'</div>';
   html+=lifecycleLog(p);
   const deliverySummary=deliveryCardMarkup(p);if(deliverySummary)html+='<div class="detail-delivery-summary">'+deliverySummary+'<button type="button" data-delivery-plan-jump>查看交付计划 ↓</button></div>';
@@ -797,7 +802,7 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
   html+='<details class="board-membership"><summary>行动看板 <span>'+state.quickBoards.filter(b=>b.projectIds.includes(pid)).map(b=>esc(b.name)).join(' · ')+'</span></summary><div>'+state.quickBoards.map(b=>'<label><input type="checkbox" data-project-board="'+esc(b.id)+'"'+(b.projectIds.includes(pid)?' checked':'')+'><span class="nav-color" style="background:'+esc(b.color)+'"></span>'+esc(b.name)+'</label>').join('')+'</div></details>';
   projectTagPicker?.close();
   signedComments.detach();
-  $('detailBody').querySelectorAll('[data-inline]').forEach(el=>{clearTimeout(inlineTimers.get(el));inlineTimers.delete(el);});flowEditor?.destroy();destroyRichEditors($('detailBody'));$('detailBody').innerHTML=html;if(canMaintain())mountRichEditors($('detailBody'),{onError:toast,onCommit:commitInline});flowEditor=mountProjectFlow($('detailBody'),{getProject:()=>byId[pid],mutate:(fn,message,options)=>mutateFlow(pid,fn,message,options),toast,canAutoSave:readyForAutosave,onPendingChange:refreshSaveStatus,showPhotos:showMemberPhotos,onChange:({kind})=>{if(kind==='current')openDetail(pid,state.detailInstance,false);}});$('detail').hidden=false;$('detailBody').scrollTop=resetScroll?0:scroll;resizeInlineFields();syncActiveProject();
+  $('detailBody').querySelectorAll('[data-inline]').forEach(el=>{clearTimeout(inlineTimers.get(el));inlineTimers.delete(el);});flowEditor?.destroy();destroyRichEditors($('detailBody'));$('detailBody').innerHTML=html;if(canMaintain())mountRichEditors($('detailBody'),{onError:toast,onCommit:commitInline});flowEditor=mountProjectFlow($('detailBody'),{getProject:()=>byId[pid],mutate:(fn,message,options)=>mutateFlow(pid,fn,message,options),toast,beforeCurrent:nodeId=>switchFlowStatus(pid,nodeId),canAutoSave:readyForAutosave,onPendingChange:refreshSaveStatus,showPhotos:showMemberPhotos,onChange:({kind})=>{if(kind==='current')openDetail(pid,state.detailInstance,false);}});$('detail').hidden=false;$('detailBody').scrollTop=resetScroll?0:scroll;resizeInlineFields();syncActiveProject();
   if(resetScroll){
     $('closeDetail').focus({preventScroll:true});
     if(!preserveView)revealActiveProject(center);
@@ -827,28 +832,84 @@ function selectField(name,label,value,options){return '<label class="form-field"
 function check(name,label,value){return '<label class="check-field"><input name="'+name+'" type="checkbox"'+(value?' checked':'')+'>'+label+'</label>';}
 function editor(title,html,onSubmit,button='保存'){if(!canMaintain()){toast('画板由维护者调整');return;}lastEditor=onSubmit;destroyRichEditors($('editorFields'));$('editorTitle').textContent=title;$('editorFields').innerHTML=html;mountRichEditors($('editorFields'),{onError:toast});mountFreezeCommentPickers($('editorFields'),{getProject:id=>byId[id],onChoose:option=>{const input=$('editorFields').querySelector('[data-rich-name="freezeReason"]');if(!input||!canMaintain())return false;input.innerHTML=richHTML(option.html,option.text);input.dispatchEvent(new Event('input',{bubbles:true}));input.focus({preventScroll:true});input.scrollIntoView({block:'nearest'});}});$('editorSubmit').textContent=button;$('editorSubmit').disabled=false;$('editorError').hidden=true;if(!$('editorDialog').open)$('editorDialog').showModal();}
 function richArea(name,label,value='',html=''){return '<div class="form-field"><span>'+esc(label)+'</span>'+richEditorMarkup({value,html,label,placeholder:'输入内容，或直接粘贴图片…',attrs:'data-rich-name="'+esc(name)+'"'})+'</div>';}
-function lifecycleFields(kind,p={}){
-  const freeze=frozenNote(p);
-  return selectField('recordLifecycle','记录为',kind,['completed','terminated','frozen'].map(value=>[value,lifecycleLabels[value]]))+projectTeamField(p,true)+
-    '<div class="lifecycle-fields" data-lifecycle-fields="completed"'+(kind!=='completed'?' hidden':'')+'>'+richArea('result','结项结论（必填）',p.result,p.richText?.result)+'</div>'+
-    '<div class="lifecycle-fields" data-lifecycle-fields="terminated"'+(kind!=='terminated'?' hidden':'')+'>'+richArea('terminationReason','终止原因与结论',p.terminationReason??(projectLifecycle(p)==='terminated'?p.result:''),p.richText?.terminationReason??(projectLifecycle(p)==='terminated'?p.richText?.result:''))+'</div>'+
-    '<div class="lifecycle-fields" data-lifecycle-fields="frozen"'+(kind!=='frozen'?' hidden':'')+'><p class="lifecycle-form-hint">保留在画板原位置，恢复后继续跟进。</p>'+freezeCommentPickerMarkup(p.id)+richArea('freezeReason','冻结原因',freeze.text,freeze.html)+'</div>'+
-    '<div class="lifecycle-fields" data-lifecycle-fields="completed terminated"'+(kind==='frozen'?' hidden':'')+'>'+richArea('impact','影响与可复用信息',p.impact,p.richText?.impact)+'</div>'+field('recordDate','记录日期',(projectLifecycle(p)===kind?(kind==='frozen'?p.frozenAt:p.closedAt):'')||todayDate(),'date','required');
+const stageActor=()=>currentWorkbenchAccount()?.name||'';
+function reopenProject(pid,nodeId){
+  const p=byId[pid];if(!p||!canMaintain()||!flushInline())return;
+  const before=stageVersion(state,p),from=stageKey(p);
+  const dest=transferred(p)?'research':p.scheduleStage?.id||'inbox';
+  editor('恢复跟进',`<p class="sb-explain">${transferred(p)?'此操作将重新打开研究项目并暂停工程跟踪，原交接记录保留。如只需调整工程排期，请到项目日程操作。<br>':''}${esc(p.name)}　→　${esc(stageNames(state.scheduleStages)[dest])}</p>`+
+    area('reason','重启原因与接下来的安排','',2),form=>{
+    if(!byId[pid]||before!==stageVersion(state,byId[pid]))throw Error('项目已更新，请重新确认');
+    const note=form.get('reason').trim();if(!note)throw Error('请填写重启原因与接下来的安排');
+    return mutate(()=>{
+      const project=byId[pid];
+      if(nodeId)setCurrentFlowNode(project,nodeId);
+      else setProjectLifecycle(project,'active');
+      if(project.scheduleStage){
+        const s=project.scheduleStage;
+        project.scheduleStage={id:dest,since:todayDate(),owners:projectAssignees(project).length&&p.scheduleOutcome==='handedOff'?projectAssignees(project).slice(0,8):s.owners,note};
+      }
+      delete project.scheduleOutcome;
+      logStage(project,from,{actor:stageActor(),note});
+    },'已恢复跟进，历史记录保留',{rollbackOnSaveFailure:true});
+  },'恢复跟进');
 }
-function applyLifecycleForm(project,form,initialTeams=[]){
+function switchFlowStatus(pid,nodeId){
+  const project=byId[pid],node=readProjectFlow(project).nodes.find(item=>item.id===nodeId);
+  if(!node)return true;
+  if(node.closesProject&&!isClosedProject(project)){
+    if(flushInline())lifecycleEditor(pid,'completed',nodeId);
+    return true;
+  }
+  if(!node.closesProject&&projectLifecycle(project)!=='active'){
+    reopenProject(pid,nodeId);return true;
+  }
+  return false;
+}
+function lifecycleFields(kind,p={}){
+  const freeze=frozenNote(p),options=finishOptions(p);
+  const allowed=['completed','terminated','frozen'].filter(id=>id!=='completed'||options.length);
+  return selectField('recordLifecycle','记录为',kind,allowed.map(value=>[value,lifecycleLabels[value]]))+projectTeamField(p,true)+
+    '<div class="lifecycle-fields" data-lifecycle-fields="completed"'+(kind!=='completed'?' hidden':'')+'>'+
+    selectField('scheduleOutcome','结项去向',p.scheduleOutcome||'',[
+      ...(options.length===1?[]:[['','请选择结项去向']]),...options.map(id=>[id,id==='research'?'纯研究完成，无需工程':dispositions[id]])
+    ])+(options.includes('research')?'<p class="sb-explain">开发完成的算法先进入工程排期。无需工程的研究写明结论和适用范围，其他去向写明交接人和材料。</p>':'')+
+    richArea('result','结项结论（必填）',p.result,p.richText?.result)+'</div>'+
+    '<div class="lifecycle-fields" data-lifecycle-fields="terminated"'+(kind!=='terminated'?' hidden':'')+'>'+richArea('terminationReason','终止原因与结论（必填）',p.terminationReason??(projectLifecycle(p)==='terminated'?p.result:''),p.richText?.terminationReason??(projectLifecycle(p)==='terminated'?p.richText?.result:''))+'</div>'+
+    '<div class="lifecycle-fields" data-lifecycle-fields="frozen"'+(kind!=='frozen'?' hidden':'')+'><p class="lifecycle-form-hint">保留在画板原位置。已有排期在重启时需重新确认。</p>'+freezeCommentPickerMarkup(p.id)+richArea('freezeReason','冻结原因（必填）',freeze.text,freeze.html)+field('restart','重启条件',p.stageRestart||'')+'</div>'+
+    '<div class="lifecycle-fields" data-lifecycle-fields="completed terminated"'+(kind==='frozen'?' hidden':'')+'>'+richArea('impact','影响与可复用信息',p.impact,p.richText?.impact)+'</div>'+field('recordDate','记录日期',(projectLifecycle(p)===kind?(kind==='frozen'?p.frozenAt:p.closedAt):'')||todayDate(),'date','required max="'+todayDate()+'"');
+}
+function applyLifecycleForm(project,form,initialTeams=[],nodeId){
   const kind=form.get('recordLifecycle'),key=lifecycleField({lifecycle:kind});
-  if(kind==='completed'&&!richHasContent({text:form.get('result')||'',html:form.get('_rich:result')||''}))throw Error('请填写结项结论，再记录成果。');
+  const from=stageKey(project),date=form.get('recordDate'),outcome=kind==='completed'?form.get('scheduleOutcome'):kind==='terminated'?'terminated':'';
+  if(!['completed','frozen','terminated'].includes(kind))throw Error('请确认项目状态');
+  if(kind==='completed'&&!finishOptions(project).includes(outcome))throw Error('请选择符合当前阶段的结项去向');
+  if(!isDeliveryDate(date)||date>todayDate()||(project.scheduleStage&&date<project.scheduleStage.since))throw Error('记录日期应在进入当前阶段后，且不能晚于今天');
+  if(!richHasContent({text:form.get(key)||'',html:form.get('_rich:'+key)||''}))throw Error('请填写'+lifecycleConclusionLabel({lifecycle:kind}));
+  const restart=(form.get('restart')||'').trim();
+  if(kind==='frozen'&&!restart)throw Error('请填写重启条件');
   setProjectTeams(project,form.getAll('participatingTeams'),initialTeams);
   for(const field of kind==='frozen'?[key]:[key,'impact']){project[field]=(form.get(field)||'').trim();project.richText||={};project.richText[field]=form.get('_rich:'+field)||'';}
-  if(kind==='frozen')saveFrozenNote(project,{text:project.freezeReason,html:project.richText.freezeReason});
-  setProjectLifecycle(project,kind,{date:form.get('recordDate')});
+  if(kind==='frozen'){
+    project.stageRestart=restart;
+    saveFrozenNote(project,{text:project.freezeReason,html:project.richText.freezeReason});
+  }
+  if(nodeId&&kind==='completed')setCurrentFlowNode(project,nodeId,{date});
+  else setProjectLifecycle(project,kind,{date});
+  if(outcome)project.scheduleOutcome=outcome;else delete project.scheduleOutcome;
+  logStage(project,from,{date,actor:stageActor(),outcome,note:project[key]+(kind==='frozen'?'　重启条件　'+restart:'')});
   setDetailSectionHidden(project,kind==='completed'?'result':'disposition',false);
 }
-function lifecycleEditor(pid,kind){
-  const p=byId[pid];if(!p)return;
-  const initialTeams=p.participatingTeams||[];
+function lifecycleEditor(pid,kind,nodeId){
+  const p=byId[pid];if(!p||!canMaintain()||!flushInline())return;
+  if(transferred(p)){toast('落地已完成。请在项目阶段里更新工程进度，原交接成果保留。');return;}
+  if(kind==='completed'&&!finishOptions(p).length){
+    if(stageKey(p)==='ready')changeStage(pid,'handoff');else toast('请先恢复跟进，再确认结项');return;
+  }
+  const initialTeams=p.participatingTeams||[],initial=stageVersion(state,p);
   editor('更新项目状态',lifecycleFields(kind,p),form=>{
-    const ok=mutate(()=>applyLifecycleForm(byId[pid],form,initialTeams),'项目状态已更新',{rollbackOnSaveFailure:true});
+    if(!byId[pid]||stageVersion(state,byId[pid])!==initial)throw Error('项目进度已更新，请重新打开确认');
+    const ok=mutate(()=>applyLifecycleForm(byId[pid],form,initialTeams,nodeId),'项目状态已更新',{rollbackOnSaveFailure:true});
     if(ok&&state.display==='results')workbench?.setHistoryFilter(form.get('recordLifecycle'));
     return ok;
   });
@@ -1212,7 +1273,7 @@ function bindProjectContent(){
     if(action.hasAttribute('data-move-section')){const key=action.dataset.moveSection,step=Number(action.dataset.step),keys=[...$('detailBody').querySelectorAll('[data-detail-section]')].map(el=>el.dataset.detailSection);mutate(()=>moveDetailSection(p,key,step,keys));focusDetailSection(key);return;}
     if(action.hasAttribute('data-hide-section')){const key=action.dataset.hideSection,title=detailSectionTitle(p,key),keys=[...$('detailBody').querySelectorAll('[data-detail-section]')].map(el=>el.dataset.detailSection),index=keys.indexOf(key),next=keys[index+1]||keys[index-1];if(mutate(()=>setDetailSectionHidden(p,key,true))){focusDetailSection(next);detailUndo('已隐藏「'+title+'」，内容保留');}return;}
     if(action.hasAttribute('data-restore-section')){const key=action.dataset.restoreSection;mutate(()=>setDetailSectionHidden(p,key,false),'栏目已加回');focusDetailSection(key);return;}
-    if(action.hasAttribute('data-toggle-closed')){const closed=!isClosedProject(p);mutate(()=>{setProjectClosed(p,closed);if(closed)setDetailSectionHidden(p,'result',false);},closed?'项目已结束，可以填写成果记录':'已恢复跟进');if(closed)focusDetailSection('result');return;}
+    if(action.hasAttribute('data-toggle-closed')){if(isClosedProject(p))reopenProject(p.id);else lifecycleEditor(p.id,'completed');return;}
     if(action.hasAttribute('data-delete-section')){const id=action.dataset.deleteSection;let removed;const keys=[...$('detailBody').querySelectorAll('[data-detail-section]')].map(el=>el.dataset.detailSection),index=keys.indexOf('custom:'+id),next=keys[index+1]||keys[index-1];if(mutate(()=>removed=removeCustomSection(p,id))&&removed){focusDetailSection(next);detailUndo('已删除「'+(removed.section.title||'未命名栏目')+'」');}return;}
     if(action.hasAttribute('data-pin-comment')){const id=action.dataset.pinComment,comment=p.comments.find(c=>c.id===id);if(!comment)return;const pinned=!comment.pinned;if(mutate(()=>p.comments=setCommentPinned(p.comments,id,pinned),pinned?'已置顶':'已取消置顶',{rollbackOnSaveFailure:true})){$('detailBody').querySelectorAll('[data-pin-comment]').forEach(button=>{if(button.dataset.pinComment===id)button.focus({preventScroll:true});});}return;}
     if(action.hasAttribute('data-delete-comment')){const index=p.comments.findIndex(c=>c.id===action.dataset.deleteComment),comment=p.comments[index];if(!comment)return;if(mutate(()=>p.comments.splice(index,1))){$('commentForm')?.querySelector('[data-inline="commentDraft"]').focus();detailUndo('记录已删除');}return;}
@@ -1272,7 +1333,7 @@ function bindInlineEditing(){
       }
       return;
     }
-    if(el.matches('[data-project-lifecycle]')){if(!flushInline())return;const p=byId[state.detail],kind=el.value;el.value=projectLifecycle(p);if(kind==='active')mutate(()=>setProjectLifecycle(p,'active'),'已恢复跟进，历史记录保留');else lifecycleEditor(p.id,kind);return;}
+    if(el.matches('[data-project-lifecycle]')){if(!flushInline())return;const p=byId[state.detail],kind=el.value;el.value=projectLifecycle(p);if(kind==='active')reopenProject(p.id);else lifecycleEditor(p.id,kind);return;}
     if(el.matches('[data-project-board]'))mutate(()=>{const b=state.quickBoards.find(b=>b.id===el.dataset.projectBoard),pid=state.detail;if(el.checked&&!b.projectIds.includes(pid))b.projectIds.push(pid);else if(!el.checked){b.projectIds=b.projectIds.filter(id=>id!==pid);b.emphasisIds=b.emphasisIds.filter(id=>id!==pid);delete b.contexts?.[pid];}},'',{keepDetail:true});
   });
   document.addEventListener('change',e=>{
@@ -1887,7 +1948,12 @@ async function loadBoard(){
   state={...data,view:savedView||{...data.view},boardView:data.view,tagDefinitions:tags,selected:new Set(),selectedFrames:new Set(),tags:new Set(),topicDirection:'',logic:'intersection',mode:'highlight',query:'',tool:'select',detail:null,detailInstance:null,display:'canvas',activeBoard:null,scopeFrame:null,focusDirection:null,deliveryFilter:'active',deliveryQuery:''};
   reconcileDelivery(state);
   deliveryController=createDeliveryController({getState:()=>state,mutate,flush:flushInline,editor,field,area,check,openProject:openDetail,navigate,toast,storageKey});
-  indexData();canvasEditor=createCanvasEditor({world,viewport,getState:()=>state,mutate,save,toWorld,setTool,isPanning:e=>space||state.tool==='pan'||e.button===1,clearProjects:()=>{state.selected.clear();state.selectedFrames.clear();renderSelection();},closeDetail,openProjectLink:openCanvasProjectLink,canEdit:canMaintain,onEditing:()=>{dirty=true;refreshSaveStatus();},onTextSaved:refreshSearchIndex});workbench=createWorkbenchViews({getState:()=>state,update:mutate,openProject:openDetail,priorityControl,canMaintain,navigate,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});projectList=createProjectList({root:$('mobileList'),getData:()=>state,cardElement,openProject:openDetail,matches,beforeChange:flushInline,onFilterChange:()=>{renderTags();applyFilter();renderSelection();},key:storageKey('topic-workbench-list-view-v1'),notify:toast});bindEvents();
+  indexData();canvasEditor=createCanvasEditor({world,viewport,getState:()=>state,mutate,save,toWorld,setTool,isPanning:e=>space||state.tool==='pan'||e.button===1,clearProjects:()=>{state.selected.clear();state.selectedFrames.clear();renderSelection();},closeDetail,openProjectLink:openCanvasProjectLink,canEdit:canMaintain,onEditing:()=>{dirty=true;refreshSaveStatus();},onTextSaved:refreshSearchIndex});
+  changeStage=createStageEditor({showResult:p=>setDetailSectionHidden(p,'result',false),getState:()=>state,editor,update:mutate,field,area,flush:flushInline,canMaintain,actor:stageActor,notify:toast,
+    lifecycleEditor,reopen:reopenProject,lookup:searchMembers,authorizeSearch:authorizeMemberSearch,showPhotos:showMemberPhotos,
+    recentStorageKey:storageKey('topic-workbench-recent-stage-owners:'+stageActor())});
+  $('detailBody').addEventListener('click',e=>{const edit=e.target.closest('[data-stage-edit]');if(edit)changeStage(edit.dataset.stageEdit);});
+  workbench=createWorkbenchViews({getState:()=>state,update:mutate,changeStage,flush:flushInline,reopen:reopenProject,showPhotos:offlineBoard()?null:showMemberPhotos,openProject:openDetail,priorityControl,canMaintain,navigate,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});projectList=createProjectList({root:$('mobileList'),getData:()=>state,cardElement,openProject:openDetail,matches,beforeChange:flushInline,onFilterChange:()=>{renderTags();applyFilter();renderSelection();},key:storageKey('topic-workbench-list-view-v1'),notify:toast});bindEvents();
   const compact=matchMedia('(min-width:761px) and (max-width:1100px)').matches;if(compact)document.body.classList.add('sidebar-collapsed');
   renderAll();setDisplay(initialBoardView);save(loaded.fromStorage&&!loaded.data.frameBoardSyncVersion&&data.quickBoards.some(board=>board.sourceFrameId),{publish:false});
   if (canMaintain()) localStorage.setItem(storageKey('topic-workbench-active-key'),dataKey);
