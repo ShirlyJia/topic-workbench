@@ -836,7 +836,7 @@ const stageActor=()=>currentWorkbenchAccount()?.name||'';
 function reopenProject(pid,nodeId){
   const p=byId[pid];if(!p||!canMaintain()||!flushInline())return;
   const before=stageVersion(state,p),from=stageKey(p);
-  const dest=transferred(p)?'research':p.scheduleStage?.column||p.scheduleStage?.id||'inbox';
+  const dest=transferred(p)?'research':p.scheduleStage?.column||p.scheduleStage?.id||p.scheduleDraft?.id||'inbox';
   editor('恢复跟进',`<p class="sb-explain">${transferred(p)?'此操作将重新打开研究项目并暂停工程跟踪，原交接记录保留。如只需调整工程排期，请到项目日程操作。<br>':''}${esc(p.name)}　→　${esc(stageNames(state.scheduleStages)[dest])}</p>`+
     area('reason','重启原因与接下来的安排','',2),form=>{
     if(!byId[pid]||before!==stageVersion(state,byId[pid]))throw Error('项目已更新，请重新确认');
@@ -847,7 +847,7 @@ function reopenProject(pid,nodeId){
       else setProjectLifecycle(project,'active');
       if(project.scheduleStage){
         const s=project.scheduleStage;
-        project.scheduleStage={...(s.column===dest?{id:s.id,column:dest}:{id:dest}),since:todayDate(),owners:projectAssignees(project).length&&p.scheduleOutcome==='handedOff'?projectAssignees(project).slice(0,8):s.owners,note};
+        project.scheduleStage={...(s.ownerOptional?{ownerOptional:true}:{}),...(s.column===dest?{id:s.id,column:dest}:{id:dest}),since:todayDate(),owners:projectAssignees(project).length&&p.scheduleOutcome==='handedOff'?projectAssignees(project).slice(0,8):s.owners,note};
       }
       delete project.scheduleOutcome;
       logStage(project,from,{config:state.scheduleStages,actor:stageActor(),note});
@@ -896,6 +896,7 @@ function applyLifecycleForm(project,form,initialTeams=[],nodeId){
   }
   if(nodeId&&kind==='completed')setCurrentFlowNode(project,nodeId,{date});
   else setProjectLifecycle(project,kind,{date});
+  if(kind!=='frozen')delete project.scheduleDraft;
   if(outcome)project.scheduleOutcome=outcome;else delete project.scheduleOutcome;
   logStage(project,from,{config:state.scheduleStages,date,actor:stageActor(),outcome,note:project[key]+(kind==='frozen'?'　重启条件　'+restart:'')});
   setDetailSectionHidden(project,kind==='completed'?'result':'disposition',false);
@@ -1574,7 +1575,7 @@ $('toggleTags').addEventListener('click',()=>{
 $('newProject').addEventListener('click',()=>projectEditor());$('manageTags').addEventListener('click',openTags);$('closeTags').addEventListener('click',()=>{if(tagEditor.flush())$('tagDialog').close();});
 $('newTagForm').addEventListener('submit',e=>{e.preventDefault();const name=$('newTagName').value.trim(),color=$('newTagColor').value;if(!name)return;if(state.tagDefinitions.some(t=>t.name.toLocaleLowerCase()===name.toLocaleLowerCase())){toast('已有同名标签');return;}mutate(()=>state.tagDefinitions.push({id:uid('tag'),name,color,rank:Math.max(-1,...state.tagDefinitions.map(t=>t.rank||0))+1}),'标签已新增');$('newTagName').value='';tagRows();});
 $('tagRows').addEventListener('click',e=>{const b=e.target.closest('[data-delete-tag]');if(!b)return;const id=b.dataset.deleteTag;mutate(()=>{state.tagDefinitions=state.tagDefinitions.filter(t=>t.id!==id);projects.forEach(p=>p.tagIds=p.tagIds.filter(t=>t!==id));state.tags.delete(id);},'标签已删除，可撤销');tagRows();});
-$('editorForm').addEventListener('submit',e=>{e.preventDefault();$('editorError').hidden=true;try{if(!flushRichEditors($('editorFields')))return;const form=new FormData(e.target);$('editorFields').querySelectorAll('[data-rich-name]').forEach(el=>{const v=readRichEditor(el);form.set(el.dataset.richName,v.text);form.set('_rich:'+el.dataset.richName,v.html);});if(lastEditor(form)!==false)$('editorDialog').close();else{$('editorError').textContent=$('toast').textContent;$('editorError').hidden=false;}}catch(error){$('editorError').textContent=error.message;$('editorError').hidden=false;}});
+$('editorForm').addEventListener('submit',e=>{e.preventDefault();$('editorError').hidden=true;try{if(!flushRichEditors($('editorFields')))return;const form=new FormData(e.target);$('editorFields').querySelectorAll('[data-rich-name]').forEach(el=>{const v=readRichEditor(el);form.set(el.dataset.richName,v.text);form.set('_rich:'+el.dataset.richName,v.html);});if(lastEditor(form,e.submitter)!==false)$('editorDialog').close();else{$('editorError').textContent=$('toast').textContent;$('editorError').hidden=false;}}catch(error){$('editorError').textContent=error.message;$('editorError').hidden=false;}});
 document.querySelectorAll('[data-close-editor]').forEach(b=>b.addEventListener('click',()=>$('editorDialog').close()));
 $('editorFields').addEventListener('click',e=>{const b=e.target.closest('[data-editor-remove]');if(!b)return;const {pid,nodeId,materialId,relationId,placementId}=editorInstance;if(b.dataset.editorRemove==='node'){deliveryController.removeNode(pid,nodeId);return;}if(b.dataset.editorRemove==='placement'){if(removeCanvasReference(placementId))$('editorDialog').close();return;}const ok=mutate(()=>{if(b.dataset.editorRemove==='material')byId[pid].materials=byId[pid].materials.filter(m=>m.id!==materialId);if(b.dataset.editorRemove==='relation')state.relations=state.relations.filter(r=>r.id!==relationId);},'已移除，可撤销');if(ok)$('editorDialog').close();});
 $('detailBody').addEventListener('click',e=>{const related=e.target.closest('[data-related]');if(related){openRelatedProject(related.dataset.related);return;}const jump=e.target.closest('[data-detail-jump]');if(jump){jumpDetailSection(jump.dataset.detailJump);return;}if(e.target.closest('[data-locate-detail-project]')){locateDetailProject(state.detail);return;}const tag=e.target.closest('[data-detach-tag]');if(tag){if(editProjectTags(state.detail,{id:tag.dataset.detachTag,selected:false}))$('detailBody').querySelector('[data-project-tag-trigger]')?.focus({preventScroll:true});return;}const frame=e.target.closest('[data-focus-frame]');if(frame){closeDetail();setDisplay('canvas');focusFrame(frame.dataset.focusFrame);return;}const preview=e.target.closest('[data-preview]');if(preview){previewMaterial(state.detail,preview.dataset.preview);return;}const b=e.target.closest('[data-action]');if(!b||!canMaintain())return;b.closest('.detail-menu')?.removeAttribute('open');const pid=state.detail,id=b.dataset.id;switch(b.dataset.action){case 'project-edit':projectEditor(pid);break;case 'project-delete':deleteProject(pid);break;case 'tags':openTags();break;case 'node-add':nodeEditor(pid);break;case 'node-edit':nodeEditor(pid,id);break;case 'material-add':materialEditor(pid);break;case 'material-edit':materialEditor(pid,id);break;case 'children-show':showChildren(pid);break;case 'child-create':childProjectEditor(pid);break;case 'relation-add-main':relationEditor(pid,'main');break;case 'relation-add-child':relationEditor(pid,'child');break;case 'relation-edit':relationEditor(pid,'main',id);break;case 'reference':referenceEditor([pid]);break;case 'placement':placementEditor(id);break;}});

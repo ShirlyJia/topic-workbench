@@ -1,5 +1,5 @@
-import {arrangeCard,laneProjects,stageColumns,stageKey} from './schedule-stages.js';
-import {editColumns} from './stage-editor.js';
+import {arrangeCard,laneProjects,stageColumns,boardLane,placeDraft,initialDraft} from './schedule-stages.js';
+import {editColumns} from './stage-settings.js';
 
 const rollback={rollbackOnSaveFailure:true};
 
@@ -76,16 +76,33 @@ export function stageControls(root,api){
       root.querySelector(`[data-lane="${id}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
   }
+  function place(id,target,from){
+    if(!canMaintain()||!flush())return;
+    const state=getState(),p=state.projects.find(item=>item.id===id);
+    if(!p||boardLane(p)!==from)return notify('项目进度已更新');
+    if(target==='inbox'&&initialDraft(p)){
+      const pending=JSON.stringify(p.scheduleDraft);
+      editor('移回待归类','<p class="sb-explain">将清除这次暂存的阶段信息。原项目、节点和计划都会保留。</p>',()=>{
+        const now=getState(),current=now.projects.find(item=>item.id===id);
+        if(!current||pending!==JSON.stringify(current.scheduleDraft))throw Error('归类已更新，请重新打开');
+        return update(()=>placeDraft(current,{id:'inbox'}),'已移回待归类',rollback);
+      },'移回待归类');
+      return;
+    }
+    const ok=update(()=>placeDraft(p,{id:target},{config:state.scheduleStages}),'已归类，点「补充」可确认阶段',rollback);
+    if(ok)Array.from(root.querySelectorAll('[data-stage-card]')).find(el=>el.dataset.stageCard===id)?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
   function openMenu(trigger){
     const lane=trigger.closest('[data-lane]').dataset.lane;
     const state=getState(),list=laneProjects(state.projects,lane);
     if(trigger.matches('.sb-card-menu')){
       const id=trigger.closest('[data-stage-card]').dataset.stageCard;
       const i=list.findIndex(p=>p.id===id),p=list[i];
-      if(!p||stageKey(p)!==lane)return notify('项目进度已更新');
+      if(!p||boardLane(p)!==lane)return notify('项目进度已更新');
       show(trigger,[
         ['重命名',()=>rename(p)],
         [lane==='frozen'?'恢复跟进':lane==='ended'?'重新推进':'移动到…',()=>api.changeStage(id)],
+        ...(initialDraft(p)?[['移回待归类',()=>place(id,'inbox',lane)]]:[]),
         ['上移',()=>reorder(lane,id,list[i-1].id),i===0],
         ['下移',()=>reorder(lane,id,list[i+2]?.id??null),i===list.length-1]
       ]);
@@ -93,6 +110,7 @@ export function stageControls(root,api){
     }
     const columns=stageColumns(state.scheduleStages),index=columns.findIndex(c=>c.id===lane);
     const items=[
+      ['编辑规则',()=>editColumns(api,{rulesFor:lane})],
       ['重命名阶段',()=>editColumns(api,{focus:lane})],
       ['在右侧新增阶段',()=>editColumns(api,{after:lane})],
       ['向左移',()=>moveLane(lane,columns[index-1].id,false),index===0],
@@ -107,5 +125,5 @@ export function stageControls(root,api){
   }
   root.addEventListener('scroll',close,true);
   window.addEventListener('resize',close);
-  return {openMenu,reorder,moveLane,close};
+  return {openMenu,reorder,moveLane,place,close};
 }

@@ -1,9 +1,8 @@
 import {assigneeListMarkup,mountAssigneePicker} from './project-assignee.js';
-import {stages,stageKey,stageNames,stageOwners,dispositions,moveStage,stageColumns,stageChoices,columnPhase,stagePhase,queueAhead,validateColumns,priorityRank,transferred,validWorkLink,finishOptions} from './schedule-stages.js';
+import {stageKey,stageNames,stageOwners,dispositions,moveStage,stageRule,stageChoices,columnPhase,stagePhase,queueAhead,priorityRank,transferred,validWorkLink,finishOptions,initialDraft,placeDraft} from './schedule-stages.js';
+import {esc,opt} from './stage-settings.js';
 
-export const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const opt=(id,name,selected)=>`<option value="${id}"${selected?' selected':''}>${esc(name)}</option>`;
-export const stageVersion=(state,p)=>JSON.stringify([state.scheduleStages,p?.name,p?.scheduleStage,p?.scheduleHistory,p?.lifecycle,p?.closed,p?.priority,p?.flow,p?.assignees,p?.result,p?.freezeReason,p?.terminationReason,p?.stageRestart,p?.participatingTeams]);
+export const stageVersion=(state,p)=>JSON.stringify([state.scheduleStages,p?.name,p?.scheduleDraft,p?.scheduleStage,p?.scheduleHistory,p?.lifecycle,p?.closed,p?.priority,p?.flow,p?.assignees,p?.result,p?.freezeReason,p?.terminationReason,p?.stageRestart,p?.participatingTeams]);
 const memo=(title,text)=>text?`<div>${title}${esc(text)}</div>`:'';
 function stageLog(p,names){
   const log=p.scheduleHistory||[];
@@ -18,7 +17,8 @@ function stageLog(p,names){
 }
 export function stageDetail(p,config,editable){
   const names=stageNames(config),key=stageKey(p),s=p.scheduleStage;
-  const label=transferred(p)?'落地完成 · '+(dispositions[s?.outcome]||names[key]):names[key]+(key==='ended'&&p.scheduleOutcome?' · '+dispositions[p.scheduleOutcome]:'');
+  const pending=initialDraft(p);
+  const label=pending?names[pending.id]+' · 待补充':transferred(p)?'落地完成 · '+(dispositions[s?.outcome]||names[key]):names[key]+(key==='ended'&&p.scheduleOutcome?' · '+dispositions[p.scheduleOutcome]:'');
   return `<div class="sb-detail"><span>项目阶段</span>${editable?
     `<button type="button" data-stage-edit="${esc(p.id)}">${esc(label)}${key==='ended'||key==='frozen'?' · 恢复':' ⌄'}</button>`:`<strong>${esc(label)}</strong>`}
     ${s&&key!=='ended'?esc(s.owners.map(o=>o.name).join('、')):''}
@@ -26,65 +26,6 @@ export function stageDetail(p,config,editable){
     ${validWorkLink(s?.link)?`<a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">${stagePhase(p)==='handoff'?'交接记录':'工程工作项'} ↗</a>`:''}
     ${key==='frozen'&&p.stageRestart?`<span>重启条件　${esc(p.stageRestart)}</span>`:''}
     ${stageLog(p,names)}</div>`;
-}
-export function editColumns({getState,editor,update,canMaintain},{focus,after}={}){
-  const config=stageColumns(getState().scheduleStages),initial=JSON.stringify(config);
-  const defaults=stageNames();
-  const occupied=id=>getState().projects.some(p=>p.scheduleStage?.column===id);
-  function row({id,name,phase}){
-    const locked=phase&&occupied(id);
-    return `<div data-config="${id}">
-      ${phase?`<select aria-label="沿用哪个阶段的流转规则"${locked?' disabled title="移出全部项目后可调整规则"':''}>${stages.filter(s=>s.id!=='ended').map(s=>opt(s.id,s.name,s.id===phase)).join('')}</select>`:`<span>${defaults[id]}</span>`}
-      <input aria-label="${esc(defaults[id]||'自定义阶段')}的显示名称" placeholder="阶段名称" value="${esc(name)}" maxlength="16" required>
-      <button type="button" data-shift="-1" aria-label="向左移">↑</button><button type="button" data-shift="1" aria-label="向右移">↓</button>
-      ${phase?`<button type="button" data-remove-column aria-label="移除空阶段"${locked?' disabled title="请先移出该阶段的项目"':''}>×</button>`:''}
-    </div>`;
-  }
-  editor('管理阶段',`<p class="sb-explain">修改后所有人可见。新增阶段可选用已有的流转规则，移动列不会改变项目进度。</p>
-    <div class="sb-config-head"><span>流转规则</span><span>显示名称</span></div>
-    <div class="sb-config">${config.map(row).join('')}</div>
-    <div class="sb-config-tools"><button type="button" class="sb-reset" data-new-column>＋ 新增阶段</button>
-    <button type="button" class="sb-reset" data-reset-columns>恢复默认名称和顺序</button></div>`,()=>{
-    if(!canMaintain()||JSON.stringify(stageColumns(getState().scheduleStages))!==initial)throw Error('阶段配置已更新，请重新打开');
-    const next=[...box.children].map(el=>{
-      const phase=el.querySelector('select')?.value;
-      return {id:el.dataset.config,name:el.querySelector('input').value.trim(),...(phase?{phase}:{})};
-    });
-    validateColumns(next);
-    for(const c of config)if(c.phase&&occupied(c.id)&&!next.some(s=>s.id===c.id&&s.phase===c.phase))throw Error('请先移出该阶段内的项目');
-    if(JSON.stringify(next)===initial)return true;
-    const ok=update(()=>{getState().scheduleStages=next;},'已更新阶段',{rollbackOnSaveFailure:true});
-    if(ok&&inserted)document.querySelector(`[data-lane="${inserted}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
-    return ok;
-  });
-  const box=document.querySelector('#editorFields .sb-config');
-  let inserted;
-  const add=id=>{
-    inserted='custom-'+crypto.randomUUID();
-    const el=box.querySelector(`[data-config="${id}"]`)||box.lastElementChild;
-    const phase=el.querySelector('select')?.value||el.dataset.config;
-    el.insertAdjacentHTML('afterend',row({id:inserted,name:'',phase:phase==='ended'?'research':phase}));
-    el.nextElementSibling.querySelector('input').focus();
-  };
-  box.addEventListener('click',e=>{
-    const button=e.target.closest('button');if(!button)return;
-    const el=button.parentNode;
-    if(button.hasAttribute('data-remove-column')){el.remove();return;}
-    if(button.dataset.shift==='-1')el.previousElementSibling?.before(el);
-    else el.nextElementSibling?.after(el);
-    button.focus();
-  });
-  box.nextElementSibling.querySelector('[data-new-column]').onclick=()=>add('research');
-  box.nextElementSibling.querySelector('[data-reset-columns]').onclick=()=>{
-    const custom=[...box.querySelectorAll('[data-remove-column]')].map(b=>b.parentNode);
-    for(const {id,name} of stages){
-      const el=box.querySelector(`[data-config="${id}"]`);
-      el.querySelector('input').value=name;box.append(el);
-    }
-    box.lastElementChild.before(...custom);
-  };
-  if(after)add(after);
-  if(focus)box.querySelector(`[data-config="${focus}"] input`)?.select();
 }
 export function createStageEditor(api){
   const {getState,editor,update,field,area,flush,canMaintain,actor,notify,lifecycleEditor,reopen}=api;
@@ -107,6 +48,9 @@ export function createStageEditor(api){
     const source=stagePhase(p),config=state.scheduleStages;
     const initial=stageVersion(state,p),from=stageKey(p),names=stageNames(state.scheduleStages),s=p.scheduleStage;
     const engineering=transferred(p);
+    const pending=initialDraft(p),canPlace=from==='inbox'&&!s;
+    const selected=target||pending?.id;
+    const ruleFrom=stageRule(from,config);
     if(from==='ended'&&engineering){
       editor('恢复工程排期',`<p class="sb-explain">${esc(p.name)} 将回到「${esc(names.handoff)}」。落地成果和交接日期保留。</p>`+area('reason','重新排期原因','',2),form=>{
         const note=form.get('reason').trim();
@@ -122,36 +66,62 @@ export function createStageEditor(api){
       const phase=columnPhase(id,config);
       if(phase==='ended')return '结束工程跟踪';
       if(id===from)return '调整排期';
-      if(phase==='handoff'&&!engineering)return '确认接手 · '+names[id];
+      if(phase==='handoff'&&!engineering&&!canPlace)return '确认接手 · '+names[id];
       if(source!=='inbox'&&phase!==source&&['research','delivery','handoff'].includes(phase)&&!(source==='research'&&phase==='delivery'))return '退回'+names[id];
       return names[id];
     };
-    function save(input,priority,name){
+    function save(input,priority,name,temporary=false){
       const now=getState(),record=creating?structuredClone(p):now.projects.find(item=>item.id===pid);
       if(!record||stageVersion(now,record)!==initial)throw Error('项目进度已更新，请重新打开确认');
       if(creating&&!name)throw Error('请填写项目名称');
       const ok=update(()=>{
-        if(priority)record.priority=priority;
         if(creating)record.name=name;
-        moveStage(now.projects,record,input,{actor:actor(),config:now.scheduleStages});
+        if(temporary){
+          const {id,owners,note,link,startDate,reason}=input;
+          const fields={id,owners,priority:priority||'',note:note||''};
+          for(const [key,value] of Object.entries({link,startDate,reason}))if(value!==null)fields[key]=value;
+          placeDraft(record,fields,{config:now.scheduleStages});
+        }else{
+          if(priority)record.priority=priority;
+          moveStage(now.projects,record,input,{actor:actor(),config:now.scheduleStages});
+        }
         if(creating)api.insertProject(record);
         if(!engineering&&transferred(record))api.showResult(record);
-      },creating?'已新建项目卡片':'已更新项目阶段',{rollbackOnSaveFailure:true});
+      },temporary?'已归类，信息可稍后补充':creating?'已新建项目卡片':'已更新项目阶段',{rollbackOnSaveFailure:true});
       if(creating&&ok)onCreated?.(pid);
+      if(ok&&!creating&&canPlace){
+        document.querySelectorAll('.sb-card[data-stage-card]').forEach(card=>{
+          if(card.dataset.stageCard===pid)card.scrollIntoView({block:'nearest',inline:'nearest'});
+        });
+      }
       return ok;
     }
-    const title=creating?'新建项目卡片':from==='inbox'?'确认当前阶段':engineering?'工程进展':'项目流转';
+    const title=creating?'新建项目卡片':pending?'补充阶段信息':from==='inbox'?'项目归类':engineering?'工程进展':'项目流转';
     const heading=creating?field('name','项目名称','','text','required maxlength="180" placeholder="输入项目名称"'):
-      `<div class="sb-source"><span>${esc(names[from])}</span>${esc(p.name)}${p.priority?' · '+esc(p.priority):''}</div>`;
+      `<div class="sb-source"><span>${esc(names[pending?.id||from])}</span>${esc(p.name)}${p.priority?' · '+esc(p.priority):''}</div>`;
     editor(title,`${heading}
       <label class="form-field"><span>${creating?'所在阶段':from==='inbox'?'按实际进度归类':'下一步'}</span><select name="nextStage">
-      ${choices.map(id=>opt(id,label(id),target===id)).join('')}</select></label>
-      <div class="sb-form"></div>${engineering||creating?'':`<div class="sb-life">${finishOptions(p).length?'<button type="button" data-life="completed">记录研究去向</button>':''}
-      <button type="button" data-life="frozen">冻结</button><button type="button" data-life="terminated">终止</button></div>`}`,form=>{
-      return save({id:form.get('nextStage'),owners:draft.owners,note:form.get('note'),link:form.get('link'),startDate:form.get('startDate'),reason:form.get('reason'),outcome:form.get('engineeringOutcome')},form.get('stagePriority'),form.get('name')?.trim());
+      ${choices.map(id=>opt(id,label(id),selected===id)).join('')}</select></label>
+      ${canPlace?`<div class="sb-place"><span>可以先移动卡片，稍后补齐信息再确认。</span>
+        <button type="submit" data-place formnovalidate>${pending?'暂存修改':'先归类'}</button></div>`:''}
+      <div class="sb-conditions"></div><div class="sb-form"></div>${engineering||creating?'':`<div class="sb-life">${finishOptions(p).length?'<button type="button" data-life="completed">记录研究去向</button>':''}
+      <button type="button" data-life="frozen">冻结</button><button type="button" data-life="terminated">终止</button></div>`}`,(form,submitter)=>{
+      return save({id:form.get('nextStage'),owners:draft.owners,note:form.get('note'),link:form.get('link'),startDate:form.get('startDate'),reason:form.get('reason'),outcome:form.get('engineeringOutcome')},form.get('stagePriority'),form.get('name')?.trim(),canPlace&&submitter?.hasAttribute('data-place'));
     },'确认');
     const select=root.querySelector('[name="nextStage"]'),body=root.querySelector('.sb-form');
     const saved=new Map(),people=new Map();
+    const conditions=root.querySelector('.sb-conditions');
+    if(pending){
+      const fields=new Map();
+      for(const key of ['note','link','startDate','reason'])fields.set(key,pending[key]||'');
+      if(pending.priority)fields.set('stagePriority',pending.priority);
+      saved.set(pending.id,fields);
+      if(pending.owners||pending.otherOwners){
+        const receiving=['engineering','handoff'].includes(columnPhase(pending.id,config));
+        if(pending.owners)people.set(receiving?'handoff':'current',pending.owners);
+        if(pending.otherOwners)people.set(receiving?'current':'handoff',pending.otherOwners);
+      }
+    }
     let previous,ownerType;
     function draw(){
       if(previous){
@@ -161,12 +131,22 @@ export function createStageEditor(api){
       const target=select.value,to=columnPhase(target,config),plan=to==='engineering';
       const accepting=!engineering&&(to==='handoff'||plan);
       const submit=document.getElementById('editorSubmit');
-      submit.textContent=accepting?'确认接手并记录落地完成':creating?'新建':'确认';
+      submit.textContent=accepting?'确认接手并记录落地完成':creating?'新建':canPlace?'确认阶段':'确认';
+      const rule=stageRule(target,config),leaving=target!==from&&ruleFrom.exitNote;
+      const guide=(title,value)=>value?`<p><b>${esc(title)}</b>${esc(value)}</p>`:'';
+      conditions.innerHTML=(from!==target?guide(names[from]+' · 转出',ruleFrom.leave):'')+
+        guide(names[target]+' · 进入',rule.enter)+(to==='ended'?guide('归档说明',rule.leave):'');
+      const place=root.querySelector('[data-place]');
+      if(place){
+        const editing=target===pending?.id;
+        place.textContent=editing?'暂存修改':'先归类';
+        place.previousElementSibling.textContent=editing?'信息还没齐，可以先保存已填的部分。':'先移动卡片，稍后补齐信息再确认。';
+      }
       document.getElementById('editorError').hidden=true;
       previous=target;
       ownerType=to==='ended'?'':accepting?'handoff':'current';
       draft={pid,owners:people.get(ownerType)||(accepting?[]:stageOwners(p))};
-      const values=saved.get(target);
+      const values=saved.get(target)||saved.get(pending?.id);
       const restore=()=>{
         for(const el of body.querySelectorAll('[name]'))if(values?.has(el.name))el.value=values.get(el.name);
       };
@@ -179,17 +159,18 @@ export function createStageEditor(api){
       }
       const back=source!==to&&source!=='inbox'&&(to==='research'||to==='delivery'&&source==='ready'||to==='handoff'&&engineering);
       const needPriority=plan&&priorityRank(p)>2;
-      const noteLabel=back?'退回原因与下一步':from===target?'调整原因':to==='ready'?'研发结论与交接材料':accepting?'研发结论和接手依据':to==='delivery'?'交付说明（选填）':'补充说明（选填）';
+      const noteRequired=back||from===target||leaving||rule.note||accepting;
+      const noteLabel=(back?'退回原因与下一步':from===target?'调整原因':to==='ready'?'研发结论与交接材料':accepting?'研发结论和接手依据':leaving?'转出说明':to==='delivery'?'交付说明':'补充说明')+(noteRequired?'':'（选填）');
       body.innerHTML=`${accepting?'<p class="sb-explain">确认接手后，项目从自由画板移入成果与历史，工程排期在这里继续跟踪。</p>':
-        to==='delivery'?'<p class="sb-explain">准备代码、评测结果和复现说明，交付材料齐备后再提交给工程。</p>':!creating&&from==='inbox'?'<p class="sb-explain">首次归类可直接登记已有进度，之后按阶段流转。</p>':''}
-        ${creating||needPriority||to==='ready'||accepting?`<label class="form-field"><span>项目优先级</span><select name="stagePriority">
+        to==='delivery'?'<p class="sb-explain">准备代码、评测结果和复现说明，交付材料齐备后再提交给工程。</p>':''}
+        ${canPlace||needPriority||to==='ready'||accepting?`<label class="form-field"><span>项目优先级</span><select name="stagePriority">
         ${priorityRank(p)>2?opt('',p.priority||'请选择优先级',true):''}
         ${['P0','P1','P2'].map(key=>opt(key,key,String(p.priority).trim()===key)).join('')}</select></label>`:''}
-        <div class="form-field"><span>${accepting?'工程接手人':engineering?'工程负责人':'阶段负责人'}</span>
+        <div class="form-field"><span>${accepting?'工程接手人':engineering?'工程负责人':'阶段负责人'}${rule.owner?'':'（选填）'}</span>
           <button type="button" class="sb-owner-pick" data-stage-owner="${esc(pid)}">${assigneeListMarkup(draft.owners,4)||'＋ 选择负责人'}</button></div>
         ${plan?field('startDate','开工日期',s?.startDate||'','date','required'):''}
         ${plan||to==='handoff'?field('link',plan?'工程工作项链接':'交接记录或工作项链接',s?.link||'','url','required placeholder="https://"'):''}
-        ${plan&&!accepting&&source!=='engineering'?'':area('note',noteLabel,!back&&((accepting&&source==='ready')||to==='ready')?s?.note||'':'',2)}
+        ${plan&&!accepting&&!leaving&&source!=='engineering'?'':area('note',noteLabel,!back&&((accepting&&source==='ready')||to==='ready')?s?.note||'':'',2)}
         <div class="sb-exception"></div>`;
       restore();
       const priority=body.querySelector('[name=stagePriority]');
