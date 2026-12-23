@@ -1,5 +1,7 @@
 import {deliveryState,isDeliveryDate,todayDate} from './delivery-model.js';
 import {projectLifecycle} from './project-lifecycle.js';
+import {cardFlow as inspect} from './card-flow.js';
+import {laneNames,groupOf} from './pipeline-model.js';
 import {stageNames,stageKey,transferred} from './schedule-stages.js';
 import {displayPriority} from './presentation.js';
 import {sortProjectsByPriority} from './workbench-model.js';
@@ -37,9 +39,11 @@ export function projectSchedule(projects,today=todayDate(),config) {
     const nodes=project.flow?.nodes||[];
     const at=nodes.findIndex(n=>n.id===project.flow?.currentId);
     const current=nodes[at];
-    const events=[];
+    const events=[],r=inspect(project,config,today);
     nodes.forEach((node,index)=>{
       if(index<at||!isDeliveryDate(node.estimatedDate))return;
+      if(project.pipeline?.sourceNodeId===node.id&&r.info.plans.linked&&
+        node.title.trim()===r.plan.title?.trim()&&node.estimatedDate===r.delivery.date) return;
       events.push({kind:'node',label:at<0?'流程节点':index===at?'当前节点':'后续节点',date:node.estimatedDate,
         title:node.title,owner:people(node.assignees),current:index===at});
     });
@@ -52,9 +56,11 @@ export function projectSchedule(projects,today=todayDate(),config) {
         date:state.date,confirmed:state.kind!=='draft',late,
         label:state.kind==='draft'?'预计完成 · 待确认':late?'预计完成 · 已延期':'预计完成'});
     }
+    if(r.review&&project.pipeline?.reviewPending&&isDeliveryDate(project.pipeline.reviewDate))events.push({kind:'node',label:'复审',date:project.pipeline.reviewDate,owner:project.pipeline.reviewOwner,title:'补证据后复审'});
+    if(r.date&&['补齐','答复'].includes(r.when))events.push({kind:'node',label:'待'+r.when,date:r.date,owner:r.lead,title:r.label});
     events.sort(byDate);
-    rows.push({...base,stage:current?.title??(project.flow===undefined?'进行中':'未指定节点'),
-      stageOwner:people(current?.assignees),events});
+    rows.push({...base,stage:project.pipeline?laneNames[groupOf(r)]+' · '+r.label:current?.title??(project.flow===undefined?'进行中':'未指定节点'),
+      stageOwner:project.pipeline?r.lead:people(current?.assignees),events});
   }
   return rows.sort((a,b)=>(a.events[0]?.date||'9999-12-31').localeCompare(b.events[0]?.date||'9999-12-31'));
 }

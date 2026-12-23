@@ -1,15 +1,17 @@
+import {stageKey,stageNames,dispositions,stagePhase,transferred,validWorkLink} from './schedule-stages.js';
+import {cardFlow,checkNativeMove} from './card-flow.js';
 import {assigneeListMarkup,mountAssigneePicker} from './project-assignee.js';
-import {stageKey,stageNames,stageOwners,dispositions,moveStage,stageRule,stageChoices,columnPhase,stagePhase,queueAhead,priorityRank,transferred,validWorkLink,finishOptions,initialDraft,placeDraft} from './schedule-stages.js';
+import {stageOwners,moveStage,stageRule,stageChoices,columnPhase,queueAhead,priorityRank,finishOptions,initialDraft,placeDraft} from './schedule-stages.js';
 import {esc,opt} from './stage-settings.js';
 
-export const stageVersion=(state,p)=>JSON.stringify([state.scheduleStages,p?.name,p?.scheduleDraft,p?.scheduleStage,p?.scheduleHistory,p?.lifecycle,p?.closed,p?.priority,p?.flow,p?.assignees,p?.result,p?.freezeReason,p?.terminationReason,p?.stageRestart,p?.participatingTeams]);
+export const stageVersion=(state,p)=>JSON.stringify([state.scheduleStages,p?.pipeline,p?.planNodes,p?.researchCycle,p?.name,p?.scheduleDraft,p?.scheduleStage,p?.scheduleHistory,p?.lifecycle,p?.closed,p?.priority,p?.flow,p?.assignees,p?.result,p?.freezeReason,p?.terminationReason,p?.stageRestart,p?.participatingTeams]);
 const memo=(title,text)=>text?`<div>${title}${esc(text)}</div>`:'';
 function stageLog(p,names){
   const log=p.scheduleHistory||[];
   if(!log.length)return '';
   return `<details class="sb-log"><summary>阶段记录 · ${log.length}</summary>${[...log].reverse().map(e=>`<div>
     <small>${esc(e.date)}　${esc(e.actor)}</small>
-    <strong>${esc(e.fromName||names[e.from]||'原阶段')}${e.from===e.to?' · 更新':' → '+esc(e.toName||names[e.to]||'原阶段')}${e.outcome?' · '+esc(dispositions[e.outcome]):''}</strong>
+    <strong>${esc(e.fromName||names[e.from]||'原阶段')}${e.from===e.to&&e.fromName===e.toName?' · 更新':' → '+esc(e.toName||names[e.to]||'原阶段')}${e.pipelineAction?' · '+esc(e.pipelineAction):e.outcome?' · '+esc(dispositions[e.outcome]):''}</strong>
     ${memo('负责人　',e.owners)}${memo('优先级　',e.priority)}${memo('开工　',e.startDate)}
     ${memo('',e.note)}${memo('优先排期原因　',e.reason)}
     ${validWorkLink(e.link)?`<a href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">相关链接 ↗</a>`:''}
@@ -17,11 +19,13 @@ function stageLog(p,names){
 }
 export function stageDetail(p,config,editable){
   const names=stageNames(config),key=stageKey(p),s=p.scheduleStage;
-  const pending=initialDraft(p);
-  const label=pending?names[pending.id]+' · 待补充':transferred(p)?'落地完成 · '+(dispositions[s?.outcome]||names[key]):names[key]+(key==='ended'&&p.scheduleOutcome?' · '+dispositions[p.scheduleOutcome]:'');
-  return `<div class="sb-detail"><span>项目阶段</span>${editable?
-    `<button type="button" data-stage-edit="${esc(p.id)}">${esc(label)}${key==='ended'||key==='frozen'?' · 恢复':' ⌄'}</button>`:`<strong>${esc(label)}</strong>`}
-    ${s&&key!=='ended'?esc(s.owners.map(o=>o.name).join('、')):''}
+  const r=cardFlow(p,config);
+  const label=r.draft?(names[p.scheduleDraft.id]||r.label)+' · 待补充':
+    transferred(p)?'落地完成 · '+(dispositions[s?.outcome]||names[key]||r.label):
+    key==='ended'&&p.scheduleOutcome?names[key]+' · '+(dispositions[p.scheduleOutcome]||r.label):r.label;
+  return `<div class="sb-detail"><span>项目阶段</span>${editable&&r.main!=='archive'?
+    `<button type="button" data-stage-edit="${esc(p.id)}">${esc(label)} · ${esc(r.action)}</button>`:`<strong>${esc(label)}</strong>`}
+    ${r.detailName&&key!=='ended'?esc(r.detailName):''}
     ${s?.startDate&&key!=='ended'?`<span>开工日 ${esc(s.startDate)}</span>`:''}
     ${validWorkLink(s?.link)?`<a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">${stagePhase(p)==='handoff'?'交接记录':'工程工作项'} ↗</a>`:''}
     ${key==='frozen'&&p.stageRestart?`<span>重启条件　${esc(p.stageRestart)}</span>`:''}
@@ -61,7 +65,7 @@ export function createStageEditor(api){
     if(from==='ended'||from==='frozen')return reopen(pid);
     if(!engineering&&(target==='ended'||target==='frozen'))return lifecycleEditor(pid,target==='frozen'?'frozen':finishOptions(p).length?'completed':'terminated');
     const choices=stageChoices(p,config);
-    if(target&&!choices.includes(target))return notify('请按照流转规则选择下一阶段');
+    if(target&&!choices.includes(target))return notify('请从当前可用阶段中选择');
     const label=id=>{
       const phase=columnPhase(id,config);
       if(phase==='ended')return '结束工程跟踪';
@@ -72,7 +76,9 @@ export function createStageEditor(api){
     };
     function save(input,priority,name,temporary=false){
       const now=getState(),record=creating?structuredClone(p):now.projects.find(item=>item.id===pid);
+      if(!canMaintain())throw Error('需要维护权限');
       if(!record||stageVersion(now,record)!==initial)throw Error('项目进度已更新，请重新打开确认');
+      if(!temporary)checkNativeMove(record,input,priority,now.scheduleStages);
       if(creating&&!name)throw Error('请填写项目名称');
       const ok=update(()=>{
         if(creating)record.name=name;
@@ -90,13 +96,13 @@ export function createStageEditor(api){
       },temporary?'已归类，信息可稍后补充':creating?'已新建项目卡片':'已更新项目阶段',{rollbackOnSaveFailure:true});
       if(creating&&ok)onCreated?.(pid);
       if(ok&&!creating&&canPlace){
-        document.querySelectorAll('.sb-card[data-stage-card]').forEach(card=>{
+        document.querySelectorAll('[data-stage-card]').forEach(card=>{
           if(card.dataset.stageCard===pid)card.scrollIntoView({block:'nearest',inline:'nearest'});
         });
       }
       return ok;
     }
-    const title=creating?'新建项目卡片':pending?'补充阶段信息':from==='inbox'?'项目归类':engineering?'工程进展':'项目流转';
+    const title=creating?'新建项目卡片':pending?'确认项目阶段':from==='inbox'?'项目归类':engineering?'工程进展':'项目流转';
     const heading=creating?field('name','项目名称','','text','required maxlength="180" placeholder="输入项目名称"'):
       `<div class="sb-source"><span>${esc(names[pending?.id||from])}</span>${esc(p.name)}${p.priority?' · '+esc(p.priority):''}</div>`;
     editor(title,`${heading}
@@ -104,13 +110,16 @@ export function createStageEditor(api){
       ${choices.map(id=>opt(id,label(id),selected===id)).join('')}</select></label>
       ${canPlace?`<div class="sb-place"><span>可以先移动卡片，稍后补齐信息再确认。</span>
         <button type="submit" data-place formnovalidate>${pending?'暂存修改':'先归类'}</button></div>`:''}
-      <div class="sb-conditions"></div><div class="sb-form"></div>${engineering||creating?'':`<div class="sb-life">${finishOptions(p).length?'<button type="button" data-life="completed">记录研究去向</button>':''}
+      <div class="sb-form"></div>${engineering||creating?'':`<div class="sb-life">${finishOptions(p).length?'<button type="button" data-life="completed">记录研究去向</button>':''}
       <button type="button" data-life="frozen">冻结</button><button type="button" data-life="terminated">终止</button></div>`}`,(form,submitter)=>{
       return save({id:form.get('nextStage'),owners:draft.owners,note:form.get('note'),link:form.get('link'),startDate:form.get('startDate'),reason:form.get('reason'),outcome:form.get('engineeringOutcome')},form.get('stagePriority'),form.get('name')?.trim(),canPlace&&submitter?.hasAttribute('data-place'));
     },'确认');
     const select=root.querySelector('[name="nextStage"]'),body=root.querySelector('.sb-form');
     const saved=new Map(),people=new Map();
-    const conditions=root.querySelector('.sb-conditions');
+    const existing=cardFlow(p,config);
+    const planOwners=existing.plan?.followUps?.map(o=>({name:o.name})).filter(o=>o.name)||[];
+    const sourceOwners=stageOwners(p);
+    if(!sourceOwners.length&&existing.displayNames.length)people.set('current',planOwners.length?planOwners:existing.displayNames.map(name=>({name})));
     if(pending){
       const fields=new Map();
       for(const key of ['note','link','startDate','reason'])fields.set(key,pending[key]||'');
@@ -118,8 +127,8 @@ export function createStageEditor(api){
       saved.set(pending.id,fields);
       if(pending.owners||pending.otherOwners){
         const receiving=['engineering','handoff'].includes(columnPhase(pending.id,config));
-        if(pending.owners)people.set(receiving?'handoff':'current',pending.owners);
-        if(pending.otherOwners)people.set(receiving?'current':'handoff',pending.otherOwners);
+        if(pending.owners?.length)people.set(receiving?'handoff':'current',pending.owners);
+        if(pending.otherOwners?.length)people.set(receiving?'current':'handoff',pending.otherOwners);
       }
     }
     let previous,ownerType;
@@ -133,9 +142,6 @@ export function createStageEditor(api){
       const submit=document.getElementById('editorSubmit');
       submit.textContent=accepting?'确认接手并记录落地完成':creating?'新建':canPlace?'确认阶段':'确认';
       const rule=stageRule(target,config),leaving=target!==from&&ruleFrom.exitNote;
-      const guide=(title,value)=>value?`<p><b>${esc(title)}</b>${esc(value)}</p>`:'';
-      conditions.innerHTML=(from!==target?guide(names[from]+' · 转出',ruleFrom.leave):'')+
-        guide(names[target]+' · 进入',rule.enter)+(to==='ended'?guide('归档说明',rule.leave):'');
       const place=root.querySelector('[data-place]');
       if(place){
         const editing=target===pending?.id;
@@ -145,7 +151,7 @@ export function createStageEditor(api){
       document.getElementById('editorError').hidden=true;
       previous=target;
       ownerType=to==='ended'?'':accepting?'handoff':'current';
-      draft={pid,owners:people.get(ownerType)||(accepting?[]:stageOwners(p))};
+      draft={pid,owners:people.get(ownerType)||(accepting?[]:sourceOwners)};
       const values=saved.get(target)||saved.get(pending?.id);
       const restore=()=>{
         for(const el of body.querySelectorAll('[name]'))if(values?.has(el.name))el.value=values.get(el.name);
@@ -166,7 +172,7 @@ export function createStageEditor(api){
         ${canPlace||needPriority||to==='ready'||accepting?`<label class="form-field"><span>项目优先级</span><select name="stagePriority">
         ${priorityRank(p)>2?opt('',p.priority||'请选择优先级',true):''}
         ${['P0','P1','P2'].map(key=>opt(key,key,String(p.priority).trim()===key)).join('')}</select></label>`:''}
-        <div class="form-field"><span>${accepting?'工程接手人':engineering?'工程负责人':'阶段负责人'}${rule.owner?'':'（选填）'}</span>
+        <div class="form-field"><span>${accepting?'工程接手人':engineering?'工程负责人':['delivery','ready'].includes(to)?'算法交付人、工程对接人':'阶段负责人'}${rule.owner?'':'（选填）'}</span>
           <button type="button" class="sb-owner-pick" data-stage-owner="${esc(pid)}">${assigneeListMarkup(draft.owners,4)||'＋ 选择负责人'}</button></div>
         ${plan?field('startDate','开工日期',s?.startDate||'','date','required'):''}
         ${plan||to==='handoff'?field('link',plan?'工程工作项链接':'交接记录或工作项链接',s?.link||'','url','required placeholder="https://"'):''}

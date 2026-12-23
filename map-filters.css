@@ -1,0 +1,30 @@
+.pl-diagram{container-name:diagram;container-type:inline-size}
+.pl-map-bar{padding:6px 9px;gap:4px;flex-wrap:wrap}
+.pl-route-switch{display:flex;gap:3px;align-items:center;margin-right:auto;max-width:100%;flex-wrap:wrap}
+.pl-map-bar .pl-route-switch button{transition:none;font-size:14px;font-weight:600;width:auto;white-space:nowrap;color:#1d4262;border:0;line-height:1.2;min-height:31px;padding:0 11px}
+.pl-map-bar .pl-route-switch button:hover{background:#ecf3f8}
+.pl-map-bar .pl-route-switch button[aria-pressed=true]{background:#1a4264;color:white}
+.pl-map-bar .pl-route-switch button:focus-visible{outline:2px solid #448bb3;outline-offset:1px}
+.pl-map-zoom{display:flex;gap:2px;margin-left:auto}
+.pl-paper[data-route]:not([data-route=all])>svg.pl-auto-fit{max-width:max(840px,var(--route-width))}
+.pl-paper .item.pl-muted-route{opacity:.14}
+.pl-paper .item.pl-muted-route:is(:hover,:focus-visible,[aria-pressed=true]){opacity:1}
+@container diagram (max-width:610px){
+ .pl-map-bar{padding:5px;gap:3px}
+ .pl-map-bar .pl-route-switch button{font-size:13px;min-height:29px;padding:0 7px}
+ .pl-route-switch{gap:1px}
+}
+@container diagram (max-width:470px){
+ .pl-map-bar .pl-route-switch button{font-size:12px;padding:0 4px;min-height:28px}
+ .pl-map-zoom button{width:24px;height:26px;padding:0}
+ .pl-map-zoom{gap:1px}
+}
+@container diagram (max-width:384px){
+ .pl-map-bar{padding:4px;gap:2px}
+ .pl-map-bar .pl-route-switch button{padding-inline:3px}
+ .pl-map-zoom{gap:0}
+}
+@container diagram (max-width:342px){
+ .pl-route-switch{flex:1 0 100%;justify-content:space-between}
+ .pl-map-zoom{gap:9px}
+}

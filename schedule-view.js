@@ -1,4 +1,5 @@
 import {createStageBoard,icon} from './stage-board.js';
+import {cardFlow} from './card-flow.js';
 import {projectSchedule,matchProjects,monthCells,selectPeriod,addDays} from './schedule-model.js';
 import {todayDate} from './delivery-model.js';
 
@@ -62,13 +63,13 @@ function listMarkup(rows,period,today){
 // Persist just the view state during edits and incoming board refreshes.
 export function createScheduleView(root,api){
   const {getState,flush,afterRender}=api;
-  const board=createStageBoard(root,{...api,redraw:paint});
+  const board=createStageBoard(root,{...api,redraw:paint,showMode:next=>{mode=next;root.replaceChildren();render()}});
   let mode='board';
   let period='all',query='',month='',lastDay='',projects=[];
   const active=()=>getState()?.display==='schedule';
   function paint(){
-    if(mode==='board'){
-      board.paint(query,projects,lastDay);
+    if(mode!=='calendar'){
+      board.paint(query,projects,lastDay,mode);
       afterRender?.();
       return;
     }
@@ -81,15 +82,18 @@ export function createScheduleView(root,api){
     const day=todayDate();
     if(!month||(lastDay!==day&&period==='all'))month=day.slice(0,7);
     lastDay=day;
-    projects=projectSchedule(getState().projects,day,getState().scheduleStages);
+    const state=getState();
+    projects=mode==='calendar'?projectSchedule(state.projects,day,state.scheduleStages):
+      state.projects.map(p=>cardFlow(p,state.scheduleStages,day));
     if(!root.querySelector('.schedule-page')){
-      root.innerHTML=`<section class="schedule-page ${mode==='board'?'is-stages':''}" aria-label="项目日程">
+      root.innerHTML=`<section class="schedule-page ${mode!=='calendar'?'is-stages':''}" aria-label="项目日程">
         <div class="sc-tools">
-          <div class="sc-modes" role="group" aria-label="日程视图">${[['board','阶段看板'],['calendar','日历']].map(([id,label])=>`<button type="button" data-mode="${id}" aria-pressed="${id===mode}">${icon(id)}${label}</button>`).join('')}</div>
+          <div class="sc-modes" role="group" aria-label="日程视图">${[['board','项目看板'],['map','流程图'],['calendar','日历']].map(([id,label])=>`<button type="button" data-mode="${id}" aria-pressed="${id===mode}">${icon(id)}${label}</button>`).join('')}</div>
           <label class="sc-search"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg><input type="search" aria-label="搜索项目、节点或负责人" placeholder="搜索项目、节点或负责人" value="${esc(query)}"></label>
           <a class="sc-chat" target="_blank" rel="noopener noreferrer" href="${chat}" title="在飞书私聊小研，告诉它要记的事情和时间">找小研记一条 <span aria-hidden="true">↗</span></a>
+          ${mode!=='calendar'?'<div class="pl-tools"></div>':''}
         </div>
-        ${mode==='board'?'<div class="sb-body"></div>':'<div class="sc-body"><aside class="sc-dates"></aside><div class="sc-list"></div></div>'}
+        ${mode!=='calendar'?'<div class="sb-body"></div>':'<div class="sc-body"><aside class="sc-dates"></aside><div class="sc-list"></div></div>'}
       </section>`;
       root.scrollTop=0;
     }
@@ -103,7 +107,7 @@ export function createScheduleView(root,api){
   root.addEventListener('click',event=>{
     const tab=event.target.closest('.sc-modes [data-mode]');
     if(tab&&active()&&flush()){
-      if(mode!==tab.dataset.mode){mode=tab.dataset.mode;root.replaceChildren();render();}
+      if(mode!==tab.dataset.mode){board.resetNode();mode=tab.dataset.mode;root.replaceChildren();render();}
       return;
     }
     const button=event.target.closest('[data-sc]');
