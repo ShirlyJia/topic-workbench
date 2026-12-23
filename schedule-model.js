@@ -1,6 +1,6 @@
 import {deliveryState,isDeliveryDate,todayDate} from './delivery-model.js';
 import {projectLifecycle} from './project-lifecycle.js';
-import {stageNames,transferred} from './schedule-stages.js';
+import {stageNames,stageKey,transferred} from './schedule-stages.js';
 import {displayPriority} from './presentation.js';
 import {sortProjectsByPriority} from './workbench-model.js';
 
@@ -20,18 +20,18 @@ const byDate=(a,b)=>a.date.localeCompare(b.date);
 // The board can have many placements for one project. Read project records only.
 // Dates never move a project forward. Only the delivery model can mark a plan late.
 export function projectSchedule(projects,today=todayDate(),config) {
-  const rows=[],scheduledName=stageNames(config).scheduled;
+  const rows=[],names=stageNames(config);
   for(const project of sortProjectsByPriority(projects)) {
     const active=projectLifecycle(project)==='active';
     if(!active&&!transferred(project))continue;
     const stage=project.scheduleStage;
-    const start=stage?.id==='scheduled'&&isDeliveryDate(stage.startDate)
+    const start=['scheduled','engineering'].includes(stage?.id)&&isDeliveryDate(stage.startDate)
       ?{kind:'start',label:'工程开工',date:stage.startDate,owner:people(stage.owners)}:null;
     const base={id:project.id,name:project.name||'未命名项目',priority:displayPriority(project),
       owner:people(project.assignees)||project.assignee?.name||''};
     // After handoff only the engineering start belongs on the calendar.
     if(!active){
-      if(start)rows.push({...base,stage:scheduledName,stageOwner:'',events:[start]});
+      if(start)rows.push({...base,stage:names[stageKey(project)]||names.engineering,stageOwner:'',events:[start]});
       continue;
     }
     const nodes=project.flow?.nodes||[];

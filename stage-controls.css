@@ -1,0 +1,31 @@
+.sb-popup{
+  position:fixed;inset:auto;min-width:134px;max-height:calc(100dvh - 12px);overflow:auto;
+  padding:4px;margin:0;border:1px solid #e0e3e7;border-radius:9px;background:#fff;
+  box-shadow:0 4px 16px #17283315,0 1px 4px #17283308;color:#333c46
+}
+.sb-popup button{display:block;width:100%;min-height:32px;text-align:left;padding:5px 12px;font-size:13px;border-radius:5px;background:transparent;color:inherit}
+.sb-popup button:is(:hover,:focus-visible):enabled{background:#f0f3f6;color:#294f72}
+.sb-popup button:disabled,.sb-config button:disabled{opacity:.38;cursor:default}
+.sb-controls [data-new-card]{font-weight:500;color:#394e63}
+.sb-grid .sb-card{position:relative}
+.sb-card.sb-before::before,.sb-card.sb-after::after{content:'';position:absolute;left:0;right:0;top:-6px;height:2px;background:#436f92;border-radius:4px}
+.sb-card.sb-after::after{top:auto;bottom:-6px}
+.sb-lane.sb-left{box-shadow:-2px 0 #436f92}
+.sb-lane.sb-right{box-shadow:2px 0 #436f92}
+.sb-lane header[draggable=true]{cursor:grab}
+.sb-lane header[draggable=true]:active{cursor:grabbing}
+.sb-config-head,.sb-config>div[data-config]{display:grid;grid-template-columns:minmax(72px,100px) minmax(90px,1fr) 26px 26px 24px;gap:4px}
+.sb-config-head{font-size:12px;color:#6e7883}
+.sb-config>div[data-config] button{visibility:visible}
+.sb-config>div[data-config]:first-child [data-shift="-1"],.sb-config>div[data-config]:last-child [data-shift="1"]{visibility:hidden}
+.sb-config [data-remove-column]{color:#8e534a}
+.sb-config select{width:100%;font-size:12px;min-width:0;color:#465c70;border:1px solid #e0e3e7;border-radius:5px;padding:7px 2px}
+dialog .sb-config input,#editorFields:has(.sb-form) input{margin:0}
+.sb-config input{background:white}
+.sb-config-tools{margin:12px 0;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.sb-config-tools [data-reset-columns]{color:#747b84}
+@media(max-width:500px){
+  .sb-config-head,.sb-config>div[data-config]{grid-template-columns:76px minmax(60px,1fr) repeat(3,24px);gap:2px}
+  .sb-config button{padding:0}
+  .sb-popup button{min-height:38px}
+}

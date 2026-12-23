@@ -178,7 +178,7 @@ export function createPersistence({ key = 'topic-workbench-v2', onStatus } = {})
       if (project.closed !== undefined && typeof project.closed !== 'boolean') fail(`${path}.closed 必须为布尔值`);
       validateProjectFlow(project.flow, `${path}.flow`);
       validateProjectLifecycle(project,path);
-      validateStage(project);
+      validateStage(project,data.scheduleStages);
       validateProjectTeams(project.participatingTeams,path+'.participatingTeams');
       validateResearchCycle(project.researchCycle,path);
       if (project.comments !== undefined) {

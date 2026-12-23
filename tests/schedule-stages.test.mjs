@@ -9,9 +9,10 @@ import {
 const yesterday='2026-05-13',today='2026-05-14',tomorrow='2026-05-15';
 const actor='小林',owners=[{name:'小禾'}],link='https://work.example.org/task/17';
 const research={id:'research',owners:[{name:'小云'}]};
+const delivery={id:'delivery',owners:research.owners};
 const ready={id:'ready',owners:research.owners,note:'复现实验通过，报告和接入说明见附件'};
 const handoff={id:'handoff',owners,link,note:'工程已接手，工作项已建立'};
-const plan={id:'scheduled',owners,link,startDate:tomorrow};
+const plan={id:'engineering',owners,link,startDate:tomorrow};
 const start={id:'engineering',owners,link,startDate:today};
 const notPlanned={id:'ended',outcome:'notPlanned',note:'工程评审后决定不投入'};
 const delivered={id:'ended',outcome:'delivered',note:'工程交付完成'};
@@ -45,6 +46,9 @@ function reject(p,input,projects=[p]){
 test('研发完成仍待工程接手，接手即完成落地，排期和开工不重写落地成果',()=>{
   const p=project();
   move(p,research,yesterday);
+  reject(p,ready);
+  move(p,delivery,yesterday);
+  assert.equal(projectLifecycle(p),'active');
   for(const bad of [{note:'  '},{owners:[]}])reject(p,{...ready,...bad});
   move(p,ready,yesterday);
   assert.equal(stageKey(p),'ready');
@@ -62,11 +66,10 @@ test('研发完成仍待工程接手，接手即完成落地，排期和开工�
   assert.equal(receipt.actor,actor);
   assert.equal(receipt.owners,'小禾');
   move(p,plan);
-  assertHandedOff(p,'scheduled');
-  move(p,{...start,startDate:tomorrow},tomorrow);
+  assert.equal(p.scheduleStage.startDate,tomorrow);
   assertHandedOff(p,'engineering');
-  assert.deepEqual(p.scheduleHistory[2],receipt);
-  assert.deepEqual(p.scheduleHistory.map(e=>e.to),['research','ready','handoff','scheduled','engineering']);
+  assert.deepEqual(p.scheduleHistory[3],receipt);
+  assert.deepEqual(p.scheduleHistory.map(e=>e.to),['research','delivery','ready','handoff','engineering']);
 });
 
 test('接手保留已有研究结论和附件，另存交接证据，工程结束不重复结项',()=>{
@@ -94,7 +97,7 @@ test('工程尚未接手时可退回研发补验，必须说明原因',()=>{
   assert.equal(projectLifecycle(p),'active');
 });
 
-test('已接手待排期先按项目优先级，再按进入时间排序，已排期先看开工日',()=>{
+test('已接手待排期先按项目优先级，再按进入时间排序，工程中先看开工日',()=>{
   const a=waiting('a','P0',today),b=waiting('b','P0'),c=waiting('c','P1');
   const list=[waiting('d','长期'),waiting('e','P2'),c,a,b];
   assert.deepEqual(list.sort(compareStage).map(p=>p.id),['b','a','c','e','d']);
@@ -113,7 +116,7 @@ test('只有已接手待排期的更高优先级项目触发插队，普通备�
   assert.deepEqual(queueAhead(projects,p),[higher]);
   reject(p,{...plan,note:'普通备注',reason:'  '},projects);
   move(p,{...plan,reason:'  需配合联调窗口  '},today,projects);
-  assertHandedOff(p,'scheduled');
+  assertHandedOff(p,'engineering');
   assert.equal(p.scheduleHistory.at(-1).reason,'需配合联调窗口');
   assert.equal(stageKey(higher),'handoff');
   move(higher,plan,today,projects);
@@ -126,7 +129,7 @@ test('旧优先级两侧的空格不影响排队与插队校验',()=>{
   assert.deepEqual(queueAhead(projects,p),[higher]);
   reject(p,plan,projects);
   move(higher,plan,today,projects);
-  assert.equal(stageKey(higher),'scheduled');
+  assert.equal(stageKey(higher),'engineering');
 });
 
 test('首次归类可凭依据补录接手、排期或开工，三者都记录落地成果',()=>{
@@ -143,23 +146,23 @@ test('首次归类可凭依据补录接手、排期或开工，三者都记录�
 
 test('归类后不能跳过研发交接、工程接手或排期，接手后不能直接退回研发',()=>{
   const p=project();
-  for(const stage of [research,ready]){
+  for(const stage of [research,delivery,ready]){
     move(p,stage);
-    if(stage===research)reject(p,handoff);
+    if(stage!==ready)reject(p,handoff);
     for(const input of [plan,start])reject(p,{...input,note:'有材料'});
     reject(p,delivered);
   }
   move(p,handoff);
   const back={...research,note:'补做对照实验'};
   reject(p,back);
-  reject(p,{...start,note:'有材料'});
+  reject(p,{...start,startDate:''});
   move(p,plan);
-  move(p,start);
+  move(p,{...start,note:'提前联调'});
   reject(p,back);
 });
 
 test('工程接手后可记录不投入，工程交付只能从工程中确认，均保留落地结论',()=>{
-  for(const [path,end] of [[[],notPlanned],[[plan],notPlanned],[[plan,start],notPlanned],[[plan,start],delivered]]){
+  for(const [path,end] of [[[],notPlanned],[[plan],notPlanned],[[start],notPlanned],[[start],delivered]]){
     const p=waiting('a','P1');
     for(const step of path)move(p,step);
     const from=stageKey(p);
@@ -183,12 +186,12 @@ test('排期和开工必须有有效优先级、负责人、日期与工作项',
     reject(project('a',priority),{...start,note:'开工记录'});
   }
   const p=waiting('a','P2');
-  for(const bad of [{owners:[]},{owners:[{name:'  '}]},{startDate:'2026-04-31'},{startDate:yesterday},{link:''}]){
+  for(const bad of [{owners:[]},{owners:[{name:'  '}]},{startDate:'2026-04-31'},{startDate:''},{link:''}]){
     reject(p,{...plan,...bad});
   }
   move(p,plan);
-  for(const bad of [{owners:[]},{startDate:tomorrow},{link:'不是链接'}])reject(p,{...start,...bad});
-  move(p,start);
+  for(const bad of [{owners:[]},{startDate:'2026-04-31'},{link:'不是链接'}])reject(p,{...start,note:'改期',...bad});
+  move(p,{...start,note:'提前联调'});
   assert.equal(stageKey(p),'engineering');
 });
 
@@ -199,11 +202,11 @@ test('工作项只接受不含凭据的网页链接',()=>{
   }
 });
 
-test('计划日期已过仍停在已排期，改期须说明原因，保留原进入日期和历史依据',()=>{
+test('计划日期已过仍停在工程中，改期须说明原因，保留原进入日期和历史依据',()=>{
   const p=waiting('a','P1');
   move(p,{...plan,startDate:yesterday},yesterday);
   const firstPlan=structuredClone(p.scheduleHistory.at(-1));
-  assert.equal(stageKey(p),'scheduled');
+  assert.equal(stageKey(p),'engineering');
   reject(p,plan);
   move(p,{...plan,owners:[{name:'小雨'}],link:link+'/new',note:'联调延期'});
   assert.equal(stageSince(p),yesterday);
@@ -213,8 +216,8 @@ test('计划日期已过仍停在已排期，改期须说明原因，保留原�
   assert.equal(firstPlan.link,link);
   assert.equal(firstPlan.owners,'小禾');
   const event=p.scheduleHistory.at(-1);
-  assert.equal(event.from,'scheduled');
-  assert.equal(event.to,'scheduled');
+  assert.equal(event.from,'engineering');
+  assert.equal(event.to,'engineering');
   assert.equal(event.date,today);
   assert.equal(event.actor,actor);
   assert.equal(event.priority,'P1');
@@ -240,7 +243,7 @@ test('纯研究可以单独结项，工程接手不能被直接结项代替',()=
   move(p,research);
   assert.ok(finishOptions(p).includes('research'));
   assert.ok(!finishOptions(p).includes('handedOff'));
-  for(const input of [ready,handoff,plan,start]){
+  for(const input of [delivery,ready,handoff,plan]){
     move(p,input);
     assert.deepEqual(finishOptions(p),[]);
   }
@@ -285,7 +288,7 @@ test('列改名与重排只改变展示，项目、流转规则和历史使用�
   validateColumns(config);
   assert.equal(stageNames(config)[stageKey(p)],'等待工程安排');
   assert.deepEqual(Object.keys(stageNames(config)).filter(key=>stages.some(s=>s.id===key)),config.map(s=>s.id));
-  reject(p,start);
+  reject(p,{...start,startDate:''});
   move(p,plan);
   assert.equal(p.scheduleHistory.at(-1).from,'handoff');
 });

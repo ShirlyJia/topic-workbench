@@ -16,11 +16,11 @@ test('兼容旧数据，推进中的项目仍按有效排期显示开工，普�
     {id:'legacy'}
   ],today);
   assert.deepEqual(rows.map(row=>row.id),['valid','other','invalid','legacy']);
-  assert.deepEqual(rows.flatMap(row=>row.events),[
+  for(const row of rows.slice(0,2))assert.deepEqual(row.events,[
     {kind:'start',label:'工程开工',date:'2026-07-02',owner:'张三、李四'}
   ]);
-  assert.deepEqual(selectPeriod(rows,'undated',today).map(row=>row.id),['other','invalid','legacy']);
-  for(const text of ['工程开工','李四','2026-07-02'])assert.deepEqual(matchProjects(rows,text),[rows[0]]);
+  assert.deepEqual(selectPeriod(rows,'undated',today).map(row=>row.id),['invalid','legacy']);
+  for(const text of ['工程开工','李四','2026-07-02'])assert.deepEqual(matchProjects(rows,text),rows.slice(0,2));
 });
 
 test('工程接手后落地已完成，日历只保留工程开工、工程负责人和项目负责人',()=>{
@@ -30,11 +30,11 @@ test('工程接手后落地已完成，日历只保留工程开工、工程负�
     flow:{currentId:'old',nodes:[{id:'old',title:'旧节点',estimatedDate:today,assignees:[{name:'节点乙'}]}]},
     planNodes:[{title:'旧计划',estimatedDate:today,dateConfirmed:true}]
   };
-  const config=stages.map(stage=>stage.id==='scheduled'?{...stage,name:'工程已定档'}:stage);
+  const config=stages.map(stage=>stage.id==='engineering'?{...stage,name:'工程已定档'}:stage);
   const rows=projectSchedule([project],today,config);
   assert.equal(rows.length,1);
   assert.equal(rows[0].stage,'工程已定档');
-  assert.equal(projectSchedule([project],today)[0].stage,stageNames().scheduled);
+  assert.equal(projectSchedule([project],today)[0].stage,stageNames().engineering);
   assert.equal(rows[0].owner,'项目甲');
   assert.equal(rows[0].stageOwner,'');
   assert.deepEqual(rows[0].events,[{kind:'start',label:'工程开工',date:'2026-07-02',owner:'张三、李四'}]);
@@ -44,12 +44,12 @@ test('工程接手后落地已完成，日历只保留工程开工、工程负�
   assert.deepEqual(selectPeriod(rows,scheduleStage.startDate,today),rows);
 });
 
-test('接手未排期、已投入、日期无效或其他结项去向均不带回旧日程',()=>{
+test('接手未排期、已结束、日期无效或其他结项去向均不带回旧日程',()=>{
   const handoff={lifecycle:'completed',scheduleOutcome:'handedOff',scheduleStage};
   const variants=[
     {scheduleStage:undefined},
     {scheduleStage:{...scheduleStage,id:'handoff'}},
-    {scheduleStage:{...scheduleStage,id:'engineering'}},
+    {scheduleStage:{...scheduleStage,id:'ended'}},
     {scheduleStage:{...scheduleStage,startDate:'2026-06-31'}},
     {scheduleOutcome:'research'},
     {lifecycle:'frozen'},
