@@ -1,3 +1,4 @@
+import {boardDestinations} from './board-move.js';
 import {mountStageDrag} from './pipeline-drag.js';
 import {esc} from './stage-settings.js';
 import {cardFlow as inspect,onDiagram as inNode} from './card-flow.js';
@@ -38,7 +39,7 @@ function card(r,today,edit,selected=false,focus=''){
   const level=priorities.includes(priority)?priority.toLowerCase():'';
   const rank=level?`<span class="pl-rank ${level}">${esc(priority)}${level==='p1'&&round?' · 第'+esc(round)+'轮':''}</span>`:'';
   const status=r.label||mapLabels[node];
-  const receipt=focus==='handoff'&&!draft;
+  const receipt=focus==='handoff'&&!draft&&!r.manual;
   const pair=node==='accept'&&m.algorithmOwner&&m.contact;
   const owners=pair?m.algorithmOwner+' → '+m.contact:receipt&&m.receiver?m.receiver:r.displayNames.join('、');
   const shown=receipt?m.received||p.scheduleHistory?.find(e=>e.outcome==='handedOff')?.date||date:date;
@@ -46,7 +47,7 @@ function card(r,today,edit,selected=false,focus=''){
   const stamp=shown?`<time class="pl-date" datetime="${esc(shown)}" title="${esc(tag)} · ${esc(shown)}">${esc(tag)} ${time(shown,today)}</time>`:'';
   const archived=['frozen','ended'].includes(r.lane);
   const title=esc(nameOf(r)),danger=r.forced||r.late||node==='exception';
-  const canAct=edit&&(r.main!=='archive'||r.more.length>0);
+  const canAct=edit;
   const handle=canAct?'<span class="pl-grip" aria-hidden="true" title="拖动卡片流转"><svg height="16" width="12" viewBox="0 0 12 16" fill="currentColor"><path d="M1 1h3v3H1zM7 1h3v3H7zM1 6h3v3H1zM7 6h3v3H7zM1 11h3v3H1zM7 11h3v3H7z"/></svg></span>':'';
   return `<article class="pl-card${selected?' pl-selected':''}${danger?' pl-urgent':''}${draft?' pl-draft':''}" data-stage-card="${id}" ${canAct?'draggable="true"':''} data-project-highlight="${id}" data-node-key="${node}">
     <button type="button" data-project-open="${id}" class="pl-open" aria-label="打开原卡 · ${title}">
@@ -266,19 +267,30 @@ export function createStageBoard(root,api){
       return;
     }
     if('plNew' in d)return api.newCard();
-    if(d.plMore){
-      const r=all.find(row=>row.p.id===d.plMore),menu=root.querySelector('.pl-menu');
-      if(!r||!menu||!api.canMaintain()){e.preventDefault();return}
+    if(d.plMove)return requestMove(d.pid,{zone:d.plMove});
+    if(d.plMore||d.plSub){
+      const pid=d.plMore||d.pid;
+      const r=all.find(row=>row.p.id===pid),menu=root.querySelector('.pl-menu');
+      const trigger=d.plMore?target:root.querySelector('[data-pl-more="'+CSS.escape(pid)+'"]');
+      if(!r||!trigger||!menu||!api.canMaintain()){e.preventDefault();return}
       // Native popover handles dismissal and returning focus to the invoking card.
-      if(menu.matches(':popover-open')&&menu.dataset.pid===r.p.id)return;
-      closeMenu();
+      if(d.plMore&&menu.matches(':popover-open')&&menu.dataset.pid===r.p.id)return;
+      if(d.plMore)closeMenu();
       menu.dataset.pid=r.p.id;
-      menu.innerHTML=actionsFor(r).map(({key,title,decision})=>
+      const id=esc(pid);
+      const destinations=d.plSub!=='actions';
+      const goTo=`<button type="button" data-pl-sub="move" data-pid="${id}">移动到　›</button>`;
+      const actions=actionsFor(r).map(({key,title,decision})=>
         `<button type="button" data-pl-act="${key}" data-pid="${esc(r.p.id)}"${decision?` data-decision="${decision}"`:''}>${esc(title)}</button>`
       ).join('');
+      menu.innerHTML=destinations?
+        `<div class="pl-destinations">${boardDestinations.map(([key,title])=>
+          `<button type="button" data-pl-move="${key}" data-pid="${id}" ${key===(r.lane==='ended'?'done':r.node)?'aria-current="step"':''}>${title}</button>`).join('')}</div>
+          <button type="button" data-pl-sub="actions" data-pid="${id}">原卡操作　›</button>`:
+        goTo+actions+(r.watched?`<button type="button" data-pl-move="unwatch" data-pid="${id}">取消跟踪</button>`:'');
       requestAnimationFrame(()=>{
         if(!menu.matches(':popover-open'))return;
-        const rect=target.getBoundingClientRect();
+        const rect=trigger.getBoundingClientRect();
         menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-6,rect.right-menu.offsetWidth))+'px';
         menu.style.top=Math.max(6,Math.min(innerHeight-menu.offsetHeight-6,rect.bottom+menu.offsetHeight+12>innerHeight?rect.top-menu.offsetHeight-4:rect.bottom+4))+'px';
         menu.querySelector('button')?.focus({preventScroll:true});
@@ -296,7 +308,7 @@ export function createStageBoard(root,api){
         owner='';
         const search=root.querySelector('.sc-search input');
         if(search?.value){search.value='';search.dispatchEvent(new Event('input',{bubbles:true}))}
-        return jump(next.node,p.id);
+        return jump(['p0','p1','p2','watch'].includes(intent.zone)?intent.zone:next.node,p.id);
       }
       const query=root.querySelector('.sc-search input');
       if(created||!root.querySelector('[data-stage-card="'+CSS.escape(p.id)+'"]')){

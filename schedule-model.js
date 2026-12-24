@@ -25,21 +25,22 @@ export function projectSchedule(projects,today=todayDate(),config) {
   const rows=[],names=stageNames(config);
   for(const project of sortProjectsByPriority(projects)) {
     const active=projectLifecycle(project)==='active';
-    if(!active&&!transferred(project))continue;
+    const r=inspect(project,config,today);
+    if(r.manual?['frozen','ended'].includes(r.lane):!active&&!transferred(project))continue;
     const stage=project.scheduleStage;
     const start=['scheduled','engineering'].includes(stage?.id)&&isDeliveryDate(stage.startDate)
       ?{kind:'start',label:'工程开工',date:stage.startDate,owner:people(stage.owners)}:null;
     const base={id:project.id,name:project.name||'未命名项目',priority:displayPriority(project),
       owner:people(project.assignees)||project.assignee?.name||''};
     // After handoff only the engineering start belongs on the calendar.
-    if(!active){
+    if(!active&&!r.manual){
       if(start)rows.push({...base,stage:names[stageKey(project)]||names.engineering,stageOwner:'',events:[start]});
       continue;
     }
     const nodes=project.flow?.nodes||[];
     const at=nodes.findIndex(n=>n.id===project.flow?.currentId);
     const current=nodes[at];
-    const events=[],r=inspect(project,config,today);
+    const events=[];
     nodes.forEach((node,index)=>{
       if(index<at||!isDeliveryDate(node.estimatedDate))return;
       if(project.pipeline?.sourceNodeId===node.id&&r.info.plans.linked&&
@@ -59,8 +60,8 @@ export function projectSchedule(projects,today=todayDate(),config) {
     if(r.review&&project.pipeline?.reviewPending&&isDeliveryDate(project.pipeline.reviewDate))events.push({kind:'node',label:'复审',date:project.pipeline.reviewDate,owner:project.pipeline.reviewOwner,title:'补证据后复审'});
     if(r.date&&['补齐','答复'].includes(r.when))events.push({kind:'node',label:'待'+r.when,date:r.date,owner:r.lead,title:r.label});
     events.sort(byDate);
-    rows.push({...base,stage:project.pipeline?laneNames[groupOf(r)]+' · '+r.label:current?.title??(project.flow===undefined?'进行中':'未指定节点'),
-      stageOwner:project.pipeline?r.lead:people(current?.assignees),events});
+    rows.push({...base,stage:r.manual?r.label:project.pipeline?laneNames[groupOf(r)]+' · '+r.label:current?.title??(project.flow===undefined?'进行中':'未指定节点'),
+      stageOwner:r.manual?r.displayNames.join('、'):project.pipeline?r.lead:people(current?.assignees),events});
   }
   return rows.sort((a,b)=>(a.events[0]?.date||'9999-12-31').localeCompare(b.events[0]?.date||'9999-12-31'));
 }

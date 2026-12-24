@@ -1,54 +1,76 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dropOptions,forZone} from '../pipeline-drag.js';
-import {stages,placeDraft} from '../schedule-stages.js';
-import {inspect,transition} from '../pipeline-model.js';
+import {mountStageDrag} from '../pipeline-drag.js';
+import {mapLabels} from '../pipeline-map.js';
 
-const config=[{id:'lab',phase:'research',name:'基模研发'},...stages];
-const today='2026-09-30';
-const card=()=>({id:'a',name:'项目',tagIds:[],planNodes:[],materials:[],createdAt:today,closed:false});
-const plan={priority:'P0',track:'algorithm',owner:'甲',start:today,algorithmStart:today,ddl:'2026-10-12',expect:'目标',limit:'1',stopRule:'到限停止',dest:'transfer',reviewer:'乙',standard:'标准'};
-const advance=(p,k,v)=>transition({projects:[p],scheduleStages:config,deliveryEvents:[]},p,k,v,'管理员',today+'T06:00:00Z').project;
-const options=(p,day=today)=>dropOptions(inspect(p,config,day));
-test('拖动选择路径但不改卡，未签收时不可跳入工程',()=>{
- const p=card(),before=structuredClone(p);
- const opts=options(p);
- assert.equal(forZone(opts,'base').track,'foundation');
- assert.equal(forZone(opts,'algo').track,'algorithm');
- assert.equal(forZone(opts,'engineering'),undefined);
- assert.equal(forZone(opts,'verify'),undefined);
- assert.deepEqual(p,before);
+// Exercise the event handlers with no editor, business rules or destination palette.
+function fixture(t){
+  const handlers={},moves=[],notices=[];
+  const events={addEventListener:(name,fn)=>{handlers[name]=fn}};
+  const element=dataset=>{
+    const classes=new Set();
+    return {dataset,classes,classList:{add:k=>classes.add(k),remove:k=>classes.delete(k)},
+      closest(){return this},contains(node){return this===node},isConnected:true};
+  };
+  const card=element({stageCard:'a'}),root={...events,...element({}),contains:el=>!!el,querySelector:()=>null};
+  const state={projects:[{id:'a',name:'原项目'}]},api={getState:()=>state,canMaintain:()=>true,notify:text=>notices.push(text)};
+  let hit=null;
+  const globals={document:{...events,elementFromPoint:()=>hit},window:events,requestAnimationFrame:()=>1,cancelAnimationFrame:()=>{}};
+  for(const [name,value] of Object.entries(globals)){
+    const previous=globalThis[name];
+    globalThis[name]=value;
+    t.after(()=>{if(previous===undefined)delete globalThis[name];else globalThis[name]=previous});
+  }
+  mountStageDrag(root,api,(id,intent)=>moves.push({id,...intent}));
+  const event={target:card,preventDefault(){this.prevented=true},stopPropagation(){},dataTransfer:{setData(){}}};
+  const begin=()=>handlers.dragstart(event);
+  const over=(el,x=0)=>{hit=el;handlers.dragover({...event,clientX:x})};
+  const drop=(x=0)=>handlers.drop({...event,clientX:x});
+  return {element,root,card,api,state,handlers,moves,notices,event,begin,over,drop};
+}
+
+test('跨列、四个主视图及全部图节点直接传递落点，不附加正式动作或写原卡',t=>{
+  const {begin,over,drop,element,state,moves,notices}=fixture(t);
+  const original=structuredClone(state);
+  for(const [key,zones] of [
+    ['plDrop',['inbox','base','algo','verify','package','accept','engineering']],
+    ['plView',['active','long','frozen','ended']],
+    ['plNode',Object.keys(mapLabels)]
+  ]){
+    for(const zone of zones){
+      const target=element({[key]:zone});
+      begin();over(target);
+      assert.ok(target.classes.has('pl-over'));
+      drop();
+      assert.deepEqual(moves.pop(),{id:'a',drag:true,zone});
+      assert.ok(!target.classes.has('pl-over'));
+    }
+  }
+  assert.deepEqual(state,original);
+  assert.deepEqual(notices,[]);
 });
-test('开研与提交须分别校验，验收补验限原分支',()=>{
- const p=card();placeDraft(p,{id:'research',owners:[{name:'甲'}]},{date:today,config});
- const path=forZone(options(p),'verify');
- assert.equal(path.action,'plan');assert.equal(path.then,'submit');
- const q=advance(p,path.action,plan);
- assert.throws(()=>advance(q,path.then,{}),/结论/);
- const review=advance(q,path.then,{finding:'阶段结果',evidence:'验证记录'});
- const opts=options(review);
- assert.equal(forZone(opts,'base'),undefined);
- assert.equal(forZone(opts,'algo').decision,'retry');
- assert.equal(forZone(opts,'package').decision,'pass');
- assert.equal(forZone(opts,'accept'),undefined);
- assert.equal(forZone(opts,'engineering'),undefined);
- assert.throws(()=>advance(review,'verify',{decision:'pass',verdict:'达标'}),/交付人/);
+test('研发列上方及空白处根据左右位置分支，只有当前目标高亮',t=>{
+  const {begin,over,drop,element,moves}=fixture(t);
+  const lane=element({plDrop:'research'}),base=element({plDrop:'base'}),algo=element({plDrop:'algo'});
+  lane.getBoundingClientRect=()=>({left:100,width:400});
+  lane.querySelector=selector=>selector.includes('base')?base:algo;
+  begin();over(lane,150);
+  assert.ok(base.classes.has('pl-over'));
+  over(lane,350);
+  assert.ok(!base.classes.has('pl-over')&&algo.classes.has('pl-over'));
+  drop(350);
+  assert.equal(moves[0].zone,'algo');
 });
-test('满一个自然月且无结果的次日只显示基模移交',()=>{
- const p=advance(card(),'plan',plan);
- assert.ok(forZone(options(p,'2026-10-30'),'verify'));
- assert.deepEqual(options(p,'2026-10-31').map(x=>x.action),['back']);
-});
-test('拖入工程必须签收，缺件回交付，有争议回验收',()=>{
- const p=advance(card(),'plan',plan);
- const q=advance(p,'submit',{finding:'结论',evidence:'复核记录'});
- const delivery=advance(q,'verify',{decision:'pass',verdict:'达标',algorithmOwner:'甲',contact:'丙'});
- assert.equal(forZone(options(delivery),'engineering'),undefined);
- const ready=advance(delivery,'prepare',{code:true,repro:true,metrics:true,kit:'https://example.org/k',replyBy:'2026-10-02'});
- const opts=options(ready);
- assert.equal(forZone(opts,'package').action,'missing');
- assert.equal(forZone(opts,'verify').action,'retest');
- assert.equal(forZone(opts,'engineering').action,'receive');
- assert.equal(forZone(opts,'handoff').action,'receive');
- assert.equal(forZone(opts,'ended'),undefined);
+test('拖回原卡、拖出区域、Esc 和项目变动不产生移动，只读不能发起',t=>{
+  const {begin,over,drop,card,element,api,event,state,handlers,moves,notices}=fixture(t);
+  const target=element({plDrop:'engineering'});
+  begin();over(card);drop();
+  begin();over(null);drop();
+  begin();over(target);handlers.keydown({key:'Escape'});drop();
+  begin();over(target);state.projects[0].name='已更改';drop();
+  assert.equal(notices.length,1);
+  api.canMaintain=()=>false;
+  begin();assert.equal(event.prevented,true);
+  over(target);drop();
+  assert.deepEqual(moves,[]);
 });

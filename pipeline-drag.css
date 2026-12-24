@@ -14,15 +14,9 @@
 .pl-moving .pl-card.pl-lifted{opacity:.46}
 .pl-moving .pl-scroll{scroll-snap-type:none}
 .pl-moving .pl-branch{border-radius:8px}
-.pl-moving :is(.pl-branch,.pl-lane,.pl-views button).pl-destination{background:#eaf5fe;outline:1.5px dashed #4f90c5;outline-offset:-2px}
 .pl-moving :is(.pl-branch,.pl-lane,.pl-views button).pl-over{background:#d7edff;outline:2px solid #1968aa;outline-offset:-2px}
-.pl-moving .pl-paper [data-pl-node].pl-destination{opacity:1}
-.pl-moving .pl-paper [data-pl-node].pl-destination>rect{stroke:#2680bd;stroke-width:4px;stroke-dasharray:10 4}
+.pl-moving .pl-paper [data-pl-node].pl-over{opacity:1}
 .pl-moving .pl-paper [data-pl-node].pl-over>rect{stroke:#ce6e11;stroke-width:6px;stroke-dasharray:none}
-.is-stages .pl-drop-tray{position:fixed;z-index:10001;box-sizing:border-box;display:flex;gap:7px;flex-wrap:wrap;align-items:center;padding:5px 10px;border-radius:9px;background:#fff;box-shadow:0 2px 13px #1a45742b;border:1px solid #bdd8ef;line-height:1.5;font-size:13px;color:#396282}
-.pl-drop-tray>span:first-child{display:inline-block;width:228px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pl-drop-tray [data-pl-target]{background:#eaf3fa;color:#154c79;border-radius:5px;font-weight:560;padding:6px 11px;white-space:nowrap}
-.pl-drop-tray [data-pl-target].pl-over{color:white;background:#1b6098}
 .pl-drag-ghost{position:fixed;top:0;left:0;max-width:195px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:6px;box-shadow:0 6px 18px #182f4f28;pointer-events:none;background:#163e62;color:white;padding:7px 9px;font-size:13px;z-index:10005}
 .pl-branch:has(.pl-branch-name:only-child){min-height:140px}
 .pl-form button.pl-use-expect{color:#205f99;cursor:pointer;font:inherit;font-size:13px;justify-self:start}
@@ -31,11 +25,6 @@
  .pl-grip,.is-stages .pl-card .pl-more{display:flex;top:5px;width:34px;height:36px;opacity:1;pointer-events:auto}
  .pl-card[draggable=true] .pl-meta{padding-inline:26px}
  .pl-grip svg{transform:scale(1.2)}
-}
-@media(max-width:730px){
- .pl-drop-tray>span:first-child{display:none}
- .is-stages .pl-drop-tray{font-size:12px;gap:3px;padding:5px}
- .pl-drop-tray [data-pl-target]{padding:6px 7px}
 }
 @container agenda (max-width:780px){
  .is-stages .pl-map-side .pl-results{align-items:flex-start;scroll-padding-inline:10px}

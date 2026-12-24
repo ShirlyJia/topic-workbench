@@ -60,7 +60,7 @@ test('立项分级分别校验 P0、P1、P2，未确认不能跳到研发或接�
     assert.equal(projectSchedule([p],d,config)[0].events[0].date,due);
   }
 });
-test('从立项拖到研发时合并定级与约定，复用原卡并阻止跳过验收',()=>{
+test('正式开研时合并定级与约定，复用原卡并阻止跳过验收',()=>{
   for(const track of ['foundation','algorithm']){
     const p=fresh();
     p.planNodes=[{id:'same',title:grade.expect,estimatedDate:due,owner:grade.owner,dateConfirmed:true}];

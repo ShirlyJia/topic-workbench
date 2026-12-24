@@ -20,10 +20,10 @@ function stageLog(p,names){
 export function stageDetail(p,config,editable){
   const names=stageNames(config),key=stageKey(p),s=p.scheduleStage;
   const r=cardFlow(p,config);
-  const label=r.draft?(names[p.scheduleDraft.id]||r.label)+' · 待补充':
+  const label=r.manual?r.label:r.draft?(names[p.scheduleDraft.id]||r.label)+' · 待补充':
     transferred(p)?'落地完成 · '+(dispositions[s?.outcome]||names[key]||r.label):
     key==='ended'&&p.scheduleOutcome?names[key]+' · '+(dispositions[p.scheduleOutcome]||r.label):r.label;
-  return `<div class="sb-detail"><span>项目阶段</span>${editable&&r.main!=='archive'?
+  return `<div class="sb-detail"><span>项目阶段</span>${editable&&!r.manual&&r.main!=='archive'?
     `<button type="button" data-stage-edit="${esc(p.id)}">${esc(label)} · ${esc(r.action)}</button>`:`<strong>${esc(label)}</strong>`}
     ${r.detailName&&key!=='ended'?esc(r.detailName):''}
     ${s?.startDate&&key!=='ended'?`<span>开工日 ${esc(s.startDate)}</span>`:''}

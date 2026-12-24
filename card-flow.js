@@ -1,5 +1,6 @@
 // One read-only projection for the board, map, detail header and calendar.
 // No inferred owners, dates or stages are written back to the source card.
+import {placedRow} from './board-move.js';
 import {inspect as inspectTransition,groupOf,inNode,priorities,nextMonth} from './pipeline-model.js';
 import {columnPhase,boardLane,stageNames,stageColumns,initialDraft,transferred} from './schedule-stages.js';
 import {deliveryState,isDeliveryDate,todayDate} from './delivery-model.js';
@@ -110,12 +111,18 @@ export function cardFlow(p,config,today=todayDate()){
   if(!formal&&active&&!d&&r.phase==='research'&&dateOf(st?.since)&&nextMonth(st.since)<today)review=true;
   const warning=r.forced?'超月无结果 · 须转回基模':algorithmCheck?'超月 · 无结果须转回基模':late?'交付延期':review?'本周复审':
     r.warning==='待追问'||r.warning==='需裁决'?r.warning:'';
-  return {...r,lane,node,label,formal,caption,statusOnly,round,late,review,algorithmCheck,warning,missing,
-    when,date,people:allNames,displayNames:visible,detailName:stagePeople.join('、')};
+  return placedRow({...r,lane,node,label,formal,caption,statusOnly,round,late,review,algorithmCheck,warning,missing,
+    when,date,people:allNames,displayNames:visible,detailName:stagePeople.join('、')},today);
 }
 export function onDiagram(r,key){
   if(!key)return true;
-  if(['p0','p1','p2'].includes(key)&&['frozen','ended'].includes(r.lane))return false;
+  if(key==='watch'&&r.watched)return true;
+  if(['p0','p1','p2'].includes(key)&&['frozen','ended'].includes(r.lane)&&!r.p.scheduleHistory?.at(-1)?.placement)return false;
+  if(r.manual){
+    if(key==='handoff')return r.node==='handoff';
+    if(key==='engineering')return groupOf(r)==='engineering';
+    if(key==='plan-rd')return r.node===key;
+  }
   if(key==='handoff')return transferred(r.p);
   if(key==='plan-rd')return r.node===key||r.draft&&groupOf(r)==='research'||r.formal&&inNode(r,key);
   if(key==='watch')return r.algorithmCheck||r.late||r.review||r.forced||r.warning==='待追问';

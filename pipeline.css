@@ -275,3 +275,7 @@
   .is-stages .sc-tools .sc-modes{grid-column:1}
   .is-stages .sc-tools .sc-search{order:5;grid-column:1/-1;width:100%}
 }
+
+.pl-menu .pl-destinations{display:grid;grid-template-columns:repeat(2,1fr);gap:2px;min-width:210px;padding-bottom:4px;margin-bottom:4px;border-bottom:1px solid #e3e9f0}
+.pl-menu [data-pl-sub]{color:#205889}
+.pl-menu [data-pl-move][aria-current=step]{background:#ecf4fb;color:#205889;font-weight:600}

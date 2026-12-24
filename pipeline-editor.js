@@ -1,3 +1,5 @@
+import {moveOnBoard} from './board-move.js';
+import {cardFlow} from './card-flow.js';
 import {quickEditor} from './pipeline-quick-form.js';
 import {inspect,targets,tracks,priorities,canRetry,hasRetryLimit,reviewerOf,actionNames,laneNames,groupOf,stageFields,waitingBefore,transition} from './pipeline-model.js';
 import {esc} from './stage-settings.js';
@@ -263,6 +265,22 @@ export function createPipelineEditor(api){
     if(!api.canMaintain()||!api.flush())return;
     const state=api.getState(),p=pid?state.projects.find(x=>x.id===pid):api.newProject();
     if(!p)return;
+    // Board positioning never runs the formal decision editor.
+    if(pid&&intent.zone){
+      const project=structuredClone(p);
+      const title=moveOnBoard(cardFlow(project,state.scheduleStages),intent.zone,api.actor());
+      if(!title)return;
+      const ok=api.update(()=>{
+        const index=state.projects.indexOf(p);
+        if(index<0||!api.canMaintain())throw Error('项目或权限已更新');
+        state.projects[index]=project;
+      },'',{rollbackOnSaveFailure:true});
+      if(ok){
+        onSaved?.(project,false);
+        api.showUndo?.(['p0','p1','p2'].includes(intent.zone)?'已调整为 '+title:['watch','unwatch'].includes(intent.zone)?title:'已移至'+title);
+      }
+      return ok;
+    }
     const r=inspect(p,state.scheduleStages);
     if(priorities.includes(priorityChange)&&r.priority!==priorityChange){
       r.priority=priorityChange;r.priorityChange=true;
