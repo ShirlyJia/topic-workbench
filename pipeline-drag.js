@@ -1,4 +1,5 @@
 import {inspect,actionNames,tracks} from './pipeline-model.js';
+import {quickTransfer} from './pipeline-quick.js';
 
 // Dragging selects an existing transition. Neither the pointer nor the drop
 // target can change a project. The editor revalidates before committing.
@@ -14,7 +15,7 @@ export function dropOptions(r){
       if(r.confirmedTrack&&r.confirmedTrack!==track)continue;
       add('plan',track==='foundation'?'base':'algo',label,{track});
     }
-    if(r.lane==='research')add('plan','verify','补齐开研并提交验收',{track:r.track,then:'submit'});
+    if(r.lane==='research')add('plan','verify','提交验收',{track:r.track,then:'submit'});
   }
   add('grade','inbox','立项定级');
   add('long','long','长期跟踪');
@@ -93,6 +94,10 @@ export function mountStageDrag(root,api,open){
     if(!p)return false;
     const r=inspect(p,api.getState().scheduleStages),options=dropOptions(r);
     if(!options.length)return false;
+    const prompts=new Map(options.map(o=>{
+      const q=quickTransfer(api.getState(),r,o);
+      return [o,q?.direct?'松手直接流转':q?.fields.length?'松手补充缺项':'松手后确认'];
+    }));
     const tray=document.createElement('div');
     tray.className='pl-drop-tray';tray.setAttribute('role','status');
     const lead=document.createElement('span');lead.textContent=r.forced?'超月无结果，仅可移交':'拖到下方阶段或这里';
@@ -109,7 +114,7 @@ export function mountStageDrag(root,api,open){
       ghost=document.createElement('div');ghost.className='pl-drag-ghost';
       ghost.textContent=p.name;region.append(ghost);
     }
-    drag={id,card,x,y,options,tray,ghost,signature:JSON.stringify([p,api.getState().scheduleStages]),forced:r.forced};
+    drag={id,card,x,y,options,prompts,tray,ghost,signature:JSON.stringify([p,api.getState().scheduleStages]),forced:r.forced};
     root.classList.add('pl-moving');card.classList.add('pl-lifted');
     root.querySelectorAll(zones).forEach(el=>{if(forZone(options,zoneOf(el)))el.classList.add('pl-destination')});
     frame=requestAnimationFrame(tick);
@@ -139,7 +144,7 @@ export function mountStageDrag(root,api,open){
     drag.over?.classList.remove('pl-over');
     drag.over=option?el:null;
     drag.over?.classList.add('pl-over');
-    drag.tray.firstChild.textContent=option?'松手后确认 · '+option.label:el?(drag.forced?'只能转回基模':'不可跳过当前节点'):drag.forced?'超月无结果，仅可移交':'拖至目标阶段';
+    drag.tray.firstChild.textContent=option?drag.prompts.get(option)+' · '+option.label:el?(drag.forced?'只能转回基模':'不可跳过当前节点'):drag.forced?'超月无结果，仅可移交':'拖至目标阶段';
   }
   function finish(x,y){
     if(!drag)return;
@@ -154,7 +159,7 @@ export function mountStageDrag(root,api,open){
       !dropOptions(inspect(p,state.scheduleStages)).some(x=>JSON.stringify(x)===JSON.stringify(option))){
       api.notify?.('项目或权限已更新，请重新选择');return;
     }
-    open(id,option);
+    open(id,{...option,drag:true});
   }
   root.addEventListener('dragstart',e=>{
     const card=closest(e.target,'[data-stage-card][draggable=true]');

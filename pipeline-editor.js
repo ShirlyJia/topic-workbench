@@ -1,3 +1,4 @@
+import {quickEditor} from './pipeline-quick-form.js';
 import {inspect,targets,tracks,priorities,actionNames,laneNames,groupOf,stageFields,waitingBefore,transition} from './pipeline-model.js';
 import {esc} from './stage-settings.js';
 import {mapLabels} from './pipeline-map.js';
@@ -231,6 +232,10 @@ function setupFields(root,state,api,r,action){
     }
   }
   form.addEventListener('change',refresh);refresh();
+  setupPeople(form,state,api,r);
+}
+
+function setupPeople(form,state,api,r){
   const known=[...new Set([...r.people,...state.projects.flatMap(p=>[...projectAssignees(p),...stageOwners(p)].map(x=>x.name))])];
   const names=form.querySelector('datalist');
   const fill=list=>names.innerHTML=[...new Set(list)].map(n=>'<option value="'+esc(n)+'"></option>').join('');
@@ -273,31 +278,15 @@ export function createPipelineEditor(api){
     const heading=pid?'<div class="pl-source">'+esc(p.name)+'</div><div class="pl-path" data-current="'+esc(mapLabels[r.node])+'" data-action="'+action+'" data-then="'+esc(intent.then)+'"></div>':'';
     const previous=p.scheduleDraft;
     const history=previous?[previous.note,previous.reason,previous.link].filter(Boolean).join(' · '):'';
-    api.editor(title,'<div class="pl-form">'+heading+(history?hint('原暂存记录　'+history):'')+content(api,action,r,intent)+'<datalist id="pl-people"></datalist></div>',form=>{
+    function ensureCurrent(){
       const current=api.getState();
       if(!api.canMaintain())throw Error('需要维护权限');
       const old=pid?current.projects.find(o=>o.id===pid):p;
       if(!old||signature(current,old)!==before)throw Error('项目已有更新，请重新打开卡片确认');
-      const values=Object.fromEntries([...form.entries()].map(([k,v])=>[k,String(v).trim()]));
-      if(planned.includes(action)&&values.planId==='@choose'){
-        document.querySelector('#editorFields [data-plan-picker]')?.setAttribute('open','');
-        throw Error('请选择本轮交付计划或明确另建');
-      }
-      if(creating){
-        if(values.priority==='长期'&&!values.owner)throw Error('请指定方向负责人');
-        if(!values.name)throw Error('请填写科学问题');
-        if(values.name.length>180)throw Error('项目名称请控制在 180 字内');
-        const record=pid?api.newProject():p;record.name=values.name;
-        if(values.owner)record.assignees=[{name:values.owner}];
-        record.pipeline={proposed:values.priority||''};
-        if(values.priority==='长期'){record.priority='长期';record.kind='direction'}
-        const ok=api.update(()=>{
-          api.insertProject(record);
-          if(pid)current.relations.push(createChildRelation(current,pid,record.id,{id:'relation-'+crypto.randomUUID(),context:actionNames[action]}));
-        },'已登记问题',{rollbackOnSaveFailure:true});
-        if(ok&&typeof onSaved==='function')onSaved(record,true);
-        return ok;
-      }
+      return current;
+    }
+    function commit(values,immediate=false){
+      const current=ensureCurrent(),old=current.projects.find(o=>o.id===pid);
       const now=new Date().toISOString();
       let result=transition(current,old,action,values,api.actor(),now);
       if(intent.then){
@@ -312,9 +301,52 @@ export function createPipelineEditor(api){
         if(!transferred(old)&&transferred(result.project))api.showResult(result.project);
       },title+' · '+laneNames[groupOf(after)],{rollbackOnSaveFailure:true});
       if(ok&&typeof onSaved==='function')onSaved(result.project,false);
+      if(ok&&immediate)api.showUndo?.('已流转至'+after.label);
       return ok;
-    },title);
-    setupFields(document.getElementById('editorFields'),state,api,r,action);
-    document.getElementById('editorFields').scrollTop=0;
+    }
+    if(!creating&&!priorityChange){
+      const quick=quickEditor({api,state,r,intent:{...intent,action},ensureCurrent,commit,setupPeople,full});
+      if(quick)return;
+    }
+    full();
+    function full(prefill){
+      api.editor(title,'<div class="pl-form">'+heading+(history?hint('原暂存记录　'+history):'')+content(api,action,r,intent)+'<datalist id="pl-people"></datalist></div>',form=>{
+        const current=ensureCurrent();
+        const values=Object.fromEntries([...form.entries()].map(([k,v])=>[k,String(v).trim()]));
+        if(planned.includes(action)&&values.planId==='@choose'){
+          document.querySelector('#editorFields [data-plan-picker]')?.setAttribute('open','');
+          throw Error('请选择本轮交付计划或明确另建');
+        }
+        if(creating){
+          if(values.priority==='长期'&&!values.owner)throw Error('请指定方向负责人');
+          if(!values.name)throw Error('请填写科学问题');
+          if(values.name.length>180)throw Error('项目名称请控制在 180 字内');
+          const record=pid?api.newProject():p;record.name=values.name;
+          if(values.owner)record.assignees=[{name:values.owner}];
+          record.pipeline={proposed:values.priority||''};
+          if(values.priority==='长期'){record.priority='长期';record.kind='direction'}
+          const ok=api.update(()=>{
+            api.insertProject(record);
+            if(pid)current.relations.push(createChildRelation(current,pid,record.id,{id:'relation-'+crypto.randomUUID(),context:actionNames[action]}));
+          },'已登记问题',{rollbackOnSaveFailure:true});
+          if(ok&&typeof onSaved==='function')onSaved(record,true);
+          return ok;
+        }
+        return commit(values);
+      },title);
+      setupFields(document.getElementById('editorFields'),state,api,r,action);
+      document.getElementById('editorFields').scrollTop=0;
+      if(prefill){
+        const form=document.querySelector('#editorFields .pl-form');
+        form.querySelector('[data-change-card]')?.click();
+        for(const key of ['planId',...Object.keys(prefill).filter(k=>k!=='planId')]){
+          const control=form.querySelector('[name="'+key+'"]');
+          if(!control||control.type==='hidden'||prefill[key]===undefined||key==='planId'&&!prefill[key])continue;
+          if(control.type==='checkbox')control.checked=prefill[key]===true;
+          else control.value=String(prefill[key]);
+          control.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+      }
+    }
   };
 }

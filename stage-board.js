@@ -91,6 +91,16 @@ export function createStageBoard(root,api){
     paper.scrollTo({left:startAtHandoff?0:(x+w/2-vb.x)*scale-paper.clientWidth/2,
       top:route==='all'?0:(y+h/2-vb.y)*scale-paper.clientHeight/2});
   }
+  function centerNode(paper){
+    const el=paper.querySelector('[data-pl-node="'+nodeSet(node)[0]+'"]');
+    if(!el)return locateRoute(paper);
+    const a=paper.getBoundingClientRect(),b=el.getBoundingClientRect();
+    paper.scrollBy({left:b.x+b.width/2-a.x-a.width/2,top:b.y+b.height/2-a.y-a.height/2});
+  }
+  const resize=typeof ResizeObserver==='undefined'?null:new ResizeObserver(entries=>{
+    for(const {target} of entries)if(target.isConnected&&target.clientWidth&&target.clientHeight)
+      node?centerNode(target):locateRoute(target);
+  });
   function useRoute(key){
     if(!Object.hasOwn(mapRoutes,key))return;
     resetNode();route=key;zoom=1;fit=false;
@@ -145,6 +155,7 @@ export function createStageBoard(root,api){
       const sorted=common.filter(r=>node?inNode(r,node):!activeRoute.nodes||activeRoute.nodes.some(k=>inNode(r,k)));
       sorted.sort((a,b)=>Number(b.p.id===focusPid)-Number(a.p.id===focusPid)||Number(b.forced)-Number(a.forced)||Number(b.late)-Number(a.late));
       if(!body.querySelector('.pl-map')){
+        resize?.disconnect();
         body.innerHTML=`<div class="pl-map">
           <div class="pl-diagram">
             <div class="pl-map-bar">
@@ -158,6 +169,7 @@ export function createStageBoard(root,api){
           </div><aside class="pl-map-side"></aside></div>${menu}`;
       }
       const paper=body.querySelector('.pl-paper');
+      if(!paper.dataset.route)resize?.observe(paper);
       const changedRoute=paper.dataset.route!==route;
       if(changedRoute){
         body.querySelectorAll('[data-pl-route]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.plRoute===route)));
@@ -165,10 +177,8 @@ export function createStageBoard(root,api){
         paper.style.setProperty('--route-width',(100*paper.firstElementChild.viewBox.baseVal.width/activeRoute.frame[3])+'cqh');
         paper.querySelectorAll('.item').forEach(item=>item.classList.toggle('pl-muted-route',route!=='all'&&!item.classList.contains(route)));
       }
-      paper.firstElementChild.classList.toggle('pl-auto-fit',!fit&&zoom===1);
       paper.firstElementChild.classList.toggle('pl-fit',fit);
-      paper.firstElementChild.style.width=(zoom*100)+'%';
-      paper.firstElementChild.style.minWidth=fit?'0':(840*zoom)+'px';
+      paper.style.setProperty('--diagram-zoom',zoom);
       paper.querySelectorAll('[data-pl-node]').forEach(el=>{
         const key=el.dataset.plNode,n=common.filter(r=>inNode(r,key)).length;
         el.setAttribute('aria-pressed',String(nodeSet(node).includes(key)));
@@ -184,14 +194,11 @@ export function createStageBoard(root,api){
         <div class="pl-results">${cards(sorted)||noMatch}</div>`;
       side.querySelector('.pl-results').scrollTop=pendingFocus?0:oldTop;
       if(changedRoute&&!pendingFocus)locateRoute(paper);
-      if(pendingFocus&&node){
-        const el=paper.querySelector('[data-pl-node="'+nodeSet(node)[0]+'"]');
-        const a=paper.getBoundingClientRect(),b=el.getBoundingClientRect();
-        paper.scrollBy({left:b.x+b.width/2-a.x-a.width/2,top:b.y+b.height/2-a.y-a.height/2});
-      }
+      if(pendingFocus&&node)centerNode(paper);
       pendingFocus=false;
       return;
     }
+    resize?.disconnect();
     const old=body.querySelector('.sb-scroll');
     if(old)position=[old.scrollLeft,old.scrollTop];
     if(restore&&!state.detail){position=restore;restore=null;}
@@ -261,10 +268,10 @@ export function createStageBoard(root,api){
     if('plReset' in d){resetNode();return repaint()}
     if('plClear' in d){filter='';owner='';const input=root.querySelector('.sc-search input');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));return}
     if(d.plZoom){
-      fit=d.plZoom==='fit';
-      zoom=fit?1:Math.max(.75,Math.min(2.25,zoom+(d.plZoom==='in'?0.25:-0.25)));
+      if(d.plZoom==='fit'){fit=true;zoom=1}
+      else zoom=Math.max(.5,Math.min(3,(Math.round(zoom*10)+(d.plZoom==='in'?2:-2))/10));
       pendingFocus=!!node;api.redraw();
-      if(!node&&route!=='all')locateRoute(root.querySelector('.pl-paper'));
+      if(!node)locateRoute(root.querySelector('.pl-paper'));
       return;
     }
     if('plNew' in d)return api.newCard();

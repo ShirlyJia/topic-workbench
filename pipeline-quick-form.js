@@ -1,0 +1,98 @@
+import {esc} from './stage-settings.js';
+import {quickTransfer} from './pipeline-quick.js';
+import {targets,tracks,actionNames} from './pipeline-model.js';
+
+const titles={
+  grade:'立项定级',record:'核实原结论',back:'转回基模',scene:'转算法验证',prepare:'提交交接',
+  receive:'工程签收',missing:'退回补件',retest:'退回补验',schedule:'工程排期',ship:'完成交付',
+  verify:'核对验收结果',resolve:'确认裁决',retry:'安排补验',next:'安排下一轮',long:'转长期跟踪',
+  submit:'提交验收',publish:'提交成果'
+};
+const heading=(intent,values)=>{
+  if(intent.then==='submit')return '提交验收';
+  if(intent.then==='prepare')return '核实并提交交接';
+  if(intent.action==='plan')return values.track?'转入'+tracks[values.track]:'确认开研';
+  if(intent.decision&&intent.label)return intent.zone==='package'?'转入算法交付':intent.label;
+  return titles[intent.action]||actionNames[intent.action];
+};
+const read=form=>Object.fromEntries([...form.querySelectorAll('[name]')].filter(x=>!x.disabled).map(x=>
+  [x.name,x.type==='checkbox'?x.checked:x.value.trim()]));
+function input(f,value){
+  const {key,label,type,options,picks=[]}=f;
+  if(type==='check')return `<label class="pq-check pq-wide"><input type="checkbox" name="${key}" ${value===true?'checked':''} required>${esc(label)}</label>`;
+  const common=`name="${key}" required`;
+  const props=type==='person'?'list="pl-people" data-pl-person maxlength="80" autocomplete="off"':
+    type==='round'?'inputmode="numeric" maxlength="4" pattern="[1-9][0-9]{0,3}"':'maxlength="2000"';
+  const field=type==='select'?`<select ${common}><option value="">请选择</option>${Object.entries(options).map(([k,t])=>
+    `<option value="${esc(k)}" ${k===value?'selected':''}>${esc(t)}</option>`).join('')}</select>`:
+    type==='note'?`<textarea ${common} rows="2" maxlength="2000">${esc(value)}</textarea>`:
+    `<input ${common} type="${type==='date'?'date':'text'}" ${props} value="${esc(value)}">`;
+  const wide=type==='note'||['expect','planId','decision','work','receipt','evidence','reason','restart'].includes(key);
+  const buttons=picks.length?`<div class="pq-picks">${picks.map(([v,t])=>`<button type="button" data-pq-fill="${key}" data-value="${esc(v)}" title="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:'';
+  return `<div class="pq-field${wide?' pq-wide':''}"><label class="form-field"><span>${esc(label)}</span>${field}</label>${buttons}</div>`;
+}
+function render(r,intent,q){
+  const {fields,values,summary,confirmations}=q;
+  const agreement=values.dest&&values.standard?`<span>${esc(values.reviewer||'待指定')} 验收 · ${esc(targets[values.dest])} · 最多补验 ${esc(values.limit)} 次</span><span>${esc(values.standard)}</span>`:'';
+  const evidence=['verify','resolve'].includes(intent.action)?[r.p.pipeline?.finding,r.p.pipeline?.evidence].filter(Boolean):[];
+  const facts=[...summary,...evidence].filter(Boolean);
+  const details=facts.length||agreement?`<details class="pq-facts"><summary>${esc(facts.join('　·　')||'查看验收约定')}</summary><div>${facts.map(x=>'<span>'+esc(x)+'</span>').join('')}${agreement}</div></details>`:'';
+  return `<div class="pq-name">${esc(r.p.name)}</div>${details}
+    ${confirmations.map(t=>`<p class="pq-confirm">${esc(t)}</p>`).join('')}
+    ${fields.length?`<div class="pq-grid">${fields.map(f=>input(f,f.key==='planId'?q.selectedPlan:values[f.key])).join('')}</div>`:''}
+    <div class="pq-bottom"><span>${q.choosing?'选定后沿用该计划':q.direct?'信息已齐全':fields.length?'只需补齐以上内容':'请核对后确认'}</span><button type="button" data-pq-edit>调整流转信息</button></div>`;
+}
+
+// A click is still a deliberate way to review or change the carried values.
+// Only a drag onto one unambiguous target may bypass the dialog.
+export function quickEditor({api,r,intent,state,commit,full,setupPeople,ensureCurrent}){
+  const initial=quickTransfer(state,r,intent);
+  if(!initial)return false;
+  const direct=initial.direct&&intent.drag===true;
+  let error='';
+  if(direct){
+    try{commit(initial.values,true);return true}
+    catch(e){error=e.message}
+  }
+  let edits={},q=initial;
+  const current=()=>quickTransfer(ensureCurrent(),r,intent,edits);
+  const headingText=heading(intent,q.values);
+  api.editor(headingText,`<div class="pl-form pq-form"><div data-pq-body>${render(r,intent,q)}</div><datalist id="pl-people"></datalist></div>`,()=>{
+    edits=read(form);
+    const final=current();
+    if(final.choosing||final.fields.some(f=>!edits[f.key]))throw Error('请补齐当前步骤的必填项');
+    return commit(final.values,false);
+  },q.choosing?'选择计划':'确认流转');
+  const form=document.querySelector('#editorFields .pq-form'),body=form.querySelector('[data-pq-body]');
+  const message=document.getElementById('editorError');
+  const submit=document.getElementById('editorSubmit');
+  const reset=()=>{
+    body.innerHTML=render(r,intent,q);
+    document.getElementById('editorTitle').textContent=heading(intent,q.values);
+    submit.disabled=!!q.choosing;submit.textContent=q.choosing?'选择计划':'确认流转';
+  };
+  if(q.choosing)submit.disabled=true;
+  if(error){message.hidden=false;message.textContent=error}
+  setupPeople(form,state,api,r);
+  form.addEventListener('click',event=>{
+    const control=event.target.closest('button');
+    if(!control)return;
+    if(control.hasAttribute('data-pq-edit')){
+      try{ensureCurrent();full({...q.values,...read(form)})}catch(e){message.hidden=false;message.textContent=e.message}
+      return;
+    }
+    if(!control.dataset.pqFill)return;
+    const field=form.querySelector('[name="'+control.dataset.pqFill+'"]');
+    field.value=control.dataset.value;
+    field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();
+  });
+  form.addEventListener('input',()=>{message.hidden=true});
+  form.addEventListener('change',event=>{
+    const name=event.target.name;
+    if(!['planId','priority','decision','track'].includes(name))return;
+    edits=read(form);
+    if(name==='planId')edits={planId:edits.planId};
+    try{q=current();q.selectedPlan=edits.planId;reset()}catch(e){message.hidden=false;message.textContent=e.message}
+  });
+  return true;
+}

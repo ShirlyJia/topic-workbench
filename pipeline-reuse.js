@@ -37,7 +37,23 @@ export function syncCardLead(p,source,previousName){
     stage.owners=[{name}];
   }
 }
-const explicitRound=value=>String(value||'').match(/第\s*([1-9]\d{0,3})\s*轮/)?.[1]||'';
+// Read explicit round numbers only. Multiple different rounds in a note
+// describe history, not necessarily the planned iteration.
+function explicitRound(...sources){
+  const digit=s=>'零一二三四五六七八九'.indexOf(s);
+  const rounds=new Set();
+  for(const text of sources){
+    for(const match of String(text||'').matchAll(/第\s*([1-9]\d{0,3}|[一二三四五六七八九两]?十[一二三四五六七八九]?|[一二三四五六七八九两])\s*轮/g)){
+      const n=match[1].replace('两','二');
+      if(/^\d+$/.test(n))rounds.add(n);
+      else if(n.includes('十')){
+        const [t,u]=n.split('十');
+        rounds.add(String((t?digit(t):1)*10+(u?digit(u):0)));
+      }else rounds.add(String(digit(n)));
+    }
+  }
+  return rounds.size===1?[...rounds][0]:'';
+}
 export function currentPlans(p,today=todayDate()){
   const m=p.pipeline||{},rows=p.planNodes||[];
   const following=m.step==='next'||m.step==='retry';
@@ -87,8 +103,9 @@ export function planDefaults(r,action,plan=r.plan){
   const fresh=['next','retry'].includes(action);
   const linked=!!plan&&plan.id===m.planId;
   const goal=linked?info.expect:meaningful(plan?.title)||(!fresh?meaningful(info.current?.title):'');
-  const round=action==='next'&&m.round?String(+m.round+1):m.round||explicitRound(plan?.title)||
-    (!fresh&&(!plan||plan.title===info.current?.title)?explicitRound(info.current?.title):'');
+  const round=action==='next'&&m.round?String(+m.round+1):m.round||explicitRound(plan?.title,plan?.note,
+    !fresh&&(!plan||plan.title===info.current?.title)?info.current?.title:'',
+    !fresh&&!plan?p.scheduleDraft?.note:'');
   const fromFlow=!fresh&&!plan&&!info.plans.broken&&isDeliveryDate(info.current?.estimatedDate);
   return {
     owner:linked?info.lead:(!fresh&&info.role)||singleOwner(plan)||info.fallback||m.owner||'',
