@@ -1,4 +1,4 @@
-import {inspect,actionNames,tracks} from './pipeline-model.js';
+import {inspect,actionNames,tracks,canRetry} from './pipeline-model.js';
 import {quickTransfer} from './pipeline-quick.js';
 
 // Dragging selects an existing transition. Neither the pointer nor the drop
@@ -28,7 +28,7 @@ export function dropOptions(r){
     const key=can('verify')?'verify':'resolve';
     const selected={transfer:['package','交给算法交付'],finish:['ended','研究结项'],next:['research','进入下一轮'],paper:['explore','撰写论文'],product:['explore','产品验证']}[m.dest];
     if(selected)add(key,...selected,{decision:'pass'});
-    if(m.used<m.limit)add(key,'research','退回补验',{decision:'retry',branch:node});
+    if(canRetry(m))add(key,'research','退回补验',{decision:'retry',branch:node});
     if(key==='verify')add(key,'exception','发起裁决',{decision:'dispute'});
     add(key,'frozen','冻结',{decision:'freeze'});
     add(key,'stop','终止研究',{decision:'stop'});

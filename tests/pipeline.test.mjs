@@ -71,9 +71,28 @@ test('从立项拖到研发时合并定级与约定，复用原卡并阻止跳�
     for(const action of ['verify','prepare','receive','record'])assert.throws(()=>go(a,action,pass),/不能/);
   }
 });
-test('基模、算法开研前都要约定验收人、标准、去向、补验上限、停止条件',()=>{
-  for(const track of ['foundation','algorithm'])for(const k of ['reviewer','standard','dest','limit','stopRule']){
+test('基模、算法开研前约定验收标准与去向',()=>{
+  for(const track of ['foundation','algorithm'])for(const k of ['standard','dest']){
     assert.throws(()=>started({track,[k]:''}),/填写|选择/);
+  }
+});
+test('开研可暂缺验收人，提交验收须有明确人选，改期与补验沿用已有验收人',()=>{
+  for(const track of ['foundation','algorithm']){
+    const p=started({track,reviewer:''});
+    assert.equal(read(p).main,'submit');
+    assert.ok(!p.pipeline.reviewer);
+    assert.doesNotMatch(p.scheduleHistory.at(-1).note,/undefined| 验收/);
+    for(const reviewer of [undefined,'','待定','甲、乙'])
+      assert.throws(()=>go(p,'submit',{...result,reviewer}),/验收人|人员/);
+    assert.throws(()=>go(p,'verify',pass),/不能/);
+    const v=go(p,'submit',{...result,reviewer:'评审乙'});
+    assert.equal(read(v).lead,'评审乙');
+    const queued=go(v,'verify',{decision:'retry',verdict:'补验'});
+    const w=go(queued,'retry',{...plan,track,reviewer:''});
+    assert.equal(w.pipeline.reviewer,'评审乙');
+    const a=go(w,'amend',{...plan,track,reviewer:undefined,reason:'更新计划'});
+    assert.equal(a.pipeline.reviewer,'评审乙');
+    assert.equal(read(go(a,'submit',result)).lead,'评审乙');
   }
 });
 test('算法超过一个自然月且无结果，唯一动作是原卡转基模，改期不能重置时钟',()=>{
@@ -149,12 +168,38 @@ test('P1 补验及下一轮使用新计划，保留历史实际交付日和总�
     assert.equal(read(work,'2027-01-24').forced,true);
   }
 });
+test('未约定上限时可以继续补验，明确设为零则不可补验',()=>{
+  const retry={decision:'retry',verdict:'补齐对照实验'};
+  const open={...plan,limit:'',stopRule:''};
+  let p=submitted(open);
+  for(let n=1;n<=2;n++){
+    p=go(p,'verify',retry);
+    assert.equal(p.pipeline.used,n);
+    assert.equal(p.pipeline.limit,undefined);
+    assert.equal(p.pipeline.stopRule,undefined);
+    p=go(go(p,'retry',open),'submit',result);
+  }
+  const none=submitted({limit:'0',stopRule:''});
+  assert.throws(()=>go(none,'verify',retry),/上限/);
+});
+test('旧卡的空白补验上限与未设置一致，退回研发保留验收人',()=>{
+  const v=submitted();v.pipeline.limit='';
+  const r=go(v,'verify',{decision:'retry',verdict:'补充对照'});
+  assert.equal(go(r,'retry',{...plan,limit:''}).pipeline.limit,undefined);
+  const draft=fresh();placeDraft(draft,{id:'delivery',owners:[{name:'研发甲'}]},{config,date:d});
+  const prev={...result,priority:'P1',reviewer:'验收人',algorithmOwner:'算法甲',contact:'工程乙'};
+  assert.throws(()=>go(draft,'record',{...prev,reviewer:'甲、乙'}),/验收人/);
+  const old=go(draft,'record',prev);
+  const data={note:'疑点',owner:'算法甲'};
+  assert.equal(go(old,'retest',data).pipeline.reviewer,'验收人');
+  assert.equal(go(old,'retest',{...data,reviewer:'验收乙'}).pipeline.reviewer,'验收乙');
+});
 test('按约定补验，到限不得再续。分歧由管理者裁决',()=>{
   const r=go(submitted(),'verify',{decision:'retry',verdict:'待补验'});
   assert.equal(read(r).node,'continue');
   assert.throws(()=>go(r,'retry',{...plan,standard:'放宽标准'}),/沿用/);
   const retry=go(go(r,'retry',plan),'submit',result);
-  assert.throws(()=>go(retry,'verify',{decision:'retry',verdict:'再试'}),/用尽/);
+  assert.throws(()=>go(retry,'verify',{decision:'retry',verdict:'再试'}),/上限/);
   const dispute=go(retry,'verify',{decision:'dispute',verdict:'有分歧'});
   assert.equal(read(dispute).node,'exception');
   assert.throws(()=>go(dispute,'resolve',pass),/管理者/);

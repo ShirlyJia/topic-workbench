@@ -22,6 +22,21 @@ function quick(p,zone,answers={},action){
 }
 const keys=q=>q.fields.map(f=>f.key);
 const apply=(p,action,values)=>transition(board(p),p,action,values,'操作人',now).project;
+test('拖拽开研不会自动添加补验限制，原有零次约定仍有效',()=>{
+  for(const limit of [undefined,0]){
+    const p=base();p.pipeline={reviewer:'乙',limit};
+    const q=quick(p,'base');
+    assert.ok(q.direct);
+    const w=apply(p,'plan',q.values);
+    assert.equal(w.pipeline.limit,limit);
+    assert.equal(w.pipeline.stopRule,undefined);
+    const v=apply(w,'submit',{finding:'对照实验',evidence:'报告'});
+    const r=get(v);
+    assert.equal(dropOptions(r).some(o=>o.decision==='retry'),limit==null);
+    const form=quickTransfer(board(v),r,{action:'verify'});
+    assert.equal('retry' in form.fields.find(f=>f.key==='decision').options,limit==null);
+  }
+});
 test('已确认的计划直接开研，沿用原计划与验收约定',()=>{
   for(const zone of ['base','algo']){
     const p=base(),q=quick(p,zone);
@@ -33,13 +48,37 @@ test('已确认的计划直接开研，沿用原计划与验收约定',()=>{
     assert.equal(next.planNodes[0].owner,'甲');
   }
 });
-test('只缺验收人时只问验收人。原有多人需点选，不能静默代选',()=>{
+test('基模与算法可先开研，提交验收才补人选，不默认指定负责人',()=>{
+  for(const zone of ['base','algo']){
+    const p=base();delete p.pipeline.reviewer;
+    const q=quick(p,zone);
+    assert.ok(q.direct);
+    const w=apply(p,'plan',q.values);
+    assert.ok(!w.pipeline.reviewer);
+    assert.deepEqual(keys(quick(w,'verify')),['reviewer','finding','evidence']);
+    const submit=quick(w,'verify',{reviewer:'丙',finding:'结论',evidence:'报告'});
+    const v=apply(w,'submit',submit.values);
+    assert.equal(get(v).lead,'丙');
+  }
+});
+test('从暂存一步提交验收，仍需补齐验收人且只问一次',()=>{
   const p=base();delete p.pipeline.reviewer;
-  assert.deepEqual(keys(quick(p,'base')),['reviewer']);
+  p.researchCycle={startDate:date};
+  placeDraft(p,{id:'research',owners:[{name:'甲'}]},{date,config:stages});
+  const data={algorithmStart:date,finding:'结论',evidence:'报告'};
+  const q=quick(p,'verify',data);
+  assert.deepEqual(keys(q),['algorithmStart','reviewer','finding','evidence']);
+  assert.throws(()=>apply(apply(p,'plan',q.values),'submit',q.values),/验收人/);
+  const {values}=quick(p,'verify',{...data,reviewer:'丙'});
+  const v=apply(apply(p,'plan',values),'submit',values);
+  assert.equal(get(v).lead,'丙');
+});
+test('原有多人需点选负责人，不能静默代选',()=>{
+  const p=base();delete p.pipeline.reviewer;
   p.planNodes[0].owner='甲、乙';
   p.planNodes[0].followUps=[{name:'甲'},{name:'乙'}];
   const q=quick(p,'base');
-  assert.deepEqual(keys(q),['owner','reviewer']);
+  assert.deepEqual(keys(q),['owner']);
   assert.deepEqual(q.fields[0].picks,[['甲','甲'],['乙','乙']]);
 });
 test('优先级与轮次跟随原计划，有歧义或缺失才询问',()=>{

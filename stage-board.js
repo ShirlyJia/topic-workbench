@@ -1,7 +1,7 @@
 import {mountStageDrag} from './pipeline-drag.js';
 import {esc} from './stage-settings.js';
 import {cardFlow as inspect,onDiagram as inNode} from './card-flow.js';
-import {lanes,groupOf,pipelineSort,actionNames,priorities} from './pipeline-model.js';
+import {lanes,groupOf,pipelineSort,actionNames,priorities,canRetry} from './pipeline-model.js';
 import {mapLabels,mapMarkup,mapRoutes} from './pipeline-map.js';
 
 const icons={
@@ -24,12 +24,6 @@ const groups={inbox:['entry','source','pending','plan-rd'],research:['base','alg
 const nodeSet=id=>id.startsWith('group-')?groups[id.slice(6)]:[id];
 const label=id=>mapLabels[id]?.replace(/\s+/g,' ')||lanes.find(([key])=>id==='group-'+key)?.[1]||'全部节点';
 const time=(date,today)=>!date?'':date.slice(0,4)===today.slice(0,4)?date.slice(5).replace('-','/') :date.slice(2).replaceAll('-','/');
-const actionable=r=>r.algorithmCheck||r.forced||r.late||r.review||r.p.pipeline?.dispute||r.warning==='待追问';
-const filters=[
-  ['attention','需跟进',actionable],['draft','暂存',r=>r.draft],['owner','缺负责人',r=>r.missing.includes('负责人')],['date','缺日期',r=>r.missing.includes('日期')],
-  ['base','基模',r=>r.node==='base'],['algo','算法',r=>r.node==='algo']
-];
-const emptyText=['登记科学问题','约定验收后开研','提交结论后验收','验收通过后交付','资料齐备后签收','工程接手后排期'];
 const nodeHint={
   source:'待定级的科学问题',entry:'原卡暂未确定研发阶段',pending:'到补齐日由补充人跟进',long:'按进展更新，可拆子课题',
   p0:'负责人 · DDL · 预期结果',p1:'负责人 · 轮次 · 每轮 DDL',p2:'负责人 · 阶段日期规划',
@@ -40,7 +34,7 @@ const nodeHint={
 };
 const nameOf=r=>r.p.name||'未命名项目';
 function card(r,today,edit,selected=false,focus=''){
-  const {p,priority,warning,date,when,main,action,draft,node,caption,round}=r,m=p.pipeline||{},id=esc(p.id);
+  const {p,priority,warning,date,when,draft,node,caption,round}=r,m=p.pipeline||{},id=esc(p.id);
   const level=priorities.includes(priority)?priority.toLowerCase():'';
   const rank=level?`<span class="pl-rank ${level}">${esc(priority)}${level==='p1'&&round?' · 第'+esc(round)+'轮':''}</span>`:'';
   const status=r.label||mapLabels[node];
@@ -52,36 +46,39 @@ function card(r,today,edit,selected=false,focus=''){
   const stamp=shown?`<time class="pl-date" datetime="${esc(shown)}" title="${esc(tag)} · ${esc(shown)}">${esc(tag)} ${time(shown,today)}</time>`:'';
   const archived=['frozen','ended'].includes(r.lane);
   const title=esc(nameOf(r)),danger=r.forced||r.late||node==='exception';
-  const canAct=edit;
-  const primary=main==='archive'?r.more.find(a=>a==='resume'||a==='requeue'):main;
-  const extras=r.more.filter(a=>a!==primary);
-  const captionAction=main==='archive'?actionNames[primary]:r.forced?'转回基模':main==='plan'?'确认开研':action;
-  const back=extras.find(a=>['back','withdraw','missing','retest','cancel'].includes(a));
-  const retry=['verify','resolve'].includes(main)&&m.used<m.limit;
-  const remaining=extras.filter(a=>a!==back);
+  const canAct=edit&&(r.main!=='archive'||r.more.length>0);
   const handle=canAct?'<span class="pl-grip" aria-hidden="true" title="拖动卡片流转"><svg height="16" width="12" viewBox="0 0 12 16" fill="currentColor"><path d="M1 1h3v3H1zM7 1h3v3H7zM1 6h3v3H1zM7 6h3v3H7zM1 11h3v3H1zM7 11h3v3H7z"/></svg></span>':'';
   return `<article class="pl-card${selected?' pl-selected':''}${danger?' pl-urgent':''}${draft?' pl-draft':''}" data-stage-card="${id}" ${canAct?'draggable="true"':''} data-project-highlight="${id}" data-node-key="${node}">
     <button type="button" data-project-open="${id}" class="pl-open" aria-label="打开原卡 · ${title}">
-      <span class="pl-meta">${rank}<span class="pl-status">${draft?'拟 · ':''}${esc(status)}</span>${icon('up',13)}</span>
+      <span class="pl-meta">${rank}<span class="pl-status">${draft?'拟 · ':''}${esc(status)}</span>${canAct?'':icon('up',13)}</span>
       <span class="pl-title" title="${title}">${title}</span>
       ${caption?`<span class="pl-caption" title="${esc(caption)}">${esc(caption)}</span>`:''}
       ${archived&&!owners&&!shown?'':`<span class="pl-people">${owners||!archived?icon('person',14):''}<span class="${owners?'':'pl-unknown'}" title="${esc(owners)}">${esc(owners||(!archived?'待定负责人':''))}</span>${stamp}</span>`}
       ${warning?`<span class="pl-warning">${icon('alert',13)}<span>${esc(warning)}</span></span>`:''}
     </button>
-    ${canAct?`<div class="pl-foot">
-      ${handle}
-      ${back||retry?`<button type="button" data-pl-act="${back||main}" ${retry?'data-decision="retry"':''} data-pid="${id}" class="pl-back" title="${back?actionNames[back]:'退回研发补验'}">${back==='withdraw'?'撤回':back==='back'?'回基模':back==='missing'?'补件':back==='cancel'?'撤排期':'退回'}</button>`:''}
-      ${primary?`<button type="button" data-pl-act="${primary}" data-pid="${id}">${esc(captionAction)} ${icon('next',14)}</button>`:''}
-      ${remaining.length?`<button type="button" class="pl-more" data-pl-more="${id}" aria-label="更多操作 · ${title}" aria-haspopup="true">${icon('more',18)}</button>`:''}
-    </div>`:''}
+    ${handle}
+    ${canAct?`<button type="button" class="pl-more" data-pl-more="${id}" aria-label="更多操作 · ${title}" popovertarget="pl-actions">${icon('more',18)}</button>`:''}
   </article>`;
+}
+
+// The menu also serves as the keyboard alternative to dragging the card.
+export function actionsFor({main,more,p,action}){
+  const actions=[];
+  for(const key of new Set([main,...more])){
+    if(!key||key==='archive')continue;
+    const title=key==='plan'?(p.pipeline?.step==='work'?'补计划':'开始研发'):key===main?action:actionNames[key];
+    actions.push({key,title});
+    if(['verify','resolve'].includes(key)&&canRetry(p.pipeline))
+      actions.push({key,title:actionNames.retest,decision:'retry'});
+  }
+  return actions;
 }
 
 function panelTitle(name,n,extra=''){
   return `<div class="pl-panel-title"><strong>${esc(name)}</strong><span>${n}</span>${extra}</div>`;
 }
 export function createStageBoard(root,api){
-  let restore=null,lastCriteria='',view='active',filter='',owner='',node='',focusPid='',zoom=1,fit=false,all=[],mode='board',position=[0,0],pendingFocus=false;
+  let restore=null,lastCriteria='',view='active',owner='',node='',focusPid='',zoom=1,fit=false,all=[],mode='board',position=[0,0],pendingFocus=false;
   let route='all';
   function locateRoute(paper){
     const svg=paper.firstElementChild, vb=svg.viewBox.baseVal;
@@ -110,11 +107,11 @@ export function createStageBoard(root,api){
     if(paper)locateRoute(paper);
   }
   const closeMenu=()=>{const menu=root.querySelector('.pl-menu');if(menu?.matches(':popover-open'))menu.hidePopover()};
-  const resetNode=()=>{node='';focusPid='';filter='';pendingFocus=false};
+  const resetNode=()=>{node='';focusPid='';pendingFocus=false};
   const button=(attr,key,name,n,on)=>`<button type="button" data-pl-${attr}="${key}" aria-pressed="${on}">${name}<span>${n}</span></button>`;
   const showList=()=>{
     if(!node)return;
-    filter='';focusPid='';view='active';position=[0,0];api.showMode('board');
+    focusPid='';view='active';position=[0,0];api.showMode('board');
   };
   const jump=(key,pid='')=>{
     const primary={'group-inbox':'rank','group-research':'foundation','group-verify':'routes','group-engineering':'engine'};
@@ -147,9 +144,9 @@ export function createStageBoard(root,api){
     });
     const toolbar=root.querySelector('.pl-tools');
     toolbar.innerHTML=`<select data-pl-owner aria-label="筛选负责人"><option value="">全部负责人</option>${names.map(n=>`<option value="${esc(n)}" ${owner===n?'selected':''}>${esc(n)}</option>`).join('')}</select>${edit?`<button type="button" data-pl-new>${icon('add')}新建卡片</button>`:''}`;
-    const menu='<div class="sb-popup pl-menu" popover="auto"></div>';
+    const menu='<div id="pl-actions" class="sb-popup pl-menu" popover="auto"></div>';
     const cards=rows=>rows.map(r=>card(r,today,edit,focusPid===r.p.id,node)).join('');
-    const noMatch=`<div class="pl-none">${query||owner||filter?'没有匹配的项目':'暂无项目'}${query||owner||filter?'<button type="button" data-pl-clear>清除筛选</button>':''}</div>`;
+    const noMatch=`<div class="pl-none">${query||owner?'没有匹配的项目':'暂无项目'}${query||owner?'<button type="button" data-pl-clear>清除筛选</button>':''}</div>`;
     if(mode==='map'){
       const activeRoute=mapRoutes[route];
       const sorted=common.filter(r=>node?inNode(r,node):!activeRoute.nodes||activeRoute.nodes.some(k=>inNode(r,k)));
@@ -208,19 +205,14 @@ export function createStageBoard(root,api){
       if((query||owner)&&common.length&&!common.some(r=>shelf(r)===view))view=shelf(common[0]);
       if(!query&&!owner)view='active';
     }
-    const current=common.filter(r=>shelf(r)===view);
-    const predicate=filters.find(f=>f[0]===filter)?.[2];
-    const rows=node?common.filter(r=>inNode(r,node)):current.filter(r=>!predicate||predicate(r));
+    const rows=common.filter(r=>node?inNode(r,node):shelf(r)===view);
     const tabs=views.map(([id,title])=>button('view',id,title,common.filter(r=>shelf(r)===id).length,!node&&id===view)).join('');
-    const options=filters.map(([k,t,f])=>button('filter',k,t,current.filter(f).length,filter===k)).join('');
-    const extra=node?`<div class="pl-crumb"><button type="button" data-pl-jump="${node}">${icon('map')}${label(node)} · ${rows.length}</button><button type="button" data-pl-reset aria-label="取消节点筛选">${icon('close')}</button></div>`:view==='active'?`<div class="pl-focus">${options}</div>`:'';
+    const extra=node?`<div class="pl-crumb"><button type="button" data-pl-jump="${node}">${icon('map')}${label(node)} · ${rows.length}</button><button type="button" data-pl-reset aria-label="取消节点筛选">${icon('close')}</button></div>`:'';
     const single=!!node||view!=='active'||!rows.length;
-    const columns=single?'':lanes.map(([id,title,sub,key],i)=>{
+    const columns=single?'':lanes.map(([id,title,,key],i)=>{
       const lane=rows.filter(r=>groupOf(r)===id).sort(pipelineSort);
-      const proposed=lane.filter(r=>r.draft).length;
       const branches=[['base','基模研发'],['algo','算法研发']];
       const both=id==='research'&&(edit||branches.every(([k])=>lane.some(r=>r.node===k)));
-      const caption=proposed?'暂存 '+proposed+' 项':sub;
       const split=both?'<div class="pl-branches">'+branches.map(([k,t])=>{
         const subset=lane.filter(r=>r.node===k);
         return '<div class="pl-branch" data-pl-drop="'+k+'"><button class="pl-branch-name" data-pl-jump="'+k+'">'+t+' <b>'+subset.length+'</b></button>'+cards(subset)+'</div>';
@@ -228,8 +220,8 @@ export function createStageBoard(root,api){
       return `<section data-pl-drop="${id}" class="pl-lane pl-${id}${both?' has-branches':''}${lane.length?'':' is-empty'}" aria-label="${title}">
         <header><button type="button" data-pl-jump="${groups[id]?'group-'+id:key}" title="定位流程图 · ${title}">
           <em>0${i+1}</em><strong>${title}</strong><span>${lane.length}</span>${i<5?icon('next',16):''}
-        </button>${!both&&lane.length?'<div>'+caption+'</div>':''}</header>
-        ${split||cards(lane)||(query||filter||owner?'<div class="pl-blank">无匹配</div>':`<div class="pl-blank">${emptyText[i]}</div>`)}
+        </button></header>
+        ${split||cards(lane)||(query||owner?'<div class="pl-blank">无匹配</div>':'')}
       </section>`;
     }).join('');
     body.innerHTML=`<div class="pl-nav"><div class="pl-views">${tabs}</div>${extra}</div>
@@ -262,11 +254,10 @@ export function createStageBoard(root,api){
     if(d.plRoute)return useRoute(d.plRoute);
     if(d.plNode)return selectNode(node===d.plNode?'':d.plNode);
     if(d.plView){resetNode();view=d.plView;return repaint()}
-    if(d.plFilter){filter=filter===d.plFilter?'':d.plFilter;return repaint()}
     if(d.plJump)return jump(d.plJump,target.closest('[data-stage-card]')?.dataset.stageCard);
     if('plList' in d)return showList();
     if('plReset' in d){resetNode();return repaint()}
-    if('plClear' in d){filter='';owner='';const input=root.querySelector('.sc-search input');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));return}
+    if('plClear' in d){owner='';const input=root.querySelector('.sc-search input');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));return}
     if(d.plZoom){
       if(d.plZoom==='fit'){fit=true;zoom=1}
       else zoom=Math.max(.5,Math.min(3,(Math.round(zoom*10)+(d.plZoom==='in'?2:-2))/10));
@@ -277,14 +268,21 @@ export function createStageBoard(root,api){
     if('plNew' in d)return api.newCard();
     if(d.plMore){
       const r=all.find(row=>row.p.id===d.plMore),menu=root.querySelector('.pl-menu');
-      if(!r||!menu)return;
-      const shortcut=r.main==='archive'?r.more.find(a=>['resume','requeue'].includes(a)):r.more.find(a=>['back','withdraw','missing','retest','cancel'].includes(a));
-      menu.innerHTML=r.more.filter(k=>k!==shortcut).map(key=>`<button type="button" data-pl-act="${key}" data-pid="${esc(r.p.id)}">${actionNames[key]}</button>`).join('');
-      menu.showPopover();
-      const rect=target.getBoundingClientRect();
-      menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-6,rect.right-menu.offsetWidth))+'px';
-      menu.style.top=Math.max(6,rect.bottom+menu.offsetHeight+12>innerHeight?rect.top-menu.offsetHeight-4:rect.bottom+4)+'px';
-      menu.querySelector('button')?.focus({preventScroll:true});
+      if(!r||!menu||!api.canMaintain()){e.preventDefault();return}
+      // Native popover handles dismissal and returning focus to the invoking card.
+      if(menu.matches(':popover-open')&&menu.dataset.pid===r.p.id)return;
+      closeMenu();
+      menu.dataset.pid=r.p.id;
+      menu.innerHTML=actionsFor(r).map(({key,title,decision})=>
+        `<button type="button" data-pl-act="${key}" data-pid="${esc(r.p.id)}"${decision?` data-decision="${decision}"`:''}>${esc(title)}</button>`
+      ).join('');
+      requestAnimationFrame(()=>{
+        if(!menu.matches(':popover-open'))return;
+        const rect=target.getBoundingClientRect();
+        menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-6,rect.right-menu.offsetWidth))+'px';
+        menu.style.top=Math.max(6,Math.min(innerHeight-menu.offsetHeight-6,rect.bottom+menu.offsetHeight+12>innerHeight?rect.top-menu.offsetHeight-4:rect.bottom+4))+'px';
+        menu.querySelector('button')?.focus({preventScroll:true});
+      });
       return;
     }
     if(d.plAct)requestMove(d.pid,{action:d.plAct,...(d.decision?{decision:d.decision}:{})});

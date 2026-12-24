@@ -33,7 +33,7 @@ function input(f,value){
 }
 function render(r,intent,q){
   const {fields,values,summary,confirmations}=q;
-  const agreement=values.dest&&values.standard?`<span>${esc(values.reviewer||'待指定')} 验收 · ${esc(targets[values.dest])} · 最多补验 ${esc(values.limit)} 次</span><span>${esc(values.standard)}</span>`:'';
+  const agreement=values.dest&&values.standard?`<span>${values.reviewer?esc(values.reviewer)+' 验收 · ':''}${esc(targets[values.dest])}${values.limit?' · 最多补验 '+esc(values.limit)+' 次':''}</span><span>${esc(values.standard)}</span>`:'';
   const evidence=['verify','resolve'].includes(intent.action)?[r.p.pipeline?.finding,r.p.pipeline?.evidence].filter(Boolean):[];
   const facts=[...summary,...evidence].filter(Boolean);
   const details=facts.length||agreement?`<details class="pq-facts"><summary>${esc(facts.join('　·　')||'查看验收约定')}</summary><div>${facts.map(x=>'<span>'+esc(x)+'</span>').join('')}${agreement}</div></details>`:'';

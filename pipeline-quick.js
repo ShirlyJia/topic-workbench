@@ -1,6 +1,6 @@
 // A drop supplies a destination, never a result, an approval or a receipt.
 // Derive the smallest set of questions from the same card used for transition().
-import {priorities,targets,tracks,stageFields,waitingBefore} from './pipeline-model.js';
+import {priorities,targets,tracks,stageFields,waitingBefore,canRetry,reviewerOf} from './pipeline-model.js';
 import {planDefaults,meaningful,oneName,references} from './pipeline-reuse.js';
 import {todayDate,isDeliveryDate} from './delivery-model.js';
 import {validWorkLink} from './schedule-stages.js';
@@ -111,18 +111,18 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
         else date('start',starting?today:'','实际研发开始日');
       }
       if(fresh&&!m.algorithmStart)values.algorithmStart=today;
-      person('reviewer',m.reviewer,'验收人',team);
+      values.reviewer=reviewerOf(m);
       values.standard=meaningful(m.standard)||goal;
-      values.limit=String(m.limit??1);
+      values.limit=String(m.limit??'').trim();
       values.dest=choice(targets,m.dest)||'transfer';
-      values.stopRule=meaningful(m.stopRule)||'补验到限仍未达标，冻结或终止';
+      values.stopRule=m.stopRule||'';
       if(goal)summary.push(goal);
     }else if(goal)summary.push(goal);
   }else if(action==='record'){
     priority();
-    person('reviewer',m.reviewer,'原验收人',team);contacts();
+    person('reviewer',reviewerOf(m),'原验收人',team);contacts();
   }else if(action==='verify'||action==='resolve'){
-    const options={pass:'达标 → '+targets[m.dest],...(m.used<m.limit?{retry:'退回补验'}:{}),freeze:'冻结',stop:'终止',...(action==='verify'?{dispute:'发起裁决'}:{})};
+    const options={pass:'达标 → '+targets[m.dest],...(canRetry(m)?{retry:'退回补验'}:{}),freeze:'冻结',stop:'终止',...(action==='verify'?{dispute:'发起裁决'}:{})};
     const decision=need('decision',choice(options,intent.decision),'验收结果','select',{options});
     if(intent.decision)summary.push(options[decision]);
     if(m.reviewer)summary.push(m.reviewer+' 验收');
@@ -151,7 +151,7 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
     note('移交内容与未决问题','',text?[[text,'本轮计划备注']]:[]);
   }else if(action==='retest'){
     person('owner',m.owner||m.algorithmOwner||r.lead,'研发负责人',team);
-    person('reviewer',m.reviewer,'验收人',team);
+    if(m.standard&&m.finding&&m.evidence)person('reviewer',reviewerOf(m),'验收人',team);
     note(reasons.retest);
   }else if(action==='receive'){
     person('newOwner',m.contact,'工程接手人',team);
@@ -173,6 +173,7 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
   }else if(reasons[action])note(reasons[action]);
   else if(!['submit','publish','prepare'].includes(action))return null;
   if(['submit','publish','record'].includes(action)||then==='submit'){
+    if(action!=='record')person('reviewer',reviewerOf(m),'验收人',team);
     finding();
     evidence('evidence',meaningful(m.evidence),'证据或报告');
     if(action==='record')confirmations.push('提交即确认原结论已验收');

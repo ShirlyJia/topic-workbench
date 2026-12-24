@@ -1,5 +1,5 @@
 import {quickEditor} from './pipeline-quick-form.js';
-import {inspect,targets,tracks,priorities,actionNames,laneNames,groupOf,stageFields,waitingBefore,transition} from './pipeline-model.js';
+import {inspect,targets,tracks,priorities,canRetry,hasRetryLimit,reviewerOf,actionNames,laneNames,groupOf,stageFields,waitingBefore,transition} from './pipeline-model.js';
 import {esc} from './stage-settings.js';
 import {mapLabels} from './pipeline-map.js';
 import {planDefaults,meaningful,references} from './pipeline-reuse.js';
@@ -20,6 +20,7 @@ function select(k,title,values,initial){
 const planned=['grade','plan','amend','next','retry'];
 function content(api,action,r,intent={}){
   const {p,info}=r,m=p.pipeline||{},s=p.scheduleStage||{},today=todayDate();
+  const reviewer=reviewerOf(m);
   const person=(k,title=stageFields[k],v='')=>api.field(k,title,v,'text','autocomplete="off" data-pl-person list="pl-people" maxlength="80" placeholder="选择或输入姓名"');
   const text=(k,title=stageFields[k],v='',ph='')=>api.field(k,title,v,'text','maxlength="2000" placeholder="'+esc(ph)+'"');
   const note=(k,t,v='')=>api.area(k,t,v,2);
@@ -70,21 +71,22 @@ function content(api,action,r,intent={}){
       (r.algorithmStart?hint('沿用算法实际开始日 · '+r.algorithmStart):day('algorithmStart','算法实际开始日',newStart?today:''))+(newStart?'</details>':'')+'</div>':'';
     const startFields=(route||start?'<div class="pl-entry-fields">'+route+start+'</div>':'')+algo+
       (!m.algorithmStart&&(r.draft||r.phase==='research')?'<details class="pl-switch" data-algo><summary>已有可复核结论</summary>'+text('historicalFinding','历史结论（无结果留空）')+'</details>':'');
-    const terms=grid(person('reviewer','验收人',m.reviewer),select('dest','达标去向',targets,m.dest))+
+    const terms=grid(person('reviewer',intent.then==='submit'?'验收人':'验收人（可后补）',reviewer),select('dest','达标去向',targets,m.dest))+
       (retry&&m.standard?'<input name="standard" type="hidden" value="'+esc(m.standard)+'">'+hint('沿用原标准 · '+m.standard):text('standard','验收标准',m.standard,'用什么数据、指标和基线判断达标')+'<button class="pl-use-expect" type="button" data-use-expect>沿用预期结果</button>')+
-      grid(api.field('limit','最多补验次数',String(m.limit??1),'number','min="0" max="999" step="1"'),text('stopRule','停止条件',m.stopRule||'补验到限仍未达标，冻结或终止'));
-    const reuse=m.reviewer&&m.dest&&m.standard&&Number.isInteger(m.limit)&&m.stopRule;
+      '<details class="pl-switch"><summary>补验与停止条件（选填）</summary>'+
+      grid(api.field('limit','最多补验次数',String(m.limit??''),'number','min="0" max="999" step="1" placeholder="不限"'),text('stopRule','停止条件',m.stopRule||''))+'</details>';
+    const reuse=reviewer&&m.dest&&m.standard;
     return entry+startFields+(reuse?
       '<details class="pl-terms"><summary>沿用验收约定 · '+esc(m.reviewer)+' → '+esc(targets[m.dest])+'</summary>'+terms+'</details>':
-      '<h4>开工前约定</h4>'+terms)+(intent.then==='submit'?'<h4>本次提交验收</h4>'+proof()+hint('一并确认开研和提交验收，按今天记录实际交付。'):'' );
+      '<h4>确认研发计划</h4>'+terms)+(intent.then==='submit'?'<h4>本次提交验收</h4>'+proof()+hint('一并确认开研和提交验收，按今天记录实际交付。'):'' );
   }
   switch(action){
     case 'withdraw':return hint('撤回拟定去向，原项目信息和暂存记录保留。')+note('note','撤回原因');
     case 'pending':return text('pending','信息缺口',m.pending)+grid(person('supplier','补充人',m.supplier||r.lead),day('supplyDate','补齐日',m.supplyDate));
     case 'long':case 'updateLong':return person('trackOwner','方向负责人',m.trackOwner||r.lead)+note('note','研究方向或阶段进展',m.progress)+hint('长期方向可不设固定日期。能够独立得出结论的问题，另拆子课题。');
-    case 'record':return hint('仅用于已有阶段草稿。按证据补录，不会直接签收或排期。')+grid(priority(),person('reviewer','原验收人',m.reviewer))+contacts()+note('finding','已验收结论')+conclusions()+text('evidence','验收凭据或报告')+links('evidence')+(intent.then==='prepare'?'<h4>提交交接</h4>'+materials():'');
-    case 'submit':case 'publish':return hint((info.expect||'本轮成果')+' · 由 '+m.reviewer+' 对照「'+m.standard+'」验收')+
-      note('finding','可复核结论')+conclusions()+text('evidence','证据或报告链接')+links('evidence')+
+    case 'record':return hint('仅用于已有阶段草稿。按证据补录，不会直接签收或排期。')+grid(priority(),person('reviewer','原验收人',reviewer))+contacts()+note('finding','已验收结论')+conclusions()+text('evidence','验收凭据或报告')+links('evidence')+(intent.then==='prepare'?'<h4>提交交接</h4>'+materials():'');
+    case 'submit':case 'publish':return hint((info.expect||'本轮成果')+' · '+(reviewer?'由 '+reviewer+' ':'')+'对照「'+m.standard+'」验收')+
+      (reviewer?'':person('reviewer','验收人'))+proof()+
       hint(r.delivery?.kind==='delivered'?'沿用原交付记录 '+(r.delivery.completedAt||'')+'，本次只提交验收。':'今天记为实际交付日，验收人按约定核验。');
     case 'back':case 'scene':return hint(r.forced?'算法侧超过一个月仍无可复核结果，先移交基模研究，不等待复审。':'原卡移交，总研发起算日不变。')+
       grid(person('newOwner',action==='back'?'基模接手人':'算法验证人'),day('ddl','下次交付日',r.delivery?.kind!=='delivered'&&r.delivery?.date>=today?r.delivery.date:''))+start+note('note','移交材料、已做实验和未决问题')+choices('note',[[meaningful(r.plan?.note),'本轮计划备注']]);
@@ -92,10 +94,10 @@ function content(api,action,r,intent={}){
       grid(person('lead','参会管理员',m.reviewLead),select('response','复审结果',{'':'请选择',resolved:'去向已确认',pending:'仍缺证据'},''))+
       note('note','复审结论、分工或待补证据')+'<div data-unresolved>'+grid(person('newOwner','跟进人',m.reviewOwner||r.lead),day('when','下次复审日',m.reviewDate))+'</div>';
     case 'verify':case 'resolve':{
-      const options={pass:'达标 → '+(targets[m.dest]||'原定去向'),...(m.used<m.limit?{retry:'未达标 → 安排补验'}:{}),freeze:'条件暂缺 → 冻结',stop:'触发停止条件 → 终止',...(action==='verify'?{dispute:'分歧未解 → 裁决'}:{})};
+      const options={pass:'达标 → '+(targets[m.dest]||'原定去向'),...(canRetry(m)?{retry:'未达标 → 安排补验'}:{}),freeze:'冻结',stop:'终止',...(action==='verify'?{dispute:'分歧未解 → 裁决'}:{})};
       return (m.question?hint('工程退回　'+m.question):'')+hint('验收人　'+m.reviewer+'　·　'+m.standard)+
         '<div class="pl-proof">'+esc(m.finding)+'<br>'+esc(m.evidence)+'</div>'+
-        hint('已补验 '+m.used+' / '+m.limit+' 次　·　停止条件　'+m.stopRule)+
+        (m.used||hasRetryLimit(m)||m.stopRule?hint(['已补验 '+(m.used||0)+(hasRetryLimit(m)?' / '+m.limit:'')+' 次',m.stopRule].filter(Boolean).join('　·　')):'')+
         (action==='resolve'?hint('管理者与双方负责人共同裁决。原分歧　'+m.verdict)+person('lead','裁决人'):'')+
         select('decision','按原约定判定',{'':'选择验收结果',...options},intent.decision||'')+
         (m.dest==='transfer'?'<div data-conversion>'+contacts()+'</div>':'')+
@@ -109,7 +111,7 @@ function content(api,action,r,intent={}){
     case 'receive':return hint(m.algorithmOwner+' → '+m.contact+'　·　'+m.finding)+
       (validWorkLink(m.kit)?'<a class="pl-kit" href="'+esc(m.kit)+'" target="_blank" rel="noreferrer noopener">核对交接材料 ↗</a>':'')+person('newOwner','工程接手人',m.contact)+text('receipt','交接记录或工作项链接','','https://…')+links('receipt')+note('note','确认接手的依据')+tick('confirmed','工程方已明确签收，确认后落地侧结项，转入待排期');
     case 'missing':return note('note','缺件清单、补件人和期限');
-    case 'retest':return grid(person('reviewer','验收人',m.reviewer),person('owner','研发负责人',m.algorithmOwner||r.lead))+note('note','复现偏差与补验要求')+hint('结论存疑时退回验收分流。存量项目缺少验收约定的，先补齐计划。');
+    case 'retest':return grid(person('reviewer',m.standard&&m.finding&&m.evidence?'验收人':'验收人（可后补）',reviewer),person('owner','研发负责人',m.algorithmOwner||r.lead))+note('note','复现偏差与补验要求')+hint('结论存疑时退回验收分流。存量项目缺少验收约定的，先补齐计划。');
     case 'schedule':case 'reschedule':{
       const ahead=waitingBefore(api.getState().projects,p);
       return grid(priority(),person('newOwner','工程负责人',r.lead))+text('work','工程工作项链接',s.id==='handoff'?info.work:s.link,'https://…')+links('work')+day('startDate','开工日',s.startDate||(!m.received?info.startDate:''))+
@@ -222,7 +224,7 @@ function setupFields(root,state,api,r,action){
     const path=form.querySelector('.pl-path');
     if(path){
       const {action}=path.dataset;
-      const dest={withdraw:'立项定级',plan:el('track')?.value==='foundation'?'基模研发':'算法研发',next:'开工前约定',retry:'开工前约定',grade:level?mapLabels[level.toLowerCase()]:'确定优先级',
+      const dest={withdraw:'立项定级',plan:el('track')?.value==='foundation'?'基模研发':'算法研发',next:'确认研发计划',retry:'确认研发计划',grade:level?mapLabels[level.toLowerCase()]:'确定优先级',
         submit:'验收分流',publish:'验收分流',freeze:'冻结',back:'基模研发',scene:'算法研发',prepare:'待工程接手',missing:'算法交付',retest:'验收分流',
         receive:'工程确认接手 · 待排期',pending:'待定',schedule:'工程中',cancel:'待排期',requeue:'待排期',stop:'已结束',ship:'已结束',
         verify:el('decision')?.selectedOptions[0]?.textContent.split(' → ').pop(),long:'长期跟踪'};

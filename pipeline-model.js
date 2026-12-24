@@ -8,7 +8,7 @@ import {setProjectLifecycle} from './project-flow.js';
 import {setResearchStart} from './research-cycle.js';
 import {projectAssignees} from './project-assignee.js';
 import {assignPlanPeople,planPeople} from './plan-follow-up.js';
-import {readCard,meaningful} from './pipeline-reuse.js';
+import {readCard,meaningful,oneName} from './pipeline-reuse.js';
 import {displayPriority} from './presentation.js';
 
 export const lanes=[
@@ -46,6 +46,11 @@ export const actionNames={
   logTest:'记录复验',publish:'提交成果',archive:'查看记录',record:'核实原结论',withdraw:'撤回暂存',extend:'登记新问题'
 };
 export const priorities=['P0','P1','P2'];
+// A missing limit means the project has no cap. Zero is an explicit no-retry agreement.
+export const hasRetryLimit=m=>String(m.limit??'').trim()!=='';
+export const canRetry=m=>!hasRetryLimit(m)||(m.used||0)<Number(m.limit);
+// Only an explicitly named reviewer can be carried into acceptance.
+export const reviewerOf=m=>oneName([{name:m.reviewer}]).replace(/^—+$/,'');
 const people=xs=>xs.map(o=>o.name).filter(Boolean);
 const lifecycleName=p=>projectLifecycle(p)==='terminated'?'研究终止':!transferred(p)?'研究完成':
   p.scheduleStage?.outcome==='delivered'?'工程已交付':'工程未开发';
@@ -122,12 +127,12 @@ export function inspect(p,config,today=todayDate()){
     if(priority==='P0')needed(info.expect,'预期结果');
     if(priority==='P1')needed(m.round,'轮次');
     needed(date&&plan?.dateConfirmed,info.plans.broken?'关联计划':priority==='P2'?'阶段日期':'DDL');
-    needed(m.reviewer&&m.standard&&m.dest&&m.stopRule&&Number.isInteger(m.limit),'验收约定');
+    needed(m.standard&&m.dest,'验收约定');
     needed(start,'研发开始日');
     if(track==='algorithm')needed(algorithmStart,'算法开始日');
   };
   if(lane==='inbox'){
-    label=m.pending?'待定':m.step==='plan'?'开工前约定':owner?'待定级':'科学问题';
+    label=m.pending?'待定':m.step==='plan'?'确认研发计划':owner?'待定级':'科学问题';
     main=m.step==='plan'?'plan':'grade';more=['plan','pending','long','freeze'];
     if(m.step==='plan'){lead=info.lead;description=info.expect;more=['grade','freeze'];if(!plan?.dateConfirmed)needed(false,'确认日期')}
     if(m.pending){description=m.pending;date=m.supplyDate;lead=m.supplier;when='补齐';needed(false,'立项信息')}
@@ -260,6 +265,11 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     if(name.length>80||/^(待定|暂无|待补充|未指定|待分配|无|[-—]+)$/.test(name))throw Error('请指定实际人员');
     return name;
   };
+  function assignReviewer(){
+    const name=person('reviewer');
+    if(!reviewerOf(values))throw Error('请指定一位验收人');
+    m.reviewer=name;
+  }
   function handoffPeople(reuse=false){
     // Only reuse roles explicitly confirmed in an earlier handover step.
     // Suggestions from source cards remain unconfirmed until the form is sent.
@@ -374,17 +384,23 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     const round=priority==='P1'?read('round'):'';
     if(round&&!/^[1-9]\d{0,3}$/.test(round))throw Error('轮次请填写正整数');
     if(action==='next'&&round&&m.round&&+round<=+m.round)throw Error('下一轮的轮次应大于上一轮');
-    const lim=read('limit');
-    if(!/^\d{1,3}$/.test(lim))throw Error('补验次数填写非负整数');
+    const lim=String(values.limit??m.limit??'').trim();
+    const limit=lim===''?null:Number(lim);
+    const stopRule=String(values.stopRule??m.stopRule??'').trim();
+    if(lim&&!/^\d{1,3}$/.test(lim))throw Error('补验次数填写非负整数');
     const reason=action==='amend'?read('reason'):String(values.reason||'').trim();
-    if(action==='retry'&&m.used>m.limit)throw Error('本轮补验已到上限');
-    if(['amend','retry'].includes(action)&&m.used&&Number(lim)!==m.limit)throw Error('本轮已开始补验，请遵守原上限');
+    if(action==='retry'&&hasRetryLimit(m)&&m.used>m.limit)throw Error('本轮补验已到上限');
+    if(action!=='next'&&m.used&&hasRetryLimit(m)&&limit!==Number(m.limit))throw Error('本轮已开始补验，请遵守原上限');
+    if(action!=='next'&&limit!=null&&limit<(m.used||0))throw Error('上限不能低于已补验次数');
     const expect=read('expect',priority==='P0'?'预期结果':priority==='P1'?'本轮改进目标':'下次阶段成果');
     if(!meaningful(expect))throw Error('请填写可验证的目标');
     const dest=oneOf(values.dest,Object.keys(targets),'达标去向');
     if(action==='retry'&&m.standard&&m.standard!==read('standard'))throw Error('补验沿用原验收标准');
-    Object.assign(m,{step:'work',track,round,standard:read('standard'),reviewer:person('reviewer'),dest,
-      limit:+lim,stopRule:read('stopRule'),used:action==='next'?0:(m.used||0),finding:'',evidence:'',dispute:false});
+    if(String(values.reviewer??'').trim())assignReviewer();
+    Object.assign(m,{step:'work',track,round,standard:read('standard'),dest,
+      used:action==='next'?0:(m.used||0),finding:'',evidence:'',dispute:false});
+    if(limit==null)delete m.limit;else m.limit=limit;
+    if(stopRule)m.stopRule=stopRule;else delete m.stopRule;
     if(action==='next')delete m.conversion;
     if(values.historicalFinding&&track==='algorithm'&&!project.pipeline?.algorithmStart&&action==='plan'){
       m.priorFinding=read('historicalFinding','已有可复核结论');
@@ -397,7 +413,7 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     linkPlan(id,ddl,owner,expect,reason);
     openResearch(p,track,owner,date,config,before.confirmedTrack);
     if(!projectAssignees(p).length)p.assignees=[{name:owner}];
-    log=[priority,tracks[track],round?'第 '+round+' 轮':'',expect,ddl,m.reviewer+' 验收',reason].filter(Boolean).join(' · ');
+    log=[priority,tracks[track],round?'第 '+round+' 轮':'',expect,ddl,reviewerOf(m)&&m.reviewer+' 验收',reason].filter(Boolean).join(' · ');
   }else if(action==='pending'){
     if(m.step==='plan')throw Error('已立项，请按原计划修改');
     Object.assign(m,{pending:read('pending'),supplier:person('supplier'),supplyDate:day('supplyDate')});
@@ -414,7 +430,8 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     if(!hasConclusion(result)||!meaningful(evidence))throw Error('请填写可复核结论和证据');
     const priority=oneOf(values.priority,priorities,'优先级');
     p.priority=priority;
-    Object.assign(m,{finding:result,evidence,reviewer:person('reviewer')});
+    assignReviewer();
+    Object.assign(m,{finding:result,evidence});
     enterDelivery(result+' · '+evidence);
     log='核实原结论 · '+result;
   }else if(action==='back'||action==='scene'){
@@ -431,6 +448,7 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     openResearch(p,track,owner,date,config,before.confirmedTrack);
     log=(before.forced?'超月无结果 · ':'')+note+' · '+owner+' · '+ddl;
   }else if(action==='submit'||action==='publish'){
+    if(!reviewerOf(m))assignReviewer();
     const finding=read('finding'),evidence=read('evidence');
     if(!hasConclusion(finding)||!meaningful(evidence))throw Error('请填写可复核结论和证据');
     if(m.planId&&!before.info.plans.linked)throw Error('原交付计划已移除，请先重新关联');
@@ -442,7 +460,7 @@ export function transition(state,project,action,values={},actor='',now=new Date(
       if(p.scheduleStage&&!p.scheduleStage.owners.some(o=>o.name===before.lead))p.scheduleStage.owners=ownerList(p,before.lead);
     }
     Object.assign(m,{step:'verify',finding,evidence,submitted:date,hasFinding:true,dispute:false});
-    log=finding+' · '+evidence;
+    log=m.reviewer+' 验收 · '+finding+' · '+evidence;
   }else if(action==='verify'||action==='resolve'){
     const decision=oneOf(values.decision,['pass','retry','stop','freeze',...(action==='resolve'?[]:['dispute'])],'判定结果');
     const note=read('verdict');m.verdict=note;delete m.question;
@@ -452,8 +470,8 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     else if(decision==='freeze')freeze(note);
     else if(decision==='stop')done(p,m,true,note,date);
     else if(decision==='retry'){
-      if(m.used>=m.limit)throw Error('补验次数已用尽，请按约终止、冻结或记录分歧');
-      m.used=(m.used||0)+1;m.step='retry';log='补验 '+m.used+'/'+m.limit+' · '+log;
+      if(!canRetry(m))throw Error('已达到约定的补验上限');
+      m.used=(m.used||0)+1;m.step='retry';log='补验 '+m.used+(hasRetryLimit(m)?'/'+m.limit:'')+' · '+log;
     }else if(m.dest==='finish'){
       done(p,m,false,[m.finding,note,m.evidence].join('\n'),date);
     }else if(m.dest==='transfer'){
@@ -490,12 +508,13 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     m.feedback=log;delete m.kit;
   }else if(action==='retest'){
     log=read('note','复现疑点或退回原因');
-    const owner=person('owner'),reviewer=person('reviewer');
+    const owner=person('owner');
+    if(String(values.reviewer??'').trim()||(m.standard&&m.finding&&m.evidence&&!reviewerOf(m)))assignReviewer();
     move('research',{owners:ownerList(p,owner),note:log});
     const track=m.track||'algorithm';
     m.track=track;m.verdict=log;m.feedback=log;m.dispute=false;
     if(m.standard&&m.finding&&m.evidence){
-      m.step='verify';m.submitted=date;m.reviewer=reviewer;m.question=log;
+      m.step='verify';m.submitted=date;m.question=log;
     }else m.step='retry';
     openResearch(p,track,owner,date,config,before.confirmedTrack);
     delete m.kit;
