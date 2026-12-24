@@ -1,3 +1,6 @@
+import {diagramKey,inRoute} from '../schedule-map.js';
+import {mapRoutes} from '../pipeline-map.js';
+import {inScope} from '../schedule-scope.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cardFlow} from '../card-flow.js';
@@ -69,4 +72,23 @@ test('同一份节点和计划日期可从三种视图搜到，不把后续日�
   assert.deepEqual(calendar,projectSchedule(cards.map(r=>r.p),day,stages));
   assert.deepEqual(ids(searchProjects(cards,{...scope,query:'2027-01-11'},calendar)),[p.id]);
   assert.equal(cards[0].date,'2027-01-01');
+});
+
+test('全图与看板按当前阶段一一对应，分图默认不因优先级或历史签收重复计数',()=>{
+  const rows=fixture();
+  rows.push(placed('待工程排期','handoff'),placed('有争议','exception'),placed('成果','explore'));
+  const done={...placed('已交付','done'),manual:false,node:'engineering'};
+  done.p.scheduleHistory.push({outcome:'handedOff'});
+  rows.push(done);
+  rows.push({...placed('方向未定','base'),node:'plan-rd',confirmedTrack:''});
+  for(const row of rows){
+    const match=[...mapRoutes.all.nodes,'plan-rd'].filter(n=>inScope(row,diagramKey('all',n)));
+    assert.equal(match.length,1,row.p.name);
+    assert.equal(['rank','foundation','routes','engine'].filter(k=>inRoute(row,k)).length,
+      ['ended','frozen'].includes(row.lane)?0:1,row.p.name);
+  }
+  assert.equal(inScope(done,'engineering'),false);
+  assert.equal(inScope(done,'handoff'),false);
+  assert.ok(inScope(done,'done'));
+  assert.deepEqual(ids(rows.filter(row=>inRoute(row,'routes'))),['choose','有争议','成果']);
 });

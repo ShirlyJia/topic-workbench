@@ -16,7 +16,13 @@ export const dropColumns=columns.filter(([id])=>id!=='research')
   .map(([id,title,key])=>({id,title,key,items:[]}));
 const titles=new Map(allColumns.map(([,name,node])=>[node,name]));
 export const nodeName=node=>titles.get(node)||mapLabels[node]?.replace(/\s+/g,' ')||'全部项目';
-export const inScope=(row,node)=>node==='unassigned'?columnKey(row)==='research':onDiagram(row,node);
+export function inScope(row,node){
+  // Project lists show current work. Past engineering receipts stay in history.
+  if(node==='unassigned')return columnKey(row)==='research';
+  if(node==='done')return row.lane==='ended';
+  if(node==='handoff'||node==='engineering')return row.lane===node;
+  return onDiagram(row,node);
+}
 export const hasFilter=scope=>!!(scope.query.trim()||scope.owner);
 
 export function searchProjects(rows,{query,owner},calendar=[]){

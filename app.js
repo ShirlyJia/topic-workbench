@@ -973,13 +973,16 @@ function insertProject(project){
   state.projects.push(project);
   state.instances.push({id:uid('place'),pid:project.id,x:pos.x,y:pos.y,context:'',focus:false});
 }
-function projectEditor(pid=null){
+function projectEditor(pid=null,onCreated){
   const creatingHistory=!pid&&state.display==='results';
   const p=byId[pid]||{name:'',kind:'project',priority:'',description:''};
   const historyKind=workbench?.historyFilter()==='all'?'completed':workbench?.historyFilter()||'completed';
   const initialTeams=p.participatingTeams||[];
   const resultFields=creatingHistory?lifecycleFields(historyKind):'';
-  editor(pid?'编辑项目':creatingHistory?'添加历史记录':'新建项目',field('name','标题',p.name,'text','required maxlength="180"')+'<div class="form-grid">'+selectField('kind','呈现为',p.kind,[['project','项目'],['direction','长期方向']])+field('priority','项目优先级',p.priority,'text','list="priorities" placeholder="可留空，自由填写"')+'</div><datalist id="priorities"><option>P0</option><option>P1</option><option>P2</option></datalist>'+(creatingHistory?'':projectTeamField(p,true))+richArea('description','问题陈述',p.description,p.richText?.description)+resultFields,form=>{
+  const metadata='<div class="form-grid">'+selectField('kind','呈现为',p.kind,[['project','项目'],['direction','长期方向']])+field('priority','项目优先级',p.priority,'text','list="priorities" placeholder="可留空，自由填写"')+'</div><datalist id="priorities"><option>P0</option><option>P1</option><option>P2</option></datalist>'+(creatingHistory?'':projectTeamField(p,true))+richArea('description','问题陈述',p.description,p.richText?.description)+resultFields;
+  const title=field('name','标题',p.name,'text','required maxlength="180"');
+  const fields=onCreated?title+'<details class="pl-create-extra"><summary>类型、优先级、团队与问题陈述</summary>'+metadata+'</details>':title+metadata;
+  editor(pid?'编辑项目':creatingHistory?'添加历史记录':onCreated?'新建卡片':'新建项目',fields,form=>{
     const name=form.get('name').trim();if(!name)throw Error('标题不能为空');let nextId=pid;
     const ok=mutate(()=>{
       const values=Object.fromEntries(['name','kind','priority','description'].map(k=>[k,form.get(k).trim()]));
@@ -996,7 +999,11 @@ function projectEditor(pid=null){
         state.query='';state.tags.clear();state.scopeFrame=null;state.focusDirection=null;$('search').value='';
       }
     },creatingHistory?'已记入成果与历史':'项目已更新',{rollbackOnSaveFailure:true});
-    if(ok){if(creatingHistory)workbench?.setHistoryFilter(form.get('recordLifecycle'));openDetail(nextId);}return ok;
+    if(ok){
+      if(creatingHistory)workbench?.setHistoryFilter(form.get('recordLifecycle'));
+      if(onCreated)onCreated(nextId);else openDetail(nextId);
+    }
+    return ok;
   },creatingHistory?'保存记录':'保存');
 }
 
@@ -1993,8 +2000,8 @@ async function loadBoard(){
   indexData();canvasEditor=createCanvasEditor({world,viewport,getState:()=>state,mutate,save,toWorld,setTool,isPanning:e=>space||state.tool==='pan'||e.button===1,clearProjects:()=>{state.selected.clear();state.selectedFrames.clear();renderSelection();},closeDetail,openProjectLink:openCanvasProjectLink,canEdit:canMaintain,onEditing:()=>{dirty=true;refreshSaveStatus();},onTextSaved:refreshSearchIndex});
   changeStage=createPipelineEditor({showUndo:detailUndo,openProject:openDetail,newProject:newProjectRecord,insertProject,showResult:p=>setDetailSectionHidden(p,'result',false),
     getState:()=>state,editor,update:mutate,field,area,flush:flushInline,canMaintain,actor:stageActor,notify:toast,lookup:offlineBoard()?null:searchMembers});
-  $('detailBody').addEventListener('click',e=>{const edit=e.target.closest('[data-stage-edit]');if(edit)changeStage(edit.dataset.stageEdit);});
-  workbench=createWorkbenchViews({getState:()=>state,editDelivery:deliveryController.edit,newCard:()=>{if(canMaintain()&&flushInline())projectEditor()},update:mutate,changeStage,flush:flushInline,reopen:reopenProject,showPhotos:offlineBoard()?null:showMemberPhotos,openProject:openDetail,priorityControl,canMaintain,navigate,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});projectList=createProjectList({root:$('mobileList'),getData:()=>state,cardElement,openProject:openDetail,matches,beforeChange:flushInline,onFilterChange:()=>{renderTags();applyFilter();renderSelection();},key:storageKey('topic-workbench-list-view-v1'),notify:toast});bindEvents();
+  $('detailBody').addEventListener('click',e=>{const edit=e.target.closest('[data-stage-edit]');if(edit)changeStage(edit.dataset.stageEdit,edit.dataset.stageAction);});
+  workbench=createWorkbenchViews({getState:()=>state,editDelivery:deliveryController.edit,newCard:onCreated=>{if(canMaintain()&&flushInline())projectEditor(null,onCreated)},update:mutate,changeStage,flush:flushInline,reopen:reopenProject,showPhotos:offlineBoard()?null:showMemberPhotos,openProject:openDetail,priorityControl,canMaintain,navigate,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});projectList=createProjectList({root:$('mobileList'),getData:()=>state,cardElement,openProject:openDetail,matches,beforeChange:flushInline,onFilterChange:()=>{renderTags();applyFilter();renderSelection();},key:storageKey('topic-workbench-list-view-v1'),notify:toast});bindEvents();
   const compact=matchMedia('(min-width:761px) and (max-width:1100px)').matches;if(compact)document.body.classList.add('sidebar-collapsed');
   renderAll();setDisplay(initialBoardView);save(loaded.fromStorage&&!loaded.data.frameBoardSyncVersion&&data.quickBoards.some(board=>board.sourceFrameId),{publish:false});
   if (canMaintain()) localStorage.setItem(storageKey('topic-workbench-active-key'),dataKey);

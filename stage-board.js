@@ -1,8 +1,8 @@
 import {boardDestinations} from './board-move.js';
 import {mountStageDrag} from './pipeline-drag.js';
 import {esc} from './stage-settings.js';
-import {cardFlow as inspect} from './card-flow.js';
-import {pipelinePriority,actionNames,priorities,canRetry} from './pipeline-model.js';
+import {cardFlow as inspect,primaryAction} from './card-flow.js';
+import {pipelinePriority,actionNames,priorities,canRetry,inspect as workflow} from './pipeline-model.js';
 import {mapLabels} from './pipeline-map.js';
 import {icon} from './schedule-icons.js';
 import {createScheduleMap} from './schedule-map.js';
@@ -22,8 +22,9 @@ function card(r,today,edit,focus='',column=''){
   const status=r.label||mapLabels[node]||'';
   const same=column&&(column===status||column==='立项定级'&&node==='source'||column==='冻结'&&node==='pause');
   const receipt=focus==='handoff'&&!draft&&!r.manual;
-  const pair=node==='accept'&&m.algorithmOwner&&m.contact;
-  const owners=pair?m.algorithmOwner+' → '+m.contact:receipt&&m.receiver?m.receiver:r.displayNames.join('、');
+  const pair=['package','accept'].includes(node)&&m.algorithmOwner&&m.contact;
+  const reviewing=['choose','exception'].includes(node)&&m.reviewer&&!r.manual;
+  const owners=reviewing?m.reviewer:pair?m.algorithmOwner+' → '+m.contact:receipt&&m.receiver?m.receiver:r.displayNames.join('、');
   const shown=receipt?m.received||p.scheduleHistory?.find(e=>e.outcome==='handedOff')?.date||date:date;
   const tag=receipt?'接手':when;
   const fields=edit&&!receipt?scheduleFields(r):{};
@@ -44,7 +45,7 @@ function card(r,today,edit,focus='',column=''){
       ${caption&&caption!==status&&caption!==p.name?`<span class="pl-caption" title="${esc(caption)}">${esc(caption)}</span>`:''}
     </button>
     <div class="pl-meta">${handle}${rank}${stamp}
-      ${edit?`<button type="button" class="pl-more" data-pl-more="${id}" aria-label="移动或更新 · ${title}" title="移动或更新" popovertarget="pl-actions">${icon('more',18)}</button>`:''}
+      ${edit?`<button type="button" class="pl-more" data-pl-more="${id}" aria-label="推进或移动 · ${title}" title="推进、退回或移动" popovertarget="pl-actions">${icon('more',18)}</button>`:''}
     </div>
     ${owner||detail?`<div class="pl-people">${owner}${detail?`<span class="pl-status" title="${esc(detail)}">${esc(detail)}</span>`:''}</div>`:''}
     ${warning?`<span class="pl-warning">${icon('alert',13)}<span>${esc(warning)}</span></span>`:''}
@@ -52,11 +53,14 @@ function card(r,today,edit,focus='',column=''){
 }
 
 // The menu also serves as the keyboard alternative to dragging the card.
-export function actionsFor({main,more,p,action}){
-  const actions=[];
-  for(const key of new Set([main,...more])){
+export function actionsFor(row){
+  const {main,more,p}=row,actions=[],m=p.pipeline||{};
+  const first=primaryAction(row);
+  const names={grade:main==='grade'?'仅定级':'调整定级',plan:'开始研发',
+    retest:m.standard&&m.finding&&m.evidence?'退回核验':'退回补验'};
+  for(const key of new Set([first.key,main,...more])){
     if(!key||key==='archive')continue;
-    const title=key==='plan'?(p.pipeline?.step==='work'?'补计划':'开始研发'):key===main?action:actionNames[key];
+    const title=key===first.key?first.title:names[key]||actionNames[key];
     actions.push({key,title});
     if(['verify','resolve'].includes(key)&&canRetry(p.pipeline))
       actions.push({key,title:actionNames.retest,decision:'retry'});
@@ -74,18 +78,25 @@ function column({id,title,key,items},cards,dropOnly=false){
   </section>`;
 }
 
-function showMenu(trigger,r){
+function showMenu(trigger,r,config){
   const menu=document.getElementById('pl-actions');
   if(!menu||menu.matches(':popover-open')&&menu.dataset.pid===r.p.id)return;
   if(menu.matches(':popover-open'))menu.hidePopover();
   menu.dataset.pid=r.p.id;
-  const actions=actionsFor(r).map(({key,title,decision})=>
-    `<button type="button" data-pl-act="${key}"${decision?` data-decision="${decision}"`:''}>${esc(title)}</button>`
-  ).join('');
+  const next=actionsFor(r);
+  const actionButton=({key,title,decision})=>`<button type="button" data-pl-act="${key}"${decision?` data-decision="${decision}"`:''}>${esc(title)}</button>`;
+  // Dragging changes placement only. When the two differ, name the actual workflow
+  // state before offering a decision, especially for already signed deliveries.
+  const actual=r.manual?workflow(r.p,config):r;
+  const state=actual.draft?'暂存 · '+actual.label:actual.label;
   const current=r.lane==='ended'?'done':r.node;
-  menu.innerHTML=`<div class="pl-menu-label">移动卡片${r.draft?' · 当前为暂存':''}</div><div class="pl-destinations">${boardDestinations.map(([key,title])=>
-    `<button type="button" data-pl-move="${key}" ${key===current?'aria-current="step" disabled':''}>${title}</button>`).join('')}</div>
-    ${actions||r.watched?`<div class="pl-menu-label">更新原卡</div>${actions}${r.watched?'<button type="button" data-pl-move="unwatch">取消跟踪</button>':''}`:''}`;
+  const follow=r.watched?'<button type="button" data-pl-move="unwatch">取消跟踪</button>':'';
+  menu.innerHTML=`<div class="pl-menu-label">${r.manual?'原卡 · ':''}${esc(state)}</div>
+    ${next.length?actionButton(next[0]):''}
+    <div class="pl-other">${next.slice(1).map(actionButton).join('')}${follow}</div>
+    <div class="pl-menu-label pl-move-label">移动卡片<span>仅调整位置</span></div>
+    <div class="pl-destinations">${boardDestinations.map(([key,title])=>
+      `<button type="button" data-pl-move="${key}" ${key===current?'aria-current="step" disabled':''}>${title}</button>`).join('')}</div>`;
   requestAnimationFrame(()=>{
     if(!menu.matches(':popover-open'))return;
     const rect=trigger.getBoundingClientRect();
@@ -208,7 +219,7 @@ export function createStageBoard(root,api,scope){
     }
     if(diagram.handle(d))return;
     if(d.plNode||d.plFocus){
-      const key=d.plNode||d.plFocus;
+      const key=d.focusKey||d.plNode||d.plFocus;
       return changeFocus(scope.node===key?'':key);
     }
     if(d.plView){
@@ -226,12 +237,12 @@ export function createStageBoard(root,api,scope){
     }
     if(d.plMore){
       const r=rows.find(row=>row.p.id===d.plMore);
-      if(r&&api.canMaintain())showMenu(target,r);else e.preventDefault();
+      if(r&&api.canMaintain())showMenu(target,r,api.getState().scheduleStages);else e.preventDefault();
       return;
     }
     const pid=target.closest('.pl-menu')?.dataset.pid;
     if(pid&&d.plMove)return requestMove(pid,{zone:d.plMove});
-    if(pid&&d.plAct)requestMove(pid,{action:d.plAct,...(d.decision?{decision:d.decision}:{})});
+    if(pid&&d.plAct)requestMove(pid,{action:d.plAct,...(d.decision?{decision:d.decision,label:target.textContent}:{})});
   });
   function requestMove(pid,intent){
     closeMenu();
@@ -242,7 +253,7 @@ export function createStageBoard(root,api,scope){
       if(!intent.inline){
         const next=inspect(p,api.getState().scheduleStages);
         if(mode==='map'){
-          diagram.select(['p0','p1','p2','watch'].includes(intent.zone)?intent.zone:next.node);
+          diagram.follow(next,intent.zone);
           api.redraw();
         }else if(!moved&&!hasFilter(scope)){
           diagram.select('');

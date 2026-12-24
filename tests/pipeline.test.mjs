@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {inspect,inNode,groupOf,lanes,nextMonth,transition,pipelineSort} from '../pipeline-model.js';
-import {mapLabels,mapMarkup} from '../pipeline-map.js';
+import {mapLabels,mapMarkup,mapRoutes,diagramMarkup} from '../pipeline-map.js';
 import {projectSchedule} from '../schedule-model.js';
 import {stages,placeDraft,transferred,validateStage} from '../schedule-stages.js';
 import {createPersistence} from '../persistence.js';
@@ -40,12 +40,26 @@ function started(values={},id='a'){
 const submitted=(values={})=>go(started(values),'submit',result);
 const ready=()=>go(go(submitted(),'verify',pass),'prepare',kit);
 const signed=()=>go(ready(),'receive',receipt);
-test('六列映射 21 个唯一可达节点，流程图可聚焦、可按键选中',()=>{
+test('全图按阶段聚合，横竖版分图均能以键盘访问全部 21 个流转目标',()=>{
   assert.equal(lanes.length,6);
-  const ids=[...mapMarkup.matchAll(/data-pl-node="([^"]+)"/g)].map(m=>m[1]);
-  assert.equal(ids.length,21);
-  assert.deepEqual(ids,Object.keys(mapLabels));
-  assert.equal((mapMarkup.match(/tabindex="0"/g)||[]).length,21);
+  const ids=svg=>[...svg.matchAll(/data-pl-node="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(ids(mapMarkup),['entry','base','algo','choose','package','accept','engineering','done','long','pause']);
+  assert.equal(Object.keys(mapLabels).length,21);
+  for(const compact of [false,true]){
+    const unique=new Set();
+    for(const [name,view] of Object.entries(mapRoutes)){
+      const svg=diagramMarkup(name,false,compact),keys=ids(svg);
+      assert.deepEqual(keys,view.nodes);
+      assert.equal(new Set(keys).size,keys.length);
+      assert.equal((svg.match(/tabindex="0"/g)||[]).length,keys.length);
+      assert.equal((svg.match(/class="pl-count"/g)||[]).length,keys.length);
+      assert.doesNotMatch(svg,/undefined|NaN/);
+      for(const [,,,,caption] of view.boxes)assert.ok(svg.includes('>'+caption+'</text>'));
+      keys.forEach(k=>unique.add(k));
+    }
+    assert.deepEqual(unique,new Set(Object.keys(mapLabels)));
+    assert.equal(ids(diagramMarkup('all',true,compact)).length,11);
+  }
   assert.equal(read(fresh()).node,'source');
   assert.equal(read(go(fresh(),'pending',{pending:'待补证据',supplier:'补充人',supplyDate:one})).node,'pending');
   assert.equal(read(go(fresh(),'long',{trackOwner:'方向负责人',note:'独立课题另拆'})).node,'long');
@@ -244,6 +258,7 @@ test('签收只计一次，越级和同级插队需原因，停投或恢复不�
   }
   const b=go(a,'schedule',{...build,reason:'紧急交付'},one,[older]);
   const queue=go(b,'cancel',{note:'取消'},one),stop=go(queue,'stop',{note:'不开发'},one);
+  assert.equal(read(stop).node,'done');
   const again=go(stop,'requeue',{note:'恢复'},over);
   for(const p of [b,queue,stop,again]){
     assert.equal(p.closedAt,a.closedAt);assert.equal(p.result,a.result);

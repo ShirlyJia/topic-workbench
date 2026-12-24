@@ -1,5 +1,5 @@
 import {stageKey,stageNames,dispositions,stagePhase,transferred,validWorkLink} from './schedule-stages.js';
-import {cardFlow,checkNativeMove} from './card-flow.js';
+import {cardFlow,checkNativeMove,primaryAction} from './card-flow.js';
 import {assigneeListMarkup,mountAssigneePicker} from './project-assignee.js';
 import {stageOwners,moveStage,stageRule,stageChoices,columnPhase,queueAhead,priorityRank,finishOptions,initialDraft,placeDraft} from './schedule-stages.js';
 import {esc,opt} from './stage-settings.js';
@@ -19,12 +19,12 @@ function stageLog(p,names){
 }
 export function stageDetail(p,config,editable){
   const names=stageNames(config),key=stageKey(p),s=p.scheduleStage;
-  const r=cardFlow(p,config);
+  const r=cardFlow(p,config),next=primaryAction(r);
   const label=r.manual?r.label:r.draft?(names[p.scheduleDraft.id]||r.label)+' · 待补充':
     transferred(p)?'落地完成 · '+(dispositions[s?.outcome]||names[key]||r.label):
     key==='ended'&&p.scheduleOutcome?names[key]+' · '+(dispositions[p.scheduleOutcome]||r.label):r.label;
-  return `<div class="sb-detail"><span>项目阶段</span>${editable&&!r.manual&&r.main!=='archive'?
-    `<button type="button" data-stage-edit="${esc(p.id)}">${esc(label)} · ${esc(r.action)}</button>`:`<strong>${esc(label)}</strong>`}
+  return `<div class="sb-detail"><span>项目阶段</span>${editable&&next.key&&next.key!=='archive'?
+    `<button type="button" data-stage-edit="${esc(p.id)}" data-stage-action="${esc(next.key)}">${esc(label)} · ${esc(next.title)}</button>`:`<strong>${esc(label)}</strong>`}
     ${r.detailName&&key!=='ended'?esc(r.detailName):''}
     ${s?.startDate&&key!=='ended'?`<span>开工日 ${esc(s.startDate)}</span>`:''}
     ${validWorkLink(s?.link)?`<a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">${stagePhase(p)==='handoff'?'交接记录':'工程工作项'} ↗</a>`:''}

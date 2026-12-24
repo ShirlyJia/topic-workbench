@@ -108,3 +108,20 @@ test('日历项目先按卡面优先级，再按所选期间内最早的日程�
   assert.deepEqual(rows.find(row=>row.id==='history').events.map(e=>e.date),[old,later]);
   assert.deepEqual(projects,original);
 });
+
+test('有效工程签收进入未排期，撤销排期不复活研发日程，结束离开日历',()=>{
+  const entry={id:'handoff',owners:[{name:'工程甲'}],link:'https://example.org/work'};
+  const p={id:'handoff',lifecycle:'completed',scheduleOutcome:'handedOff',pipeline:{received:today,receiver:'工程甲'},
+    planNodes:[{title:'旧计划',estimatedDate:today,dateConfirmed:true}]};
+  const list=scheduleStage=>projectSchedule([{...p,scheduleStage}],today);
+  const rows=list(entry);
+  assert.equal(rows[0].stageOwner,'工程甲');
+  assert.deepEqual(rows[0].events,[]);
+  assert.deepEqual(selectPeriod(rows,'undated',today),rows);
+  assert.deepEqual(selectPeriod(rows,today,today),[]);
+  const scheduled=list({...entry,id:'engineering',startDate:today});
+  assert.equal(scheduled[0].events.length,1);
+  assert.equal(scheduled[0].stageOwner,'工程甲');
+  assert.deepEqual(selectPeriod(scheduled,'undated',today),[]);
+  assert.deepEqual(list({...entry,id:'ended'}),[]);
+});

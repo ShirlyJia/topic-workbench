@@ -31,3 +31,11 @@ test('验收与裁决的退回操作遵循项目自己的补验约定',()=>{
     }
   }
 });
+
+test('立项开研一步完成，保留单独定级。退回核验与直接补验按证据区别命名',()=>{
+  const actions=menu('grade',['plan','pending','long','freeze']);
+  assert.deepEqual(actions.slice(0,2),[{key:'plan',title:'立项并开研'},{key:'grade',title:'仅定级'}]);
+  assert.equal(menu('receive',['retest'],{standard:'要求',finding:'结果',evidence:'证据'})[1].title,'退回核验');
+  assert.equal(menu('receive',['retest'])[1].title,'退回补验');
+  assert.equal(actionsFor({manual:true,node:'base',main:'submit',more:['back','freeze'],p:{}})[0].key,'back');
+});

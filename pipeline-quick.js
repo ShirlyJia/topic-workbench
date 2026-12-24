@@ -1,6 +1,6 @@
 // A drop supplies a destination, never a result, an approval or a receipt.
 // Derive the smallest set of questions from the same card used for transition().
-import {priorities,targets,tracks,stageFields,waitingBefore,canRetry,reviewerOf} from './pipeline-model.js';
+import {priorities,targets,tracks,stageFields,actionNames,launchLabel,waitingBefore,canRetry,reviewerOf} from './pipeline-model.js';
 import {planDefaults,meaningful,oneName,references} from './pipeline-reuse.js';
 import {todayDate,isDeliveryDate} from './delivery-model.js';
 import {validWorkLink} from './schedule-stages.js';
@@ -22,6 +22,32 @@ const levels=Object.fromEntries(priorities.map(k=>[k,k]));
 const asPairs=items=>items.map(n=>[n,n]);
 const uniqueNames=people=>distinct((people||[]).map(o=>cleanName(o.name)));
 const staleDate=(v,min)=>day(v)&&v>=min?v:'';
+
+// Only formal handovers write "… · finding · kit". Never mine links from
+// arbitrary feedback, evidence, manual board moves or an older unrelated item.
+function previousKit(p){
+  const event=p.scheduleHistory?.findLast(e=>e.pipelineAction===actionNames.prepare||e.pipelineAction===actionNames.next);
+  if(event?.pipelineAction!==actionNames.prepare||event.toNode!=='accept'||!event.note?.includes(' 交付给 '))return '';
+  const parts=event.note.split(' · ');
+  const url=parts.at(-1);
+  return parts.length>=3&&/^https?:\/\/[^\s]+$/i.test(url)?link(url):'';
+}
+function priorOwner(p,node){
+  const actions=['plan','amend','next','retry','back','scene'].map(k=>actionNames[k]);
+  const event=p.scheduleHistory?.findLast(e=>e.toNode===node&&(e.pipelineAction===launchLabel||actions.includes(e.pipelineAction)));
+  return cleanName(event?.owners);
+}
+function datePicks(p,plan,min){
+  const choices=new Map(),nodes=p.flow?.nodes||[];
+  const add=(date,label)=>{if(staleDate(date,min)&&!choices.has(date))choices.set(date,date+' · '+label)};
+  add(plan?.targetDate,'期望日');
+  const current=nodes.findIndex(n=>n.id===p.flow.currentId);
+  if(current>=0)for(const n of nodes.slice(current+1)){
+    if(!n.closesProject)add(n.estimatedDate,'节点 '+n.title);
+    if(choices.size>=3)break;
+  }
+  return [...choices];
+}
 
 export function quickTransfer(state,r,intent,edits={},today=todayDate()){
   const {p,info}=r,m=p.pipeline||{},action=intent.action,then=intent.then;
@@ -49,7 +75,16 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
     const group=[draft?.owners,stage?.owners,plan&&planPeople(plan),info.current?.assignees,projectAssignees(p)].find(g=>g?.length);
     return group&&!oneName(group)?'':f.owner;
   };
-  const evidence=(key,initial,title)=>need(key,initial,title,'text',{picks:references(p,key).map(x=>[x.url,x.title])});
+  const oldKit=action==='prepare'||action==='verify'||action==='resolve'?previousKit(p):'';
+  const evidence=(key,initial,title)=>{
+    const picks=new Map(references(p,key).map(x=>[x.url,x.title]));
+    if(key==='kit'&&oldKit){
+      picks.delete(oldKit);
+      return need(key,initial,title,'text',{picks:[[oldKit,'沿用上次交接材料'],...picks]});
+    }
+    if(key==='work'&&link(m.receipt))picks.set(m.receipt,'用签收链接作工作项');
+    return need(key,initial,title,'text',{picks:[...picks]});
+  };
   const finding=(key='finding')=>{
     const current=meaningful(m.finding);
     const record=meaningful(p.result);
@@ -66,6 +101,7 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
     const receiver=cleanName(info.contact);
     person('contact',same(sender,receiver)?'':receiver,'工程对接人',team.filter(n=>!same(n,sender)));
     if(sender&&receiver&&!same(sender,receiver))summary.push(sender+' → '+receiver);
+    else if(sender&&!selected('algorithmOwner'))summary.push(sender+' 交付');
   };
   const planning=['plan','grade','retry','next'].includes(action);
   if(planning){
@@ -86,19 +122,20 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
     if(rank==='P1')need('round',/^[1-9]\d{0,3}$/.test(f.round)?f.round:'','当前轮次','round');
     const planningDay=action==='grade'?'':p.researchCycle?.startDate||(!r.draft&&r.phase==='inbox'?today:'');
     const ddl=date('ddl',staleDate(f.ddl,planningDay),rank==='P2'?'阶段日期':'DDL');
-    if(!ddl&&day(plan?.targetDate))fields.at(-1).picks=[[plan.targetDate,'采用期望日 '+plan.targetDate]];
+    if(!ddl||selected('ddl'))fields.at(-1).picks=datePicks(p,plan,planningDay);
     if(ddl&&ddl===f.ddl&&(!plan?.dateConfirmed||f.fromFlow)){
       confirmations.push((f.fromFlow?'节点日期':'预计日期')+' '+ddl+' 将确认为'+(rank==='P2'?'阶段日期':'本轮交期'));
     }
     const goal=need('expect',meaningful(f.expect),rank==='P1'?'本轮目标':rank==='P2'?'阶段成果':'预期结果');
     if(!goal&&meaningful(p.name))fields.at(-1).picks=[[p.name,'采用项目名称']];
     if(plan?.dateConfirmed&&ddl&&ddl!==plan.estimatedDate)need('reason','','改期原因');
-    if(owner)summary.push(owner);
-    if(rank)summary.push(rank+(values.round?' 第 '+values.round+' 轮':''));
-    if(ddl&&!confirmations.length)summary.push(ddl);
+    if(owner&&!selected('owner'))summary.push(owner);
+    if(rank&&!selected('priority'))summary.push(rank+(values.round&&!selected('round')?' 第 '+values.round+' 轮':''));
+    if(ddl&&!selected('ddl')&&!confirmations.length)summary.push(ddl);
     if(action!=='grade'){
-      const track=r.confirmedTrack||intent.track||(r.draft||m.track?r.track:'');
+      const track=r.confirmedTrack||intent.track||(!intent.fromIntake&&(r.draft||m.track)?r.track:'');
       need('track',track,'研发路径','select',{options:tracks});
+      if(track&&intent.fromIntake)summary.push(tracks[track]);
       const current=day(p.researchCycle?.startDate);
       const starting=!r.draft&&r.phase==='inbox'&&!current;
       if(values.track==='algorithm'&&!r.algorithmStart&&!fresh){
@@ -112,12 +149,12 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
       }
       if(fresh&&!m.algorithmStart)values.algorithmStart=today;
       values.reviewer=reviewerOf(m);
-      values.standard=meaningful(m.standard)||goal;
+      values.standard=action==='next'&&m.standard===m.expect?goal:meaningful(m.standard)||goal;
       values.limit=String(m.limit??'').trim();
-      values.dest=choice(targets,m.dest)||'transfer';
+      values.dest=choice(targets,edits.dest)||choice(targets,m.dest)||'transfer';
       values.stopRule=m.stopRule||'';
-      if(goal)summary.push(goal);
-    }else if(goal)summary.push(goal);
+    }
+    if(goal&&!selected('expect'))summary.push(goal);
   }else if(action==='record'){
     priority();
     person('reviewer',reviewerOf(m),'原验收人',team);contacts();
@@ -133,7 +170,8 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
       date('writerDate','','提交日期');
       need('after','','验证通过后','select',{options:{finish:'研究结项',transfer:'交给工程'}});
     }
-    need('verdict','',action==='resolve'?'裁决依据':decision==='retry'?'补验要求与原因':'判定依据','note');
+    const picks=decision==='retry'&&m.question?[[m.question,'沿用工程补验要求']]:[];
+    need('verdict','',action==='resolve'?'裁决依据':decision==='retry'?'补验要求与原因':'判定依据','note',{picks});
     if(decision==='freeze')need('restart','','重启条件');
   }else if(action==='withdraw'&&r.draft){
     // A provisional placement has no accepted assignment to reverse.
@@ -144,7 +182,10 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
     note('研究方向或本次进展',action==='long'?(meaningful(p.summary)||meaningful(p.name)):'');
   }else if(action==='scene'||action==='back'){
     const backwards=action==='back';
-    person('newOwner',backwards?'':m.algorithmOwner,backwards?'基模接手人':'算法验证人',people);
+    const prior=priorOwner(p,backwards?'base':'algo');
+    const picks=asPairs(people.filter(n=>!same(n,prior)));
+    if(prior)picks.unshift([prior,(backwards?'上次基模 · ':'上次算法 · ')+prior]);
+    need('newOwner','',backwards?'基模接手人':'算法验证人','person',{picks});
     date('ddl',r.delivery?.kind!=='delivered'?staleDate(r.delivery?.date,today):'','下次交付日');
     if(!p.researchCycle?.startDate)date('start','','实际研发开始日');
     const text=meaningful(r.plan?.note);
@@ -188,5 +229,18 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
     need('materials',false,'已核对代码或模型、评测结果和复现说明','check');
     values.code=values.metrics=values.repro=values.materials===true;
   }
-  return {values,fields,summary,confirmations,direct:!fields.length&&!confirmations.length};
+  const context=[];
+  const fact=(label,text)=>{if(text&&!context.some(x=>x.text===text))context.push({label,text})};
+  if(['verify','resolve','prepare','receive','missing','retest'].includes(action)){
+    if(['verify','resolve'].includes(action))fact('复现疑点',m.question);
+    if(action==='prepare')fact('退回反馈',m.feedback);
+    if(['verify','resolve','retest'].includes(action))fact('验收标准',m.standard);
+    fact('结论',m.finding);
+    fact('交接材料',m.kit);
+    if(!m.kit&&(m.question||m.feedback))fact('上次交接材料',oldKit);
+    fact('评测证据',m.evidence);
+  }
+  if(action==='retry')fact('补验要求',m.verdict);
+  if(action==='schedule')fact('签收凭据',link(m.receipt));
+  return {values,fields,summary,confirmations,context,direct:!fields.length&&!confirmations.length};
 }

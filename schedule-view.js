@@ -164,7 +164,20 @@ export function createScheduleView(root,api){
     if(!active())return;
     const tab=event.target.closest('.sc-modes [data-mode]');
     if(tab)return switchMode(tab.dataset.mode);
-    if(event.target.closest('[data-pl-new]')&&api.canMaintain())return api.newCard();
+    if(event.target.closest('[data-pl-new]')&&api.canMaintain())return api.newCard(id=>{
+      if(!active())return;
+      const selector='[data-stage-card="'+CSS.escape(id)+'"],.sc-row[data-project-open="'+CSS.escape(id)+'"]';
+      if(!root.querySelector(selector)){
+        period='all';
+        filter('','');
+      }
+      requestAnimationFrame(()=>{
+        const card=root.querySelector(selector);
+        if(!card)return;
+        card.scrollIntoView({block:'nearest',inline:'nearest'});
+        (card.querySelector('.pl-more')||card).focus({preventScroll:true});
+      });
+    });
     if(event.target.closest('[data-sc-clear],[data-pl-clear]')){
       filter('','');
       root.querySelector('.sc-search input').focus({preventScroll:true});

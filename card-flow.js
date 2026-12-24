@@ -1,7 +1,7 @@
 // One read-only projection for the board, map, detail header and calendar.
 // No inferred owners, dates or stages are written back to the source card.
 import {placedRow} from './board-move.js';
-import {inspect as inspectTransition,groupOf,inNode,priorities,nextMonth} from './pipeline-model.js';
+import {inspect as inspectTransition,groupOf,inNode,priorities,nextMonth,actionNames,launchLabel} from './pipeline-model.js';
 import {columnPhase,boardLane,stageNames,stageColumns,initialDraft,transferred} from './schedule-stages.js';
 import {deliveryState,isDeliveryDate,todayDate} from './delivery-model.js';
 import {planPeople} from './plan-follow-up.js';
@@ -113,6 +113,15 @@ export function cardFlow(p,config,today=todayDate()){
     r.warning==='待追问'||r.warning==='需裁决'?r.warning:'';
   return placedRow({...r,lane,node,label,formal,caption,statusOnly,round,late,review,algorithmCheck,warning,missing,
     when,date,people:allNames,displayNames:visible,detailName:stagePeople.join('、')},today);
+}
+// One next action across the stage menu and the original project drawer.
+// Explicitly signed-off work keeps its formal state after a position change.
+export function primaryAction({main,more,manual,node,p,action}){
+  if(main==='grade'&&more.includes('plan'))return {key:'plan',title:launchLabel};
+  const transfer=manual&&({base:'back',algo:'scene'})[node];
+  if(transfer&&more.includes(transfer))return {key:transfer,title:actionNames[transfer]};
+  const names={plan:p.pipeline?.step==='work'?'补计划':'开始研发',prepare:'提交交接',receive:'工程签收',verify:'验收分流'};
+  return {key:main,title:names[main]||action||actionNames[main]};
 }
 export function onDiagram(r,key){
   if(!key)return true;

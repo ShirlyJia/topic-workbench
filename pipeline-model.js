@@ -41,7 +41,8 @@ export const inNode=(r,node)=>{
   if(node==='base'||node==='algo')return researchBranch(r)===node;
   return r.node===node;
 };
-export const targets={transfer:'交给工程',finish:'研究结项',next:'进入下一轮',paper:'撰写论文',product:'产品验证'};
+export const launchLabel='立项并开研';
+export const targets={transfer:'算法交付',finish:'研究结项',next:'进入下一轮',paper:'撰写论文',product:'产品验证'};
 export const tracks={foundation:'基模研发',algorithm:'算法研发'};
 export const actionNames={
   register:'登记问题',grade:'立项定级',plan:'约定验收并开研',pending:'暂列待定',long:'转长期跟踪',updateLong:'记录进展',split:'拆分课题',
@@ -200,7 +201,7 @@ export function inspect(p,config,today=todayDate()){
     lane==='inbox'?m.pending?'pending':m.step==='plan'?'plan-rd':owner?'entry':'source':
     lane==='research'?m.step==='conversion'?'explore':['next','retry'].includes(m.step)?'continue':track==='foundation'?'base':'algo':
     lane==='verify'?m.dispute?'exception':'choose':lane==='transfer'?phase==='ready'?'accept':'package':
-    lane==='long'?'long':lane==='frozen'?'pause':lane==='ended'&&!transferred(p)?'done':lane==='handoff'?'handoff':'engineering';
+    lane==='long'?'long':lane==='frozen'?'pause':lane==='ended'?'done':lane==='handoff'?'handoff':'engineering';
   const action=(main==='plan'&&draft?'补齐开研':main==='plan'&&active?'补计划':main==='prepare'&&missing.length?'补交接信息':actionNames[main]);
   return {p,lane,node,phase,priority,track,confirmedTrack,algorithmStart,label,main,more,action,lead,date,when,info,delivery,description:description||'',late,review,missing,forced,warning,
     draft:!!draft,plan,people:[...new Set([lead,...stageOwners,...(plan?people(planPeople(plan)):[]),...(info.current?.assignees||[]).map(o=>o.name),m.reviewOwner,m.reviewer,m.contact,m.algorithmOwner,...people(projectAssignees(p))].filter(Boolean))]};
@@ -292,6 +293,8 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     return {algorithmOwner,contact};
   }
   function enterDelivery(note){
+    // A resolved reproduction question is history, not a missing kit item.
+    delete m.feedback;
     Object.assign(m,handoffPeople(),{step:'delivery'});
     move('delivery',{owners:handoffOwners(),note});
   }
@@ -412,7 +415,15 @@ export function transition(state,project,action,values={},actor='',now=new Date(
       used:action==='next'?0:(m.used||0),finding:'',evidence:'',dispute:false});
     if(limit==null)delete m.limit;else m.limit=limit;
     if(stopRule)m.stopRule=stopRule;else delete m.stopRule;
-    if(action==='next')delete m.conversion;
+    if(action==='next'){
+      delete m.conversion;
+      delete m.replyBy;
+      delete m.kit;
+    }
+    if(action==='next'||action==='retry'){
+      delete m.feedback;
+      delete m.question;
+    }
     if(values.historicalFinding&&track==='algorithm'&&!project.pipeline?.algorithmStart&&action==='plan'){
       m.priorFinding=read('historicalFinding','已有可复核结论');
       if(!hasConclusion(m.priorFinding))throw Error('请填写可复核结论，无结果时请留空');
@@ -449,6 +460,9 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     const owner=person('newOwner',action==='back'?'基模接手人':'算法验证人'),track=action==='back'?'foundation':'algorithm';
     const note=read('note','移交内容和未决问题'),ddl=day('ddl','下一次交付日');
     if(ddl<date)throw Error('下一次交付日不能早于今天');
+    // An independent handover contact remains assigned. A sender inherited
+    // from the former algorithm lead must not override the next assignee.
+    if(action==='back'&&m.algorithmOwner===before.lead)delete m.algorithmOwner;
     m.track=track;m.step='work';m.handover=note;m.finding='';m.evidence='';m.hasFinding=false;
     if(track==='algorithm')m.algorithmStart=date;
     else delete m.algorithmStart;
@@ -523,7 +537,11 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     if(String(values.reviewer??'').trim()||(m.standard&&m.finding&&m.evidence&&!reviewerOf(m)))assignReviewer();
     move('research',{owners:ownerList(p,owner),note:log});
     const track=m.track||'algorithm';
-    m.track=track;m.verdict=log;m.feedback=log;m.dispute=false;
+    if(track==='algorithm'&&m.algorithmOwner===m.owner)delete m.algorithmOwner;
+    // The accepted plan is immutable. Assign the new lead to the retry role.
+    m.owner=owner;m.ownerSource='role';
+    m.track=track;m.verdict=log;m.dispute=false;
+    delete m.feedback;
     if(m.standard&&m.finding&&m.evidence){
       m.step='verify';m.submitted=date;m.question=log;
     }else m.step='retry';
@@ -570,6 +588,7 @@ export function transition(state,project,action,values={},actor='',now=new Date(
   event.fromNode=before.node;event.toNode=after.node;
   event.fromName=laneNames[groupOf(before)]+' · '+before.label;
   event.toName=laneNames[groupOf(after)]+' · '+after.label;
-  event.pipelineAction=actionNames[action];
+  event.pipelineAction=action==='retest'&&after.node==='choose'?'退回核验':
+    action==='plan'&&before.main==='grade'?launchLabel:actionNames[action];
   return {project:p,deliveryEvents:data.deliveryEvents};
 }

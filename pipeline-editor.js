@@ -1,7 +1,7 @@
 import {moveOnBoard} from './board-move.js';
 import {cardFlow} from './card-flow.js';
 import {quickEditor} from './pipeline-quick-form.js';
-import {inspect,targets,tracks,priorities,canRetry,hasRetryLimit,reviewerOf,actionNames,laneNames,groupOf,stageFields,waitingBefore,transition} from './pipeline-model.js';
+import {inspect,targets,tracks,priorities,canRetry,hasRetryLimit,reviewerOf,actionNames,launchLabel,laneNames,groupOf,stageFields,waitingBefore,transition} from './pipeline-model.js';
 import {esc} from './stage-settings.js';
 import {mapLabels} from './pipeline-map.js';
 import {planDefaults,meaningful,references} from './pipeline-reuse.js';
@@ -20,6 +20,16 @@ function select(k,title,values,initial){
     '<option value="'+esc(id)+'"'+(id===initial?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>';
 }
 const planned=['grade','plan','amend','next','retry'];
+// An active placement is a suggestion for the first plan. Only a formal
+// handover can switch a confirmed track, even if the card has been moved.
+export function planIntent(r,config,intent={}){
+  let track=r.confirmedTrack||intent.track;
+  if(!track){
+    const row=cardFlow(r.p,config);
+    if(row.manual)track={base:'foundation',algo:'algorithm'}[row.node];
+  }
+  return {...intent,track,fromIntake:r.main==='grade'};
+}
 function content(api,action,r,intent={}){
   const {p,info}=r,m=p.pipeline||{},s=p.scheduleStage||{},today=todayDate();
   const reviewer=reviewerOf(m);
@@ -65,8 +75,9 @@ function content(api,action,r,intent={}){
     const entry=(plans.broken?hint('原计划已移除，请重新关联。'):'')+switcher+caseFields;
     if(grade)return entry;
     const fixedTrack=r.confirmedTrack||(r.phase==='research'&&m.track)||'';
+    const preferred=intent.track||(action!=='plan'||r.draft||m.track?r.track:'');
     const route=fixedTrack?'<input name="track" type="hidden" value="'+esc(fixedTrack)+'">':
-      select('track','研发路径',tracks,intent.track||r.track);
+      select('track','研发路径',preferred?tracks:{'':empty,...tracks},preferred);
     const newStart=r.phase==='inbox'&&!r.draft&&!p.researchCycle?.startDate;
     const algo=!m.algorithmStart?'<div data-algo>'+
       (newStart?'<details class="pl-switch"><summary>算法与总研发起始日不同</summary>':'')+
@@ -113,7 +124,7 @@ function content(api,action,r,intent={}){
     case 'receive':return hint(m.algorithmOwner+' → '+m.contact+'　·　'+m.finding)+
       (validWorkLink(m.kit)?'<a class="pl-kit" href="'+esc(m.kit)+'" target="_blank" rel="noreferrer noopener">核对交接材料 ↗</a>':'')+person('newOwner','工程接手人',m.contact)+text('receipt','交接记录或工作项链接','','https://…')+links('receipt')+note('note','确认接手的依据')+tick('confirmed','工程方已明确签收，确认后落地侧结项，转入待排期');
     case 'missing':return note('note','缺件清单、补件人和期限');
-    case 'retest':return grid(person('reviewer',m.standard&&m.finding&&m.evidence?'验收人':'验收人（可后补）',reviewer),person('owner','研发负责人',m.algorithmOwner||r.lead))+note('note','复现偏差与补验要求')+hint('结论存疑时退回验收分流。存量项目缺少验收约定的，先补齐计划。');
+    case 'retest':return grid(person('reviewer',m.standard&&m.finding&&m.evidence?'验收人':'验收人（可后补）',reviewer),person('owner','研发负责人',m.owner||m.algorithmOwner||r.lead))+note('note','复现偏差与补验要求')+hint('结论存疑时退回验收分流。存量项目缺少验收约定的，先补齐计划。');
     case 'schedule':case 'reschedule':{
       const ahead=waitingBefore(api.getState().projects,p);
       return grid(priority(),person('newOwner','工程负责人',r.lead))+text('work','工程工作项链接',s.id==='handoff'?info.work:s.link,'https://…')+links('work')+day('startDate','开工日',s.startDate||(!m.received?info.startDate:''))+
@@ -226,7 +237,7 @@ function setupFields(root,state,api,r,action){
     const path=form.querySelector('.pl-path');
     if(path){
       const {action}=path.dataset;
-      const dest={withdraw:'立项定级',plan:el('track')?.value==='foundation'?'基模研发':'算法研发',next:'确认研发计划',retry:'确认研发计划',grade:level?mapLabels[level.toLowerCase()]:'确定优先级',
+      const dest={withdraw:'立项定级',plan:tracks[el('track')?.value]||'选择研发路径',next:'确认研发计划',retry:'确认研发计划',grade:level?mapLabels[level.toLowerCase()]:'确定优先级',
         submit:'验收分流',publish:'验收分流',freeze:'冻结',back:'基模研发',scene:'算法研发',prepare:'待工程接手',missing:'算法交付',retest:'验收分流',
         receive:'工程确认接手 · 待排期',pending:'待定',schedule:'工程中',cancel:'待排期',requeue:'待排期',stop:'已结束',ship:'已结束',
         verify:el('decision')?.selectedOptions[0]?.textContent.split(' → ').pop(),long:'长期跟踪'};
@@ -291,10 +302,11 @@ export function createPipelineEditor(api){
     const action=!pid?'register':wanted||r.main;
     if(intent.then&&!((action==='plan'&&intent.then==='submit')||(action==='record'&&intent.then==='prepare')))return;
     if(action==='archive')return api.openProject(pid);
+    if(action==='plan')intent=planIntent(r,state.scheduleStages,intent);
     const creating=['register','split','extend'].includes(action);
     const signature=(board,item)=>JSON.stringify([board.scheduleStages,item]);
     const before=signature(state,p);
-    const title=intent.then?intent.label:action==='plan'?'确认开研':r.main===action&&action!=='prepare'?r.action:actionNames[action];
+    const title=intent.then?intent.label:action==='plan'?(intent.fromIntake?launchLabel:'确认开研'):r.main===action&&action!=='prepare'?r.action:actionNames[action];
     const heading=pid?'<div class="pl-source">'+esc(p.name)+'</div><div class="pl-path" data-current="'+esc(mapLabels[r.node])+'" data-action="'+action+'" data-then="'+esc(intent.then)+'"></div>':'';
     const previous=p.scheduleDraft;
     const history=previous?[previous.note,previous.reason,previous.link].filter(Boolean).join(' · '):'';
@@ -361,9 +373,9 @@ export function createPipelineEditor(api){
         form.querySelector('[data-change-card]')?.click();
         for(const key of ['planId',...Object.keys(prefill).filter(k=>k!=='planId')]){
           const control=form.querySelector('[name="'+key+'"]');
-          if(!control||control.type==='hidden'||prefill[key]===undefined||key==='planId'&&!prefill[key])continue;
+          if(!control||control.type==='hidden'||prefill[key]===undefined)continue;
           if(control.type==='checkbox')control.checked=prefill[key]===true;
-          else control.value=String(prefill[key]);
+          else control.value=key==='planId'&&prefill[key]==='@new'?'':String(prefill[key]);
           control.dispatchEvent(new Event('change',{bubbles:true}));
         }
       }

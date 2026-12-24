@@ -2,7 +2,7 @@ import {deliveryState,isDeliveryDate,todayDate} from './delivery-model.js';
 import {projectLifecycle} from './project-lifecycle.js';
 import {cardFlow as inspect} from './card-flow.js';
 import {laneNames,groupOf,pipelinePriority,pipelineSort} from './pipeline-model.js';
-import {stageNames,stageKey,transferred} from './schedule-stages.js';
+import {stageNames,stageKey,transferred,validWorkLink} from './schedule-stages.js';
 import {displayPriority} from './presentation.js';
 
 export function addDays(day,amount) {
@@ -39,9 +39,12 @@ export function calendarForRows(cards,today,config) {
       ?{kind:'start',label:'工程开工',date:stage.startDate,owner:people(stage.owners)}:null;
     const base={id:project.id,name:project.name||'未命名项目',priority:pipelinePriority(r)||displayPriority(project),
       owner:people(project.assignees)||project.assignee?.name||''};
-    // After handoff only the engineering start belongs on the calendar.
+    // A signed project stays in the undated queue until engineering sets a start.
+    // Never pull completed research events back into that queue.
     if(!active&&!r.manual){
-      if(start)rows.push({...base,stage:names[stageKey(project)]||names.engineering,stageOwner:'',events:[start]});
+      if(start)rows.push({...base,stage:names[stageKey(project)]||names.engineering,stageOwner:project.pipeline?.received?start.owner:'',events:[start]});
+      else if(stage?.id==='handoff'&&validWorkLink(stage.link))
+        rows.push({...base,stage:names.handoff,stageOwner:people(stage.owners),events:[]});
       continue;
     }
     const nodes=project.flow?.nodes||[];

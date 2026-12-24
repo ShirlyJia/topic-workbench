@@ -1,11 +1,18 @@
 import {icon} from './schedule-icons.js';
 import {esc} from './stage-settings.js';
-import {mapMarkup,mapRoutes} from './pipeline-map.js';
-import {nodeName as label,inScope as inNode} from './schedule-scope.js';
+import {diagramMarkup,mapRoutes,nodeDetail} from './pipeline-map.js';
+import {nodeName as label,inScope as inNode,columnKey} from './schedule-scope.js';
 import {pipelineSort} from './pipeline-model.js';
 
-const groups={inbox:['entry'],verify:['choose','exception','explore'],engineering:['handoff','engineering']};
-const nodeSet=id=>id==='unassigned'?['plan-rd']:groups[id.slice(6)]||[id];
+const overviewKeys={entry:'group-inbox',choose:'group-verify',engineering:'group-engineering','plan-rd':'unassigned'};
+const displayKey=key=>Object.keys(overviewKeys).find(k=>overviewKeys[k]===key)||key;
+export function diagramKey(route,key){
+  return route==='all'&&Object.hasOwn(overviewKeys,key)?overviewKeys[key]:key;
+}
+export function inRoute(row,route){
+  const columns=mapRoutes[route].columns;
+  return !columns||columns.includes(columnKey(row));
+}
 function panelTitle(name,n,extra=''){
   return `<div class="pl-panel-title"><strong>${esc(name)}</strong><span>${n}</span>${extra}</div>`;
 }
@@ -14,15 +21,10 @@ export function createScheduleMap(root,scope,redraw){
   let zoom=1,fit=false,route='all',pendingFocus=false;
   let saved=null;
   function locateRoute(paper){
-    const svg=paper.firstElementChild, vb=svg.viewBox.baseVal;
-    const [x,y,w,h]=mapRoutes[route].frame;
-    const scale=svg.clientWidth/vb.width;
-    const startAtHandoff=route==='engine'&&paper.clientWidth<svg.clientWidth*.65;
-    paper.scrollTo({left:startAtHandoff?0:(x+w/2-vb.x)*scale-paper.clientWidth/2,
-      top:route==='all'?0:(y+h/2-vb.y)*scale-paper.clientHeight/2});
+    paper.scrollTo({left:0,top:0});
   }
   function centerNode(paper){
-    const el=paper.querySelector('[data-pl-node="'+nodeSet(scope.node)[0]+'"]');
+    const el=paper.querySelector('[data-pl-node="'+displayKey(scope.node)+'"]');
     if(!el)return locateRoute(paper);
     const a=paper.getBoundingClientRect(),b=el.getBoundingClientRect();
     paper.scrollBy({left:b.x+b.width/2-a.x-a.width/2,top:b.y+b.height/2-a.y-a.height/2});
@@ -30,6 +32,10 @@ export function createScheduleMap(root,scope,redraw){
   const resize=typeof ResizeObserver==='undefined'?null:new ResizeObserver(entries=>{
     for(const {target} of entries){
       if(!target.isConnected||!target.clientWidth||!target.clientHeight)continue;
+      if(target.dataset.compact!==String(target.clientWidth<654)){
+        redraw();
+        continue;
+      }
       if(target.dataset.restoring)delete target.dataset.restoring;
       else if(scope.node)centerNode(target);
       else locateRoute(target);
@@ -42,9 +48,11 @@ export function createScheduleMap(root,scope,redraw){
     pendingFocus=true;
   }
   function select(key){
-    const primary={'group-inbox':'rank','unassigned':'foundation','group-verify':'routes','group-engineering':'engine'};
-    const name=primary[key]||Object.keys(mapRoutes).find(k=>mapRoutes[k].nodes?.includes(key));
-    if(name&&route!=='all'&&route!==name){route=name;zoom=1;fit=false}
+    const target=displayKey(key);
+    if(key&&!mapRoutes[route].nodes.includes(target)&&!(route==='all'&&key==='unassigned')){
+      const match=Object.keys(mapRoutes).find(k=>mapRoutes[k].nodes.includes(target));
+      if(match){route=match;zoom=1;fit=false}
+    }
     scope.node=key;pendingFocus=true;saved=null;
   }
   function leave(){
@@ -68,20 +76,21 @@ export function createScheduleMap(root,scope,redraw){
   function paint(body,common,cards,menu,noMatch){
     const {node}=scope;
     const activeRoute=mapRoutes[route];
-    const sorted=common.filter(r=>node?inNode(r,node):!activeRoute.nodes||activeRoute.nodes.some(k=>inNode(r,k)));
+    const sorted=common.filter(r=>node?inNode(r,node):inRoute(r,route));
+    const unassigned=route==='all'&&(node==='unassigned'||common.some(r=>columnKey(r)==='research'));
     sorted.sort(pipelineSort);
     if(!body.querySelector('.pl-map')){
       resize?.disconnect();
       body.innerHTML=`<div class="pl-map">
         <div class="pl-diagram">
           <div class="pl-map-bar">
-           <div class="pl-route-switch" role="group" aria-label="突出显示路线">${Object.entries(mapRoutes).map(([key,part])=>
+           <div class="pl-route-switch" role="group" aria-label="流程分图">${Object.entries(mapRoutes).map(([key,part])=>
              `<button type="button" data-pl-route="${key}" aria-pressed="${route===key}">${part.title}</button>`).join('')}</div>
            <div class="pl-map-zoom">
            <button type="button" aria-label="缩小" data-pl-zoom="out">${icon('minus')}</button>
-           <button type="button" aria-label="适合宽度" title="适合宽度" data-pl-zoom="fit">${icon('fit')}</button>
+           <button type="button" aria-label="适合窗口" title="适合窗口" data-pl-zoom="fit">${icon('fit')}</button>
            <button type="button" aria-label="放大" data-pl-zoom="in">${icon('add')}</button></div></div>
-          <div class="pl-paper">${mapMarkup}</div>
+          <div class="pl-paper"></div>
         </div><aside class="pl-map-side"></aside></div>${menu}`;
     }
     const paper=body.querySelector('.pl-paper');
@@ -89,18 +98,23 @@ export function createScheduleMap(root,scope,redraw){
       resize?.observe(paper);
       if(saved)paper.dataset.restoring='1';
     }
-    const changedRoute=paper.dataset.route!==route;
+    const compact=paper.clientWidth<654;
+    const changedRoute=paper.dataset.route!==route||paper.dataset.extra!==String(unassigned)||paper.dataset.compact!==String(compact);
     if(changedRoute){
       body.querySelectorAll('[data-pl-route]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.plRoute===route)));
       paper.dataset.route=route;
-      paper.style.setProperty('--route-width',(100*paper.firstElementChild.viewBox.baseVal.width/activeRoute.frame[3])+'cqh');
-      paper.querySelectorAll('.item').forEach(item=>item.classList.toggle('pl-muted-route',route!=='all'&&!item.classList.contains(route)));
+      paper.dataset.extra=String(unassigned);
+      paper.dataset.compact=String(compact);
+      paper.innerHTML=diagramMarkup(route,unassigned,compact);
+      const vb=paper.firstElementChild.viewBox.baseVal;
+      paper.style.setProperty('--fit-height',100*vb.width/vb.height+'cqh');
     }
     paper.firstElementChild.classList.toggle('pl-fit',fit);
     paper.style.setProperty('--diagram-zoom',zoom);
     paper.querySelectorAll('[data-pl-node]').forEach(el=>{
-      const key=el.dataset.plNode,n=common.filter(r=>inNode(r,key)).length;
-      el.setAttribute('aria-pressed',String(nodeSet(node).includes(key)));
+      const key=diagramKey(route,el.dataset.plNode),n=common.filter(r=>inNode(r,key)).length;
+      el.dataset.focusKey=key;
+      el.setAttribute('aria-pressed',String(!!node&&displayKey(node)===displayKey(key)));
       el.setAttribute('aria-label',label(key)+' · '+n+' 项');
       el.querySelector('.pl-count text').textContent=n>99?'99+':n;
       el.classList.toggle('pl-zero',n===0);
@@ -108,7 +122,8 @@ export function createScheduleMap(root,scope,redraw){
 
     const side=body.querySelector('.pl-map-side'),list=side.querySelector('.pl-results');
     const oldTop=list?.scrollTop||0,oldLeft=list?.scrollLeft||0;
-    side.innerHTML=`<div class="pl-panel-head">${panelTitle(node?label(node):route==='all'?'全部项目':activeRoute.title,sorted.length,node?`<button type="button" data-pl-reset aria-label="取消节点选择">${icon('close')}</button>`:'')}</div>
+    const detail=nodeDetail(displayKey(node));
+    side.innerHTML=`<div class="pl-panel-head">${panelTitle(node?label(node):route==='all'?'全部项目':activeRoute.title,sorted.length,node?`<button type="button" data-pl-reset aria-label="取消节点选择">${icon('close')}</button>`:'')}${detail?`<p>${esc(detail)}</p>`:''}</div>
       <div class="pl-results">${cards(sorted)||noMatch}</div>`;
     const results=side.querySelector('.pl-results');
     if(saved){
@@ -122,5 +137,15 @@ export function createScheduleMap(root,scope,redraw){
     }
     pendingFocus=false;
   }
-  return {paint,leave,handle,select,reset:()=>useRoute('all')};
+  function follow(row,zone){
+    if(['p0','p1','p2','watch'].includes(zone))return select(zone);
+    // A finished engineering project belongs with completed work, even if it has a receipt.
+    const target=row.lane==='ended'?'done':row.node;
+    if(route==='all'){
+      const id=columnKey(row);
+      const key={inbox:'entry',verify:'choose',frozen:'pause',ended:'done',research:'plan-rd'}[id]||id;
+      select(diagramKey(route,key));
+    }else select(target);
+  }
+  return {paint,leave,handle,select,follow,reset:()=>useRoute('all')};
 }

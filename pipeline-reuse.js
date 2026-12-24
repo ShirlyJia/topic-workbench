@@ -63,7 +63,12 @@ export function currentPlans(p,today=todayDate()){
     (n.focus||meaningful(n.title)||n.owner||n.estimatedDate||n.targetDate||n.note)&&
     deliveryState(p,n,{today}).kind!=='delivered');
   const focus=open.filter(n=>n.focus);
-  const chosen=linked||(!broken&&(focus.length===1?focus[0]:open.length===1?open[0]:null))||null;
+  const candidate=focus.length===1?focus[0]:open.length===1?open[0]:null;
+  // A spare plan, even a sole focused one, is not evidence it is for this
+  // retry. Let the operator explicitly reuse it or create a separate plan.
+  const round=m.step==='next'&&m.round&&explicitRound(candidate?.title,candidate?.note);
+  const requiresChoice=m.step==='retry'||(round&&+round!==+m.round+1);
+  const chosen=linked||(!broken&&!requiresChoice&&candidate)||null;
   return {linked,broken,open,chosen,choose:!chosen&&open.length>0};
 }
 
@@ -103,12 +108,18 @@ export function planDefaults(r,action,plan=r.plan){
   const fresh=['next','retry'].includes(action);
   const linked=!!plan&&plan.id===m.planId;
   const goal=linked?info.expect:meaningful(plan?.title)||(!fresh?meaningful(info.current?.title):'');
-  const round=action==='next'&&m.round?String(+m.round+1):m.round||explicitRound(plan?.title,plan?.note,
+  const plannedRound=explicitRound(plan?.title,plan?.note,
     !fresh&&(!plan||plan.title===info.current?.title)?info.current?.title:'',
     !fresh&&!plan?p.scheduleDraft?.note:'');
+  let round=m.round||plannedRound;
+  if(action==='next'&&m.round){
+    round=plannedRound||String(+m.round+1);
+    if(+round<=+m.round)round='';
+  }
   const fromFlow=!fresh&&!plan&&!info.plans.broken&&isDeliveryDate(info.current?.estimatedDate);
   return {
-    owner:linked?info.lead:(!fresh&&info.role)||singleOwner(plan)||info.fallback||m.owner||'',
+    owner:linked||action==='retry'&&m.ownerSource==='role'?info.lead:
+      (!fresh&&info.role)||singleOwner(plan)||info.fallback||m.owner||'',
     ddl:plan?.estimatedDate||(fromFlow?info.current.estimatedDate:''),
     expect:action==='retry'&&info.expect?info.expect:goal,
     round,fromFlow
