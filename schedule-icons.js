@@ -1,0 +1,26 @@
+const icons={
+  inbox:'M2.5 11l3-7h9l3 7v5h-15zM3 11h4l1.5 2h3l1.5-2h4',
+  base:'M2 6l8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4',
+  algo:'M3 3h5v5H3zM12 12h5v5h-5zM8 5.5h4q2.5 0 2.5 2.5v4M5.5 8v4q0 2.5 2.5 2.5h4',
+  research:'M7 2h6M8 2v6l-5 8q-.6 1.5 1 1.5h12q1.6 0 1-1.5l-5-8V2M6 12h8',
+  verify:'M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0M6.5 10l2.4 2.5 4.8-5',
+  package:'M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8M6.5 4l7 4',
+  accept:'M10 2v9M6 7l4 4 4-4M3 11v5q0 1 1 1h12q1 0 1-1v-5',
+  engineering:'M7 5l-5 5 5 5M13 5l5 5-5 5M11 3l-2 14',
+  board:'M3 4h14v12H3zM8 4v12m4-12v12',
+  map:'M2 2h6v5H2zM12 13h6v5h-6zM5 7v8.5h7M8 4.5h7V13M12 10l3 3 3-3',
+  calendar:'M3 5h14v12H3zM3 9h14M7 3v4m6-4v4',
+  long:'M10 2a8 8 0 1 1-8 8 8 8 0 0 1 8-8M10 5v5l3 2',
+  frozen:'M10 1v18M2 5l16 10M2 15L18 5M7 3l3 3 3-3M7 17l3-3 3 3M2 9l4-1-1-4M18 11l-4 1 1 4M2 11l4 1-1 4M18 9l-4-1 1-4',
+  ended:'M7 10l2.5 2.5 4-5M2 10a8 8 0 1 0 16 0 8 8 0 1 0-16 0',
+  prev:'M17 10H3m5-5-5 5 5 5',
+  next:'M3 10h13m-5-5 5 5-5 5',
+  more:'M4 9.7a.5.5 0 1 0 .01 0M10 9.7a.5.5 0 1 0 .01 0M16 9.7a.5.5 0 1 0 .01 0',
+  person:'M6.6 6.5a3.4 3.4 0 1 0 6.8 0 3.4 3.4 0 1 0-6.8 0M3 17c0-7 14-7 14 0',
+  add:'M10 3v14M3 10h14', close:'M5 5l10 10M5 15 15 5',
+  minus:'M4 10h12', up:'M5 15 15 5M5 5h10v10',
+  alert:'M10 6v5M10 14v.3M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+  fit:'M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5',
+  link:'M5 7v6m0 0 10-6M3 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M3 15a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0'
+};
+export const icon=(name,size=15)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`;

@@ -1994,7 +1994,7 @@ async function loadBoard(){
   changeStage=createPipelineEditor({showUndo:detailUndo,openProject:openDetail,newProject:newProjectRecord,insertProject,showResult:p=>setDetailSectionHidden(p,'result',false),
     getState:()=>state,editor,update:mutate,field,area,flush:flushInline,canMaintain,actor:stageActor,notify:toast,lookup:offlineBoard()?null:searchMembers});
   $('detailBody').addEventListener('click',e=>{const edit=e.target.closest('[data-stage-edit]');if(edit)changeStage(edit.dataset.stageEdit);});
-  workbench=createWorkbenchViews({getState:()=>state,newCard:()=>{if(canMaintain()&&flushInline())projectEditor()},update:mutate,changeStage,flush:flushInline,reopen:reopenProject,showPhotos:offlineBoard()?null:showMemberPhotos,openProject:openDetail,priorityControl,canMaintain,navigate,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});projectList=createProjectList({root:$('mobileList'),getData:()=>state,cardElement,openProject:openDetail,matches,beforeChange:flushInline,onFilterChange:()=>{renderTags();applyFilter();renderSelection();},key:storageKey('topic-workbench-list-view-v1'),notify:toast});bindEvents();
+  workbench=createWorkbenchViews({getState:()=>state,editDelivery:deliveryController.edit,newCard:()=>{if(canMaintain()&&flushInline())projectEditor()},update:mutate,changeStage,flush:flushInline,reopen:reopenProject,showPhotos:offlineBoard()?null:showMemberPhotos,openProject:openDetail,priorityControl,canMaintain,navigate,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});projectList=createProjectList({root:$('mobileList'),getData:()=>state,cardElement,openProject:openDetail,matches,beforeChange:flushInline,onFilterChange:()=>{renderTags();applyFilter();renderSelection();},key:storageKey('topic-workbench-list-view-v1'),notify:toast});bindEvents();
   const compact=matchMedia('(min-width:761px) and (max-width:1100px)').matches;if(compact)document.body.classList.add('sidebar-collapsed');
   renderAll();setDisplay(initialBoardView);save(loaded.fromStorage&&!loaded.data.frameBoardSyncVersion&&data.quickBoards.some(board=>board.sourceFrameId),{publish:false});
   if (canMaintain()) localStorage.setItem(storageKey('topic-workbench-active-key'),dataKey);
@@ -2046,6 +2046,8 @@ async function loadBoard(){
     });
   }
   if (!viewingArchive&&!offline) watchWorkspace('board',()=>release.revision,next=>{
+    // A full response for the revision already displayed must not reset editors or undo.
+    if (next.revision===release.revision) return;
     if (cloudSync && (needsDraftReview||dirty||document.querySelector(pendingInputs)||!cloudSync.acceptRemote({...next,data:normalizeBoard(next.data)}))) return;
     storage.clearUndo();
     release=asRelease(next);

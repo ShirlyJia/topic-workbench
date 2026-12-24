@@ -25,10 +25,14 @@ const byProject=(a,b)=>pipelineSort(sortKey(a),sortKey(b));
 // The board can have many placements for one project. Read project records only.
 // Dates never move a project forward. Only the delivery model can mark a plan late.
 export function projectSchedule(projects,today=todayDate(),config) {
+  return calendarForRows(projects.map(p=>inspect(p,config,today)),today,config);
+}
+
+export function calendarForRows(cards,today,config) {
   const rows=[],names=stageNames(config);
-  for(const project of projects) {
+  for(const r of cards) {
+    const project=r.p;
     const active=projectLifecycle(project)==='active';
-    const r=inspect(project,config,today);
     if(r.manual?['frozen','ended'].includes(r.lane):!active&&!transferred(project))continue;
     const stage=project.scheduleStage;
     const start=['scheduled','engineering'].includes(stage?.id)&&isDeliveryDate(stage.startDate)

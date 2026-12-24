@@ -1,10 +1,12 @@
-import {createStageBoard,icon} from './stage-board.js';
+import {esc} from './stage-settings.js';
+import {icon} from './schedule-icons.js';
+import {searchProjects,hasFilter} from './schedule-scope.js';
+import {createStageBoard} from './stage-board.js';
 import {cardFlow} from './card-flow.js';
 import {pipelinePriority} from './pipeline-model.js';
-import {projectSchedule,matchProjects,monthCells,selectPeriod,addDays} from './schedule-model.js';
+import {calendarForRows,monthCells,selectPeriod,addDays} from './schedule-model.js';
 import {todayDate} from './delivery-model.js';
 
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const weekdays='日一二三四五六';
 const monthLabel=ym=>ym.slice(0,4)+' 年 '+Number(ym.slice(5))+' 月';
 const md=date=>Number(date.slice(5,7))+' 月 '+Number(date.slice(8))+' 日';
@@ -63,58 +65,113 @@ function listMarkup(rows,period,today){
     `<div class="sc-empty">${!rows.length?'没有匹配的项目':label?label+' 没有安排':period==='week'?'近 7 天没有安排':'所有项目都已排期'}<button type="button" data-sc="reset">查看全部项目</button></div>`}`;
 }
 
-// Persist just the view state during edits and incoming board refreshes.
+// One search and one owner selection across the board, diagram and calendar.
 export function createScheduleView(root,api){
   const {getState,flush,afterRender}=api;
-  const board=createStageBoard(root,{...api,redraw:paint,showMode:next=>{mode=next;root.replaceChildren();render()}});
-  let mode='board';
-  let period='all',query='',month='',lastDay='',projects=[];
+  const scope={query:'',owner:'',view:'all',node:''};
+  const board=createStageBoard(root,{...api,redraw:paint},scope);
+  let mode='board',period='all',month='',lastDay='',projects=[],calendar=[];
+  let calendarScroll=0,ownerKey='',returnTo=null;
   const active=()=>getState()?.display==='schedule';
+  function switchMode(next){
+    if(mode===next||!flush())return;
+    if(mode==='calendar')calendarScroll=root.scrollTop;
+    else board.leave();
+    mode=next;
+    root.replaceChildren();
+    render();
+    root.scrollTop=mode==='calendar'?calendarScroll:0;
+    root.querySelector('[data-mode="'+mode+'"]')?.focus({preventScroll:true});
+  }
   function paint(){
-    if(mode!=='calendar'){
-      board.paint(query,projects,lastDay,mode);
-      afterRender?.();
-      return;
-    }
-    const rows=matchProjects(projects,query);
-    root.querySelector('.sc-dates').innerHTML=monthMarkup(rows,month,period,lastDay);
-    root.querySelector('.sc-list').innerHTML=listMarkup(rows,period,lastDay);
+    const common=searchProjects(projects,scope,calendar);
+    const clear=root.querySelector('[data-sc-clear]');
+    clear.hidden=!hasFilter(scope);
+    if(mode==='calendar'){
+      const ids=new Set(common.map(row=>row.p.id));
+      const rows=calendar.filter(r=>ids.has(r.id));
+      root.querySelector('.sc-dates').innerHTML=monthMarkup(rows,month,period,lastDay);
+      root.querySelector('.sc-list').innerHTML=listMarkup(rows,period,lastDay);
+    }else board.paint(common,lastDay,mode,projects.length);
     afterRender?.();
+    if(returnTo&&!getState().detail){
+      root.querySelector(returnTo)?.focus({preventScroll:true});
+      returnTo=null;
+    }
   }
   function render(){
     const day=todayDate();
     if(!month||(lastDay!==day&&period==='all'))month=day.slice(0,7);
     lastDay=day;
-    const state=getState();
-    projects=mode==='calendar'?projectSchedule(state.projects,day,state.scheduleStages):
-      state.projects.map(p=>cardFlow(p,state.scheduleStages,day));
-    if(!root.querySelector('.schedule-page')){
+    const state=getState(),edit=api.canMaintain();
+    projects=state.projects.map(p=>cardFlow(p,state.scheduleStages,day));
+    calendar=calendarForRows(projects,day,state.scheduleStages);
+    const page=root.querySelector('.schedule-page');
+    if(!page||Boolean(page.querySelector('[data-pl-new]'))!==edit){
       root.innerHTML=`<section class="schedule-page ${mode!=='calendar'?'is-stages':''}" aria-label="项目日程">
         <div class="sc-tools">
           <div class="sc-modes" role="group" aria-label="日程视图">${[['board','项目看板'],['map','流程图'],['calendar','日历']].map(([id,label])=>`<button type="button" data-mode="${id}" aria-pressed="${id===mode}">${icon(id)}${label}</button>`).join('')}</div>
-          <label class="sc-search"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg><input type="search" aria-label="搜索项目、节点或负责人" placeholder="搜索项目、节点或负责人" value="${esc(query)}"></label>
+          <div class="sc-search"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg><input type="search" aria-label="搜索项目、节点或负责人" placeholder="搜索项目、节点、负责人" value="${esc(scope.query)}"><button type="button" data-sc-clear aria-label="清除搜索和负责人筛选" title="清除全部筛选" hidden>${icon('close')}</button></div>
+          <select data-pl-owner aria-label="筛选负责人"></select>
           <a class="sc-chat" target="_blank" rel="noopener noreferrer" href="${chat}" title="在飞书私聊小研，告诉它要记的事情和时间">找小研记一条 <span aria-hidden="true">↗</span></a>
-          ${mode!=='calendar'?'<div class="pl-tools"></div>':''}
+          ${edit?`<button type="button" data-pl-new>${icon('add',16)}新建卡片</button>`: ''}
         </div>
         ${mode!=='calendar'?'<div class="sb-body"></div>':'<div class="sc-body"><aside class="sc-dates"></aside><div class="sc-list"></div></div>'}
       </section>`;
       root.scrollTop=0;
+      ownerKey='';
     }
+    const names=[...new Set(projects.flatMap(r=>r.people))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
+    if(!names.includes(scope.owner))scope.owner='';
+    const picker=root.querySelector('[data-pl-owner]');
+    const key=JSON.stringify(names);
+    if(key!==ownerKey){
+      picker.replaceChildren(new Option('全部负责人',''),...names.map(name=>new Option(name,name)));
+      ownerKey=key;
+    }
+    picker.value=scope.owner;
     paint();
   }
-  root.addEventListener('input',event=>{
-    if(!active()||!event.target.matches('.sc-search input'))return;
-    query=event.target.value;paint();
-    const pane=root.querySelector('.sb-scroll');if(pane){pane.scrollTop=0;if(!query)pane.scrollLeft=0;}
+  function filter(query,owner,globalSearch=true){
+    scope.query=query;scope.owner=owner;
+    const input=root.querySelector('.sc-search input');
+    if(input.value!==query)input.value=query;
+    root.querySelector('[data-pl-owner]').value=owner;
+    if(globalSearch)board.resetFilters();
+    else board.scrollToStart();
+    calendarScroll=0;
+    root.scrollTop=0;
+    paint();
+  }
+  root.addEventListener('input',e=>{
+    if(active()&&e.target.matches('.sc-search input'))filter(e.target.value,scope.owner);
+  });
+  root.addEventListener('change',e=>{
+    if(active()&&e.target.matches('[data-pl-owner]'))filter(scope.query,e.target.value,false);
   });
   root.addEventListener('click',event=>{
+    if(!active())return;
+    const project=event.target.closest('[data-project-open],[data-pl-field]');
+    if(project&&!getState().detail){
+      const pid=project.dataset.projectOpen||project.closest('[data-stage-card]').dataset.stageCard;
+      // Native plan-date dialogs keep their own focus, with no project drawer.
+      requestAnimationFrame(()=>{
+        if(getState().detail===pid)returnTo='[data-project-open="'+CSS.escape(pid)+'"]';
+      });
+    }
+  },true);
+  root.addEventListener('click',event=>{
+    if(!active())return;
     const tab=event.target.closest('.sc-modes [data-mode]');
-    if(tab&&active()&&flush()){
-      if(mode!==tab.dataset.mode){board.resetNode();mode=tab.dataset.mode;root.replaceChildren();render();}
+    if(tab)return switchMode(tab.dataset.mode);
+    if(event.target.closest('[data-pl-new]')&&api.canMaintain())return api.newCard();
+    if(event.target.closest('[data-sc-clear],[data-pl-clear]')){
+      filter('','');
+      root.querySelector('.sc-search input').focus({preventScroll:true});
       return;
     }
     const button=event.target.closest('[data-sc]');
-    if(!active()||!button||!flush())return;
+    if(!button||!flush())return;
     const key=button.dataset.sc;
     if(key==='next'||key==='prev'){
       month=addDays(month+'-01',key==='next'?32:-1).slice(0,7);
@@ -123,7 +180,7 @@ export function createScheduleView(root,api){
     else if(key==='month')period=month;
     else if(key==='reset'||key==='clear'||period===key){
       period='all';
-      if(key==='reset'){query='';root.querySelector('.sc-search input').value='';}
+      if(key==='reset')return filter('','');
     }else{
       period=key;
       if(key.length===10)month=key.slice(0,7);

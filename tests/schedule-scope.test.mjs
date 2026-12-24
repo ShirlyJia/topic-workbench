@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {cardFlow} from '../card-flow.js';
+import {calendarForRows,projectSchedule} from '../schedule-model.js';
+import {boardRows,searchProjects} from '../schedule-scope.js';
+import {stages} from '../schedule-stages.js';
+import {moveOnBoard} from '../board-move.js';
+
+const day='2026-12-24';
+const scope={query:'',owner:'',view:'all',node:''};
+const project=(id,priority='P2')=>({id,name:id,priority,assignees:[{name:'甲'}],planNodes:[]});
+const inspect=p=>cardFlow(p,stages,day);
+const placed=(id,phase,rank)=>{
+  const p=project(id,rank);
+  moveOnBoard(inspect(p),phase,'',day);
+  return inspect(p);
+};
+const ids=rows=>rows.map(r=>r.p.id);
+const visible=(rows,options={})=>boardRows(rows,{...scope,...options});
+const fixture=()=>['inbox','base','algo','choose','package','accept','engineering','long','pause','done'].map(key=>placed(key,key));
+
+test('默认全部和四个分组都按项目计数，跨列不产生第二份记录',()=>{
+  const rows=fixture();
+  const {columns,counts}=visible(rows);
+  assert.deepEqual(counts,{all:10,active:7,long:1,frozen:1,ended:1});
+  assert.deepEqual(ids(columns.flatMap(c=>c.items)),ids(rows));
+  for(const [view,count] of Object.entries(counts))assert.equal(visible(rows,{view}).rows.length,count);
+  const source=rows.find(r=>r.p.id==='algo');
+  moveOnBoard(source,'frozen','',day);
+  const after=visible(rows.map(r=>inspect(r.p)));
+  assert.deepEqual(after.counts,{all:10,active:6,long:1,frozen:2,ended:1});
+  assert.equal(new Set(ids(after.columns.flatMap(c=>c.items))).size,10);
+});
+
+test('全局搜索跨状态，结果紧凑且按优先级排列，选定列与负责人可叠加',()=>{
+  const cards=fixture();
+  cards.push(placed('重点','algo','P0'),placed('次要','algo','P1'));
+  const original=structuredClone(cards);
+  const search=opts=>{
+    const filter={...scope,...opts};
+    return boardRows(searchProjects(cards,filter),filter);
+  };
+  const all=search({query:'p2'});
+  assert.equal(all.columns,null);
+  assert.equal(all.rows.length,10);
+  assert.deepEqual(ids(search({query:'P2',view:'frozen'}).rows),['pause']);
+  assert.deepEqual(ids(search({node:'algo',owner:'甲'}).rows),['重点','次要','algo']);
+  assert.equal(search({owner:'乙',view:'ended'}).rows.length,0);
+  assert.equal(search({query:'重点 甲'}).rows.length,1);
+  assert.deepEqual(cards,original);
+});
+
+test('暂存、自定义研发列及继续研发有唯一归属，列标题聚焦不会遗漏',()=>{
+  const generic={...placed('未指定','base'),node:'plan-rd',confirmedTrack:''};
+  const again={...placed('继续','algo'),node:'continue',confirmedTrack:'algorithm'};
+  const rows=[generic,again,placed('基模','base'),placed('分流','choose'),placed('试用','explore'),placed('接手','handoff')];
+  const {columns}=visible(rows);
+  assert.deepEqual(ids(columns.find(c=>c.id==='research').items),['未指定']);
+  for(const c of columns)assert.deepEqual(ids(visible(rows,{node:c.key}).rows).sort(),ids(c.items).sort(),c.key);
+});
+
+test('同一份节点和计划日期可从三种视图搜到，不把后续日期替换为当前日期',()=>{
+  const p={...project('有后续日期'),flow:{currentId:'a',nodes:[
+    {id:'a',title:'设计',estimatedDate:'2027-01-01'},
+    {id:'b',title:'评估',estimatedDate:'2027-01-11'}
+  ]}};
+  const cards=[inspect(p),inspect(project('无日期'))];
+  const calendar=calendarForRows(cards,day,stages);
+  assert.deepEqual(calendar,projectSchedule(cards.map(r=>r.p),day,stages));
+  assert.deepEqual(ids(searchProjects(cards,{...scope,query:'2027-01-11'},calendar)),[p.id]);
+  assert.equal(cards[0].date,'2027-01-01');
+});

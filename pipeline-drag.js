@@ -5,6 +5,7 @@ function targetAt(root,card,x,y){
   const el=document.elementFromPoint(x,y);
   if(!el||!root.contains(el)||card.contains(el))return null;
   const target=closest(el,zones);
+  if(target?.dataset.plView==='all')return null;
   if(target?.dataset.plDrop!=='research')return target;
   // The two halves of the shared header and gutter belong to their branches.
   const {left,width}=target.getBoundingClientRect();
