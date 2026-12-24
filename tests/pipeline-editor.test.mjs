@@ -1,3 +1,4 @@
+import {confirmationFields} from '../stage-board.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {stages,placeDraft} from '../schedule-stages.js';
@@ -76,4 +77,13 @@ test('一步立项可指定研究结项，也能在转交后找回原研发负�
   const algo=save(start,'scene',{note:'验证场景',newOwner:'乙',ddl:'2026-12-31'});
   const back=quickTransfer(board(algo),read(algo),{action:'back'},{},date);
   assert.equal(back.fields.find(f=>f.key==='newOwner').picks[0][1],'上次基模 · 甲');
+});
+
+test('计划列表只提示正式开研编辑器需要填写的字段，已有日期和责任人不重复要求',()=>{
+  const p=fresh();
+  placeDraft(p,{id:'research',owners:[{name:'甲'}]},{date,config});
+  const view=()=>confirmationFields(cardFlow(p,config,date),board(p),date);
+  assert.deepEqual(view(),['算法开始日']);
+  move(p,'base');
+  assert.deepEqual(view(),['研发开始日']);
 });

@@ -1,11 +1,11 @@
 import {icon} from './schedule-icons.js';
 import {esc} from './stage-settings.js';
-import {diagramMarkup,mapRoutes,nodeDetail} from './pipeline-map.js';
+import {diagramMarkup,mapRoutes,nodeDetail,queueKeys} from './pipeline-map.js';
 import {nodeName as label,inScope as inNode,columnKey} from './schedule-scope.js';
 import {pipelineSort} from './pipeline-model.js';
 
-const overviewKeys={entry:'group-inbox',choose:'group-verify',engineering:'group-engineering','plan-rd':'unassigned'};
-const displayKey=key=>Object.keys(overviewKeys).find(k=>overviewKeys[k]===key)||key;
+const overviewKeys={entry:'group-inbox',choose:'group-verify',engineering:'group-engineering'};
+const displayKey=key=>key==='unassigned'?'plan-rd':Object.keys(overviewKeys).find(k=>overviewKeys[k]===key)||key;
 export function diagramKey(route,key){
   return route==='all'&&Object.hasOwn(overviewKeys,key)?overviewKeys[key]:key;
 }
@@ -49,7 +49,7 @@ export function createScheduleMap(root,scope,redraw){
   }
   function select(key){
     const target=displayKey(key);
-    if(key&&!mapRoutes[route].nodes.includes(target)&&!(route==='all'&&key==='unassigned')){
+    if(key&&!mapRoutes[route].nodes.includes(target)){
       const match=Object.keys(mapRoutes).find(k=>mapRoutes[k].nodes.includes(target));
       if(match){route=match;zoom=1;fit=false}
     }
@@ -77,7 +77,6 @@ export function createScheduleMap(root,scope,redraw){
     const {node}=scope;
     const activeRoute=mapRoutes[route];
     const sorted=common.filter(r=>node?inNode(r,node):inRoute(r,route));
-    const unassigned=route==='all'&&(node==='unassigned'||common.some(r=>columnKey(r)==='research'));
     sorted.sort(pipelineSort);
     if(!body.querySelector('.pl-map')){
       resize?.disconnect();
@@ -99,13 +98,12 @@ export function createScheduleMap(root,scope,redraw){
       if(saved)paper.dataset.restoring='1';
     }
     const compact=paper.clientWidth<654;
-    const changedRoute=paper.dataset.route!==route||paper.dataset.extra!==String(unassigned)||paper.dataset.compact!==String(compact);
+    const changedRoute=paper.dataset.route!==route||paper.dataset.compact!==String(compact);
     if(changedRoute){
       body.querySelectorAll('[data-pl-route]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.plRoute===route)));
       paper.dataset.route=route;
-      paper.dataset.extra=String(unassigned);
       paper.dataset.compact=String(compact);
-      paper.innerHTML=diagramMarkup(route,unassigned,compact);
+      paper.innerHTML=diagramMarkup(route,compact);
       const vb=paper.firstElementChild.viewBox.baseVal;
       paper.style.setProperty('--fit-height',100*vb.width/vb.height+'cqh');
     }
@@ -114,17 +112,30 @@ export function createScheduleMap(root,scope,redraw){
     paper.querySelectorAll('[data-pl-node]').forEach(el=>{
       const key=diagramKey(route,el.dataset.plNode),n=common.filter(r=>inNode(r,key)).length;
       el.dataset.focusKey=key;
-      el.setAttribute('aria-pressed',String(!!node&&displayKey(node)===displayKey(key)));
-      el.setAttribute('aria-label',label(key)+' · '+n+' 项');
+      el.setAttribute('aria-pressed',String(!!node&&node!=='unassigned'&&displayKey(node)===displayKey(key)));
+      el.setAttribute('aria-label',label(key)+' · '+(key==='plan-rd'?'待确认 ':'')+n+' 项');
       el.querySelector('.pl-count text').textContent=n>99?'99+':n;
       el.classList.toggle('pl-zero',n===0);
     });
 
     const side=body.querySelector('.pl-map-side'),list=side.querySelector('.pl-results');
     const oldTop=list?.scrollTop||0,oldLeft=list?.scrollLeft||0;
-    const detail=nodeDetail(displayKey(node));
-    side.innerHTML=`<div class="pl-panel-head">${panelTitle(node?label(node):route==='all'?'全部项目':activeRoute.title,sorted.length,node?`<button type="button" data-pl-reset aria-label="取消节点选择">${icon('close')}</button>`:'')}${detail?`<p>${esc(detail)}</p>`:''}</div>
-      <div class="pl-results">${cards(sorted)||noMatch}</div>`;
+    const detail=node==='unassigned'?'确认原卡的研发方向与计划。':nodeDetail(displayKey(node));
+    const secondary=queueKeys.includes(node);
+    const help=node==='watch'?(menu?'拖入卡片或从卡片菜单加入跟踪，保留原阶段。':'需要跟进的项目会显示在这里。'):
+      node==='plan-rd'?'沿用原卡信息，确认后从待办移出。':'';
+    const empty=secondary&&!(scope.owner||scope.query)?
+      `<div class="pm-empty">${icon(node==='watch'?'watch':'plan',26)}
+        <strong>${node==='watch'?'暂无待跟踪项目':'没有待确认的计划'}</strong>
+        <span>${help}</span></div>`:noMatch;
+    const split=node==='plan-rd'?['base','algo','research','inbox'].map((k,i)=>{
+      const n=sorted.filter(r=>columnKey(r)===k).length;
+      return n?['基模','算法','待定方向','立项'][i]+' '+n:'';
+    }).filter(Boolean):[];
+    const subtitle=secondary&&sorted.length?`<div class="pm-queue-note">${[...split,'不重复计数'].join(' · ')}</div>`:'';
+    side.dataset.focus=node;
+    side.innerHTML=`<div class="pl-panel-head">${panelTitle(node?label(node):route==='all'?'全部项目':activeRoute.title,sorted.length,node?`<button type="button" data-pl-reset aria-label="取消节点选择">${icon('close')}</button>`:'')}${detail?`<p>${esc(detail)}</p>`:''}${subtitle}</div>
+      <div class="pl-results">${cards(sorted)||empty}</div>`;
     const results=side.querySelector('.pl-results');
     if(saved){
       paper.scrollTo(saved.x,saved.y);
@@ -138,7 +149,11 @@ export function createScheduleMap(root,scope,redraw){
     pendingFocus=false;
   }
   function follow(row,zone){
-    if(['p0','p1','p2','watch'].includes(zone))return select(zone);
+    // Finish the current queue without a jump to another stage after each decision.
+    if(!zone&&queueKeys.includes(scope.node))return;
+    if(['p0','p1','p2','watch','plan-rd'].includes(zone))return select(zone);
+    if(zone==='unwatch'&&scope.node==='watch')return;
+    if(row.node==='plan-rd')return select('plan-rd');
     // A finished engineering project belongs with completed work, even if it has a receipt.
     const target=row.lane==='ended'?'done':row.node;
     if(route==='all'){

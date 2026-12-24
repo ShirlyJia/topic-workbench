@@ -1,9 +1,9 @@
 .pl-diagram{container-name:diagram;container-type:inline-size}
-.pl-map-bar{padding:6px 9px;gap:4px;flex-wrap:wrap}
-.pl-route-switch{display:flex;gap:3px;align-items:center;margin-right:auto;max-width:100%;flex-wrap:wrap}
-.pl-map-bar .pl-route-switch button{transition:none;font-size:14px;font-weight:600;width:auto;white-space:nowrap;color:#1d4262;border:0;line-height:1.2;min-height:31px;padding:0 11px}
-.pl-map-bar .pl-route-switch button:hover{background:#ecf3f8}
-.pl-map-bar .pl-route-switch button[aria-pressed=true]{background:#1a4264;color:white}
+.pl-map-bar{padding:0 12px;gap:6px;flex-wrap:wrap;background:#fff}
+.pl-route-switch{display:flex;gap:6px;align-items:center;margin-right:auto;max-width:100%;flex-wrap:wrap}
+.pl-map-bar .pl-route-switch button{transition:background .15s ease;font-size:14px;font-weight:530;width:auto;white-space:nowrap;color:#495460;border-radius:0;border-bottom:2px solid transparent;line-height:1.2;min-height:44px;padding:2px 10px 0}
+.pl-map-bar .pl-route-switch button:hover{background:#f1f4f6}
+.pl-map-bar .pl-route-switch button[aria-pressed=true]{background:white;color:#174e80;font-weight:650;border-color:#276899}
 .pl-map-bar .pl-route-switch button:focus-visible{outline:2px solid #448bb3;outline-offset:1px}
 .pl-map-zoom{display:flex;gap:2px;margin-left:auto}
 @container diagram (max-width:610px){
@@ -22,6 +22,7 @@
  .pl-map-zoom{gap:0}
 }
 @container diagram (max-width:342px){
- .pl-route-switch{flex:1 0 100%;justify-content:space-between}
- .pl-map-zoom{gap:9px}
+ .pl-map-bar{padding:4px 2px}
+ .pl-map-bar .pl-route-switch button{font-size:11px;padding-inline:1px}
+ .pl-map-zoom button{width:20px}
 }

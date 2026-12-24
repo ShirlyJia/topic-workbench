@@ -119,8 +119,12 @@ export function inspect(p,config,today=todayDate()){
   const forced=active&&!!algorithmStart&&nextMonth(algorithmStart)<today&&
     !m.hasFinding&&!hasConclusion(m.finding)&&!(!m.step&&originalFinding(p,algorithmStart,today));
   if(forced)lane='research';
-  const research=active&&['research','verify'].includes(lane);
-  const review=research&&!!start&&nextMonth(start)<today&&(!!m.reviewPending||!sameWeek(m.reviewedOn,today));
+  // Older cards may only have a research cycle or a confirmed stage.
+  // A total start enables review, never the algorithm-specific return clock.
+  const legacyCycle=lane==='inbox'&&!draft&&!m.step&&!m.pending&&!m.trackOwner&&isDeliveryDate(start);
+  const research=legacyCycle||active&&['research','verify'].includes(lane);
+  const reviewStart=isDeliveryDate(start)?start:!m.step&&isDeliveryDate(s.since)?s.since:'';
+  const review=research&&!!reviewStart&&nextMonth(reviewStart)<today&&(!!m.reviewPending||!sameWeek(m.reviewedOn,today));
   let late=!!delivery?.calendarComplete&&delivery.kind==='overdue';
   let date=delivery?.date||'',when='交付',lead=owner,label='',main='',description='',missing=[],more=[];
   if(plan&&!plan.dateConfirmed)when='预计';

@@ -1,5 +1,5 @@
 import {diagramKey,inRoute} from '../schedule-map.js';
-import {mapRoutes} from '../pipeline-map.js';
+import {mapRoutes,queueKeys} from '../pipeline-map.js';
 import {inScope} from '../schedule-scope.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -82,7 +82,8 @@ test('全图与看板按当前阶段一一对应，分图默认不因优先级�
   rows.push(done);
   rows.push({...placed('方向未定','base'),node:'plan-rd',confirmedTrack:''});
   for(const row of rows){
-    const match=[...mapRoutes.all.nodes,'plan-rd'].filter(n=>inScope(row,diagramKey('all',n)));
+    const main=mapRoutes.all.nodes.filter(n=>!queueKeys.includes(n));
+    const match=[...main,'unassigned'].filter(n=>inScope(row,diagramKey('all',n)));
     assert.equal(match.length,1,row.p.name);
     assert.equal(['rank','foundation','routes','engine'].filter(k=>inRoute(row,k)).length,
       ['ended','frozen'].includes(row.lane)?0:1,row.p.name);
@@ -91,4 +92,18 @@ test('全图与看板按当前阶段一一对应，分图默认不因优先级�
   assert.equal(inScope(done,'handoff'),false);
   assert.ok(inScope(done,'done'));
   assert.deepEqual(ids(rows.filter(row=>inRoute(row,'routes'))),['choose','有争议','成果']);
+});
+
+test('计划确认和管理员跟踪常驻全图，二者可同时列出同一研发项目，不改变原列和总数',()=>{
+  const p=project('draft'),q=project('custom');
+  p.scheduleDraft={id:'research',since:day};
+  const r=inspect(p);
+  moveOnBoard(r,'watch','甲',day);
+  const cases=[inspect(p),{...inspect(q),lane:'research',node:'plan-rd',confirmedTrack:''},placed('暂停','pause')];
+  const filtered=k=>ids(visible(cases,{node:diagramKey('all',k)}).rows).sort();
+  assert.deepEqual(filtered('plan-rd'),['custom','draft']);
+  assert.deepEqual(filtered('unassigned'),['custom']);
+  assert.deepEqual(filtered('watch'),['draft']);
+  assert.deepEqual(filtered('algo'),['draft']);
+  assert.deepEqual(visible(cases).counts,{all:3,active:2,long:0,frozen:1,ended:0});
 });

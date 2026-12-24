@@ -43,22 +43,30 @@ const signed=()=>go(ready(),'receive',receipt);
 test('全图按阶段聚合，横竖版分图均能以键盘访问全部 21 个流转目标',()=>{
   assert.equal(lanes.length,6);
   const ids=svg=>[...svg.matchAll(/data-pl-node="([^"]+)"/g)].map(m=>m[1]);
-  assert.deepEqual(ids(mapMarkup),['entry','base','algo','choose','package','accept','engineering','done','long','pause']);
+  assert.deepEqual(ids(mapMarkup),['entry','plan-rd','base','algo','choose','package','accept','engineering','done','watch','long','pause']);
   assert.equal(Object.keys(mapLabels).length,21);
   for(const compact of [false,true]){
     const unique=new Set();
     for(const [name,view] of Object.entries(mapRoutes)){
-      const svg=diagramMarkup(name,false,compact),keys=ids(svg);
+      const svg=diagramMarkup(name,compact),keys=ids(svg);
       assert.deepEqual(keys,view.nodes);
       assert.equal(new Set(keys).size,keys.length);
       assert.equal((svg.match(/tabindex="0"/g)||[]).length,keys.length);
       assert.equal((svg.match(/class="pl-count"/g)||[]).length,keys.length);
-      assert.doesNotMatch(svg,/undefined|NaN/);
-      for(const [,,,,caption] of view.boxes)assert.ok(svg.includes('>'+caption+'</text>'));
+      assert.doesNotMatch(svg,/undefined|NaN| rx=|\dQ\d/);
+      for(const [,,,,caption] of view.boxes){
+        if(name!=='all'&&(name!=='foundation'||compact))assert.ok(svg.includes('>'+caption+'</text>'));
+      }
+      assert.doesNotMatch(svg,/class="pm-sub"[^>]*>\d+<\/text>/);
+      if(name==='all'||name==='foundation'){
+        assert.match(svg,/确认研发计划/);
+        assert.match(svg,/管理员跟踪/);
+        assert.match(svg,/无结果.*转回基模/);
+      }
       keys.forEach(k=>unique.add(k));
     }
     assert.deepEqual(unique,new Set(Object.keys(mapLabels)));
-    assert.equal(ids(diagramMarkup('all',true,compact)).length,11);
+    assert.equal(ids(diagramMarkup('all',compact)).length,12);
   }
   assert.equal(read(fresh()).node,'source');
   assert.equal(read(go(fresh(),'pending',{pending:'待补证据',supplier:'补充人',supplyDate:one})).node,'pending');

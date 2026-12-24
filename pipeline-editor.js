@@ -22,10 +22,10 @@ function select(k,title,values,initial){
 const planned=['grade','plan','amend','next','retry'];
 // An active placement is a suggestion for the first plan. Only a formal
 // handover can switch a confirmed track, even if the card has been moved.
-export function planIntent(r,config,intent={}){
+export function planIntent(r,config,intent={},projected){
   let track=r.confirmedTrack||intent.track;
   if(!track){
-    const row=cardFlow(r.p,config);
+    const row=projected||cardFlow(r.p,config);
     if(row.manual)track={base:'foundation',algo:'algorithm'}[row.node];
   }
   return {...intent,track,fromIntake:r.main==='grade'};

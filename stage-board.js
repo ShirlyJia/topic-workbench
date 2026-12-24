@@ -1,7 +1,9 @@
+import {quickTransfer} from './pipeline-quick.js';
+import {planIntent} from './pipeline-editor.js';
 import {boardDestinations} from './board-move.js';
 import {mountStageDrag} from './pipeline-drag.js';
 import {esc} from './stage-settings.js';
-import {cardFlow as inspect,primaryAction} from './card-flow.js';
+import {cardFlow as inspect,primaryAction,watchReason} from './card-flow.js';
 import {pipelinePriority,actionNames,priorities,canRetry,inspect as workflow} from './pipeline-model.js';
 import {mapLabels} from './pipeline-map.js';
 import {icon} from './schedule-icons.js';
@@ -11,7 +13,39 @@ import {shelves,shelf,boardRows,nodeName,hasFilter,dropColumns} from './schedule
 
 const time=(date,today)=>!date?'':date.slice(0,4)===today.slice(0,4)?date.slice(5).replace('-','/') :date.slice(2).replaceAll('-','/');
 const nameOf=r=>r.p.name||'未命名项目';
-function card(r,today,edit,focus='',column=''){
+// The two management queues reuse the original record and transition editor.
+export function confirmationFields(row,state,today){
+  const r=workflow(row.p,state.scheduleStages,today),{key}=primaryAction(row);
+  if(!['plan','next','retry'].includes(key))return [];
+  const intent=key==='plan'?planIntent(r,state.scheduleStages,{action:key},row):{action:key};
+  const {fields}=quickTransfer(state,r,intent,{},today);
+  const names={owner:'负责人',track:'研发方向',algorithmStart:'算法开始日',start:'研发开始日',ddl:'交付日',round:'轮次',planId:'本轮计划'};
+  return fields.map(f=>names[f.key]||f.label);
+}
+function managementTask(row,focus,edit,state,today){
+  if(focus!=='plan-rd'&&focus!=='watch')return '';
+  const id=esc(row.p.id);
+  const direct=(key,text)=>edit?`<button type="button" data-pl-task="${key}">${esc(text)}${icon('next',13)}</button>`:'';
+  let reason='',button='',full='';
+  if(focus==='watch'){
+    reason=watchReason(row);
+    const overdue=row.overduePlans?.[0];
+    if(row.forced)button=direct('back','转回基模');
+    else if(overdue?.id)button=`<button type="button" data-delivery-open="${id}" data-node-id="${esc(overdue.id)}">查看计划${icon('next',13)}</button>`;
+    else if(row.review&&row.more.includes('review'))button=direct('review','记录复审');
+    else if(row.watched&&edit)button=`<button type="button" data-pl-task="unwatch">取消跟踪</button>`;
+  }else{
+    const {key,title}=primaryAction(row);
+    if(['plan','retry','next','back','scene','amend'].includes(key)){
+      button=direct(key,key==='plan'&&row.main==='plan'?'确认开研':title);
+    }else if(row.more.includes('amend'))button=direct('amend','调整计划');
+    const fields=confirmationFields(row,state,today);
+    full=fields.join('、');
+    reason=fields.length>2?fields.slice(0,2).join('、')+'等 '+fields.length+' 项':full;
+  }
+  return reason||button?`<div class="pm-task"><span title="${esc(full||reason)}">${esc(reason)}</span>${button}</div>`:'';
+}
+function card(r,today,edit,focus,column,state){
   const {p,warning,date,when,draft,node,caption,round}=r,m=p.pipeline||{},id=esc(p.id);
   const title=esc(nameOf(r)),priority=pipelinePriority(r),value=priority||'未定级';
   const picker=edit?`<select data-pl-priority="${id}" aria-label="调整优先级 · ${title}">
@@ -48,7 +82,8 @@ function card(r,today,edit,focus='',column=''){
       ${edit?`<button type="button" class="pl-more" data-pl-more="${id}" aria-label="推进或移动 · ${title}" title="推进、退回或移动" popovertarget="pl-actions">${icon('more',18)}</button>`:''}
     </div>
     ${owner||detail?`<div class="pl-people">${owner}${detail?`<span class="pl-status" title="${esc(detail)}">${esc(detail)}</span>`:''}</div>`:''}
-    ${warning?`<span class="pl-warning">${icon('alert',13)}<span>${esc(warning)}</span></span>`:''}
+    ${managementTask(r,focus,edit,state,today)}
+    ${warning&&focus!=='watch'?`<span class="pl-warning">${icon('alert',13)}<span>${esc(warning)}</span></span>`:''}
   </article>`;
 }
 
@@ -90,7 +125,8 @@ function showMenu(trigger,r,config){
   const actual=r.manual?workflow(r.p,config):r;
   const state=actual.draft?'暂存 · '+actual.label:actual.label;
   const current=r.lane==='ended'?'done':r.node;
-  const follow=r.watched?'<button type="button" data-pl-move="unwatch">取消跟踪</button>':'';
+  const follow=r.watched?'<button type="button" data-pl-move="unwatch">取消跟踪</button>':
+    '<button type="button" data-pl-move="watch">加入跟踪</button>';
   menu.innerHTML=`<div class="pl-menu-label">${r.manual?'原卡 · ':''}${esc(state)}</div>
     ${next.length?actionButton(next[0]):''}
     <div class="pl-other">${next.slice(1).map(actionButton).join('')}${follow}</div>
@@ -147,7 +183,8 @@ export function createStageBoard(root,api,scope){
     rows=common;mode=nextMode;
     const edit=api.canMaintain(),{node,view}=scope;
     const menu=edit?'<div id="pl-actions" class="sb-popup pl-menu" popover="auto"></div>':'';
-    const cards=(items,name='')=>items.map(r=>card(r,today,edit,node,name)).join('');
+    const state=api.getState();
+    const cards=(items,name='')=>items.map(r=>card(r,today,edit,node,name,state)).join('');
     const noMatch=`<div class="pl-none">${hasFilter(scope)?'没有匹配的项目 <button type="button" data-pl-clear>清除筛选</button>':'暂无项目'}</div>`;
     if(mode==='map'){
       diagram.paint(body,common,cards,menu,noMatch);
@@ -234,6 +271,10 @@ export function createStageBoard(root,api,scope){
       const width=pane.querySelector('.pl-lane')?.offsetWidth||pane.clientWidth;
       pane.scrollBy({left:Number(d.shiftLane)*(width+8),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
       return;
+    }
+    if(d.plTask){
+      const id=target.closest('[data-stage-card]').dataset.stageCard;
+      return requestMove(id,d.plTask==='unwatch'?{zone:'unwatch'}:{action:d.plTask});
     }
     if(d.plMore){
       const r=rows.find(row=>row.p.id===d.plMore);

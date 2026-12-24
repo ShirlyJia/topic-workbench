@@ -1,7 +1,7 @@
 // One read-only projection for the board, map, detail header and calendar.
 // No inferred owners, dates or stages are written back to the source card.
 import {placedRow} from './board-move.js';
-import {inspect as inspectTransition,groupOf,inNode,priorities,nextMonth,actionNames,launchLabel} from './pipeline-model.js';
+import {inspect as inspectTransition,groupOf,inNode,priorities,researchBranch,actionNames,launchLabel} from './pipeline-model.js';
 import {columnPhase,boardLane,stageNames,stageColumns,initialDraft,transferred} from './schedule-stages.js';
 import {deliveryState,isDeliveryDate,todayDate} from './delivery-model.js';
 import {planPeople} from './plan-follow-up.js';
@@ -36,7 +36,8 @@ export function cardFlow(p,config,today=todayDate()){
   const allNames=unique([...r.people,...relevant,...allPlans.flatMap(n=>people(planPeople(n))),...people(d?.otherOwners)]);
   const present=stagePeople.length?stagePeople:flowPeople.length?flowPeople:planNames.length?planNames:projectPeople;
   const schedule=stageColumns(config).find(c=>c.id===own);
-  let {lane,node,label,when,date,late,review}=r;
+  let {lane,node,label,when,date,late}=r;
+  const {review}=r,overduePlans=[];
   let caption='',statusOnly=false;
   // Terminal state, receipts and saved transitions outrank the current node title.
   // A workflow node can identify work, never a receipt, a close or a sign-off.
@@ -69,13 +70,17 @@ export function cardFlow(p,config,today=todayDate()){
     else if(d)label=names[own]||r.label.replace(/^拟/,'');
     else if(node==='package'||node==='accept')label=names[own]||r.label;
     if(d&&(schedule?.phase==='handoff'||own==='handoff'))node='engineering';
-    if(!d&&dateOf(p.researchCycle?.startDate)&&['verify','research'].includes(lane))
-      review=nextMonth(p.researchCycle.startDate)<today;
   }
   // The calendar retains ALL dates. Show the one selected plan on the card.
   // A separate overdue plan still raises an alert but is never silently rebound.
   if(active&&lane!=='long'){
-    late=late||allPlans.some(n=>{const v=deliveryState(p,n,{today});return v.kind==='overdue'&&v.calendarComplete});
+    for(const n of allPlans){
+      const v=deliveryState(p,n,{today});
+      if(v.kind==='overdue'&&v.calendarComplete)
+        overduePlans.push({id:n.id,title:compact(n.title)||'未命名计划',date:v.date,daysLate:v.daysLate});
+    }
+    overduePlans.sort((a,b)=>a.date.localeCompare(b.date));
+    late=late||overduePlans.length>0;
     if(!formal){
       date=dateOf(plan?.estimatedDate);when=plan?.dateConfirmed?'交付':'预计';
       if(!date&&dateOf(current?.estimatedDate)){date=current.estimatedDate;when='节点'}
@@ -102,17 +107,30 @@ export function cardFlow(p,config,today=todayDate()){
       if(r.priority==='P0'&&!meaningful(plan?.title)&&!meaningful(m.expect)&&!meaningful(p.description)&&!actual)missing.push('预期结果');
     }
   }
-  // A dated placement draft is not a start. For a confirmed native research
-  // stage, 'since' records entry into that track, not project creation.
-  const entered=active&&!d&&r.phase==='research'&&(m.track==='algorithm'||!m.track&&
-    (own==='research'&&!/基模|基础模型/.test(names[own])||/算法/.test(names[own])))?dateOf(m.algorithmStart||st?.since):'';
-  const algorithmCheck=!!entered&&nextMonth(entered)<today&&!m.finding&&!m.hasFinding&&!meaningful(p.result)
-    &&!(p.planNodes||[]).some(n=>dateOf(n.delivery?.completedAt)>=entered);
-  if(!formal&&active&&!d&&r.phase==='research'&&dateOf(st?.since)&&nextMonth(st.since)<today)review=true;
-  const warning=r.forced?'超月无结果 · 须转回基模':algorithmCheck?'超月 · 无结果须转回基模':late?'交付延期':review?'本周复审':
+  // Only the formal model knows the actual start, evidence and reviewed week.
+  // A manual move never starts an algorithm clock or clears a pending review.
+  const algorithmCheck=r.forced;
+  const warning=r.forced?'超月无结果 · 须转回基模':late?'交付延期':review?(m.reviewPending?'复审未决':'本周复审'):
     r.warning==='待追问'||r.warning==='需裁决'?r.warning:'';
-  return placedRow({...r,lane,node,label,formal,caption,statusOnly,round,late,review,algorithmCheck,warning,missing,
-    when,date,people:allNames,displayNames:visible,detailName:stagePeople.join('、')},today);
+  return placedRow({...r,lane,node,label,formal,caption,statusOnly,round,late,overduePlans,algorithmCheck,warning,missing,
+    when,date,people:allNames,displayNames:visible,detailName:stagePeople.join('、')});
+}
+
+// Keep the reason and membership in the same projection. Resolving one item
+// leaves any other overdue work, pending review or manual follow visible.
+export function watchReason(row){
+  const m=row.p.pipeline||{};
+  if(row.forced||row.algorithmCheck)return '算法超月无结果 · 须转回基模';
+  const overdue=row.overduePlans||[];
+  if(overdue.length){
+    const {date,title}=overdue[0];
+    const short=title.length>22?title.slice(0,21)+'…':title;
+    return '逾期 '+date+' · '+short+(overdue.length>1?' 等 '+overdue.length+' 项':'');
+  }
+  if(row.late)return '交付延期';
+  if(row.review)return m.reviewPending?['复审未决',m.reviewOwner,m.reviewDate].filter(Boolean).join(' · '):'本周复审';
+  if(row.warning==='待追问')return m.pending?'待补齐 · '+m.supplyDate:'工程待答复 · '+m.replyBy;
+  return row.watched?'手动跟踪':'';
 }
 // One next action across the stage menu and the original project drawer.
 // Explicitly signed-off work keeps its formal state after a position change.
@@ -125,16 +143,16 @@ export function primaryAction({main,more,manual,node,p,action}){
 }
 export function onDiagram(r,key){
   if(!key)return true;
-  if(key==='watch'&&r.watched)return true;
+  if(key==='watch')return !!watchReason(r);
+  if(key==='plan-rd')return r.node===key||groupOf(r)==='research'&&
+    (researchBranch(r)==='research'||r.draft||['plan','next','retry'].includes(r.main)||
+      r.main==='grade'&&r.more.includes('plan'));
   if(['p0','p1','p2'].includes(key)&&['frozen','ended'].includes(r.lane)&&!r.p.scheduleHistory?.at(-1)?.placement)return false;
   if(r.manual){
     if(key==='handoff')return r.node==='handoff';
     if(key==='engineering')return groupOf(r)==='engineering';
-    if(key==='plan-rd')return r.node===key;
   }
   if(key==='handoff')return transferred(r.p);
-  if(key==='plan-rd')return r.node===key||r.draft&&groupOf(r)==='research'||r.formal&&inNode(r,key);
-  if(key==='watch')return r.algorithmCheck||r.late||r.review||r.forced||r.warning==='待追问';
   return inNode(r,key);
 }
 

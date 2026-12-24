@@ -34,9 +34,12 @@ export function mountStageDrag(root,api,open){
   }
   const tick=()=>{
     if(!drag)return;
-    const {pane,x,y}=drag;
+    const {pane,outer,x,y}=drag;
     if(!drag.card.isConnected||!api.canMaintain()){stop();return}
-    if(pane){
+    if(outer?.scrollTop&&y<outer.getBoundingClientRect().top+30){
+      outer.scrollBy(0,-12);
+      highlight();
+    }else if(pane){
       const rect=pane.getBoundingClientRect();
       if(x>=rect.left-24&&x<=rect.right+24&&y>=rect.top&&y<=rect.bottom){
         const delta=(p,a,b)=>p<a+30?-12:p>b-30?12:0;
@@ -60,7 +63,7 @@ export function mountStageDrag(root,api,open){
       ghost.textContent=p.name;root.querySelector('.is-stages').append(ghost);
     }
     const pane=root.querySelector('.pl-scroll,.pl-paper');
-    drag={id,card,x,y,ghost,pane,signature:JSON.stringify([p,api.getState().scheduleStages])};
+    drag={id,card,x,y,ghost,pane,outer:pane?.closest('.pl-map'),signature:JSON.stringify([p,api.getState().scheduleStages])};
     root.classList.add('pl-moving');card.classList.add('pl-lifted');
     frame=requestAnimationFrame(tick);
     return true;

@@ -1,5 +1,4 @@
 import {stageKey,initialDraft} from './schedule-stages.js';
-import {nextMonth} from './pipeline-model.js';
 import {todayDate} from './delivery-model.js';
 
 // A board move is a stage record. Only explicit business actions can create
@@ -30,6 +29,13 @@ function lastPlacement(p){
      origin.current!==p.flow?.currentId)return;
   return e;
 }
+// Unlike a placement, an explicit follow survives later business actions.
+// Older cancel events omitted the flag and used only their action label.
+function manualWatch(p){
+  const event=p.scheduleHistory?.findLast(e=>typeof e.placement?.watch==='boolean'||
+    e.pipelineAction==='已加入跟踪'||e.pipelineAction==='已取消跟踪');
+  return event?.placement?.watch??(event?.pipelineAction==='已加入跟踪');
+}
 function destination(row,zone){
   if(zone==='active'){
     if(!shelves.includes(row.lane))return;
@@ -50,13 +56,14 @@ export function moveOnBoard(row,zone,actor='',today=todayDate()){
     if(row.priority===zone.toUpperCase())return;
     p.priority=zone.toUpperCase();
   }else if(watch){
-    if(!!previous?.placement.watch===(zone==='watch'))return;
+    if(manualWatch(p)===(zone==='watch'))return;
   }else if(zone===row.lane||node===row.node&&positions[node][0]===row.lane)return;
 
   const placement={stage:stageKey(p)};
   if(initialDraft(p))placement.draft=initialDraft(p).id;
   if(p.flow?.currentId!==undefined)placement.current=p.flow.currentId;
-  if(watch?zone==='watch':previous?.placement.watch)placement.watch=true;
+  if(watch)placement.watch=zone==='watch';
+  else if(previous?.placement.watch)placement.watch=true;
   if(rank||watch){
     // Priority and supervision are independent of the current column.
     if(previous?.placement.since)placement.since=previous.placement.since;
@@ -88,11 +95,11 @@ export function moveOnBoard(row,zone,actor='',today=todayDate()){
   return title;
 }
 
-export function placedRow(row,today){
+export function placedRow(row){
+  row={...row,watched:manualWatch(row.p)};
   const e=lastPlacement(row.p);
   if(!e)return row;
   const {placement,toNode:node}=e;
-  if(placement.watch)row.watched=true;
   if(!valid(node))return row;
   if(!placement.since){
     if(placement.keepLane&&(row.lane!==placement.keepLane||row.node!==node)){
@@ -102,15 +109,12 @@ export function placedRow(row,today){
   }
   const [lane,label]=positions[node];
   const inactive=shelves.includes(lane),archived=lane==='frozen'||lane==='ended';
-  const {p}=row;
-  const algorithmCheck=node==='algo'&&(row.algorithmCheck||row.forced||
-    nextMonth(placement.since)<today&&!p.pipeline?.finding&&!p.pipeline?.hasFinding&&!p.result?.trim()
-      &&!(p.planNodes||[]).some(n=>n.delivery?.completedAt>=placement.since));
-  const late=!inactive&&row.late;
   const historical=['结束','冻结','接手','已交','提交','入队'].includes(row.when);
   const date=archived?placement.since:inactive||historical?'':row.date;
   const when=archived?(lane==='frozen'?'冻结':'结束'):date?row.when:'';
-  return {...row,node,lane,label,manual:true,draft:false,forced:false,review:false,algorithmCheck,
-    late,date,when,caption:row.caption===label?'':row.caption,
-    warning:algorithmCheck?'超月无结果 · 转回基模':late?'交付延期':''};
+  // A visible move is not a confirmed start, review, or handover. Keep
+  // supervision signals even when the destination column is already 基模.
+  return {...row,node,lane,label,manual:true,draft:false,date,when,
+    caption:row.caption===label?'':row.caption,
+    warning:node==='base'&&row.forced?'':row.warning};
 }
