@@ -24,15 +24,21 @@ export const laneNames=Object.fromEntries([...lanes,['long','长期跟踪'],['fr
 // independent lenses. None of them creates a second project or moves a card.
 export const groupOf=r=>r.lane==='transfer'?r.node:
   r.lane==='handoff'?'engineering':r.node==='explore'?'verify':r.lane;
+export function researchBranch(r){
+  if(r.node==='base'||r.node==='algo')return r.node;
+  if(r.node==='continue'&&r.confirmedTrack)return r.confirmedTrack==='foundation'?'base':'algo';
+  return 'research';
+}
 export const inNode=(r,node)=>{
   if(!node)return true;
   if(node.startsWith('group-'))return groupOf(r)===node.slice(6);
-  if(['p0','p1','p2'].includes(node))return r.priority.toLowerCase()===node;
+  if(['p0','p1','p2'].includes(node))return pipelinePriority(r).toLowerCase()===node;
   if(node==='watch')return r.review||r.late||r.forced||r.warning==='待追问';
   if(node==='handoff')return transferred(r.p);
   if(node==='engineering')return transferred(r.p)||r.node==='engineering';
   if(node==='plan-rd')return r.node===node||r.main==='plan'||['retry','next'].includes(r.main);
   if(node==='entry')return groupOf(r)==='inbox';
+  if(node==='base'||node==='algo')return researchBranch(r)===node;
   return r.node===node;
 };
 export const targets={transfer:'交给工程',finish:'研究结项',next:'进入下一轮',paper:'撰写论文',product:'产品验证'};
@@ -200,15 +206,20 @@ export function inspect(p,config,today=todayDate()){
     draft:!!draft,plan,people:[...new Set([lead,...stageOwners,...(plan?people(planPeople(plan)):[]),...(info.current?.assignees||[]).map(o=>o.name),m.reviewOwner,m.reviewer,m.contact,m.algorithmOwner,...people(projectAssignees(p))].filter(Boolean))]};
 }
 
+// The displayed priority can come from an existing draft or proposal.
+export function pipelinePriority(row){
+  const value=(displayPriority(row)||displayPriority(row.p??{})).toUpperCase();
+  return priorities.includes(value)?value:'';
+}
+const priorityOrder=[...priorities,''];
+const archived=row=>row.lane==='ended'||row.lane==='frozen';
 export function pipelineSort(a,b){
-  if(a.draft!==b.draft)return Number(a.draft)-Number(b.draft);
-  if(a.lane==='handoff'&&b.lane==='engineering')return -1;
-  if(b.lane==='handoff'&&a.lane==='engineering')return 1;
-  if(a.lane==='handoff'&&b.lane==='handoff')return priorityRank(a.p)-priorityRank(b.p)||a.date.localeCompare(b.date);
-  if(a.lane==='ended'||a.lane==='frozen')return (b.date||'').localeCompare(a.date||'');
-  if(a.lane==='engineering')return a.date.localeCompare(b.date);
-  return Number(b.forced)-Number(a.forced)||Number(b.late)-Number(a.late)||priorityRank(a.p)-priorityRank(b.p)||
-    (a.date||'9999').localeCompare(b.date||'9999')||Number(!!b.warning)-Number(!!a.warning);
+  const rank=priorityOrder.indexOf(pipelinePriority(a))-priorityOrder.indexOf(pipelinePriority(b));
+  if(rank)return rank;
+  if(!a.date||!b.date)return Number(!!b.date)-Number(!!a.date);
+  // The diagram mixes upcoming deadlines with historical dates.
+  if(archived(a)!==archived(b))return archived(a)?1:-1;
+  return archived(a)?b.date.localeCompare(a.date):a.date.localeCompare(b.date);
 }
 export function waitingBefore(projects,p){
   return projects.filter(x=>x.id!==p.id&&stagePhase(x)==='handoff'&&

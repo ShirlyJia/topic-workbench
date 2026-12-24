@@ -2,10 +2,18 @@ import {boardDestinations} from './board-move.js';
 import {mountStageDrag} from './pipeline-drag.js';
 import {esc} from './stage-settings.js';
 import {cardFlow as inspect,onDiagram as inNode} from './card-flow.js';
-import {lanes,groupOf,pipelineSort,actionNames,priorities,canRetry} from './pipeline-model.js';
+import {lanes,groupOf,researchBranch,pipelineSort,pipelinePriority,actionNames,priorities,canRetry} from './pipeline-model.js';
 import {mapLabels,mapMarkup,mapRoutes} from './pipeline-map.js';
 
 const icons={
+  inbox:'M2.5 11l3-7h9l3 7v5h-15zM3 11h4l1.5 2h3l1.5-2h4',
+  base:'M2 6l8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4',
+  algo:'M3 3h5v5H3zM12 12h5v5h-5zM8 5.5h4q2.5 0 2.5 2.5v4M5.5 8v4q0 2.5 2.5 2.5h4',
+  research:'M7 2h6M8 2v6l-5 8q-.6 1.5 1 1.5h12q1.6 0 1-1.5l-5-8V2M6 12h8',
+  verify:'M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0M6.5 10l2.4 2.5 4.8-5',
+  package:'M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8M6.5 4l7 4',
+  accept:'M10 2v9M6 7l4 4 4-4M3 11v5q0 1 1 1h12q1 0 1-1v-5',
+  engineering:'M7 5l-5 5 5 5M13 5l5 5-5 5M11 3l-2 14',
   board:'M3 4h14v12H3zM8 4v12m4-12v12',
   map:'M2 2h6v5H2zM12 13h6v5h-6zM5 7v8.5h7M8 4.5h7V13M12 10l3 3 3-3',
   calendar:'M3 5h14v12H3zM3 9h14M7 3v4m6-4v4',
@@ -34,29 +42,42 @@ const nodeHint={
   handoff:'接手须有明确记录，暂存不计签收',engineering:'含待排期、工程中和工程结束'
 };
 const nameOf=r=>r.p.name||'未命名项目';
-function card(r,today,edit,selected=false,focus=''){
-  const {p,priority,warning,date,when,draft,node,caption,round}=r,m=p.pipeline||{},id=esc(p.id);
-  const level=priorities.includes(priority)?priority.toLowerCase():'';
-  const rank=level?`<span class="pl-rank ${level}">${esc(priority)}${level==='p1'&&round?' · 第'+esc(round)+'轮':''}</span>`:'';
-  const status=r.label||mapLabels[node];
+function card(r,today,edit,selected=false,focus='',column=''){
+  const {p,warning,date,when,draft,node,caption,round}=r,m=p.pipeline||{},id=esc(p.id);
+  const title=esc(nameOf(r)),priority=pipelinePriority(r);
+  const level=priority.toLowerCase();
+  const value=priority||'未定级';
+  const picker=edit?`<select data-pl-priority="${id}" aria-label="调整优先级 · ${title}">
+    ${priority?'':'<option value="" selected disabled>未定级</option>'}
+    ${priorities.map(q=>`<option value="${q}" ${q===priority?'selected':''}>${q}</option>`).join('')}
+  </select>`:'';
+  const rank=`<span class="pl-rank ${level||'unset'}" title="${edit?'调整优先级':'优先级'} · ${value}">${value}${picker}</span>`;
+  const status=r.label||mapLabels[node]||'';
+  const same=column&&(column===status||column==='立项定级'&&node==='source');
+  const detail=[priority==='P1'&&round?'第'+round+'轮':'',!same?status:''].filter(Boolean).join(' · ');
   const receipt=focus==='handoff'&&!draft&&!r.manual;
   const pair=node==='accept'&&m.algorithmOwner&&m.contact;
   const owners=pair?m.algorithmOwner+' → '+m.contact:receipt&&m.receiver?m.receiver:r.displayNames.join('、');
   const shown=receipt?m.received||p.scheduleHistory?.find(e=>e.outcome==='handedOff')?.date||date:date;
   const tag=receipt?'接手':when;
-  const stamp=shown?`<time class="pl-date" datetime="${esc(shown)}" title="${esc(tag)} · ${esc(shown)}">${esc(tag)} ${time(shown,today)}</time>`:'';
+  const stamp=shown?`<time class="pl-date" datetime="${esc(shown)}" title="${esc(tag)} · ${esc(shown)}">${tag?`<span>${esc(tag)}</span>`:''}<span>${time(shown,today)}</span></time>`:'';
   const archived=['frozen','ended'].includes(r.lane);
-  const title=esc(nameOf(r)),danger=r.forced||r.late||node==='exception';
+  const danger=r.forced||r.late||node==='exception';
   const canAct=edit;
+  const statusText=[draft?'暂存':'',detail].filter(Boolean).join(' · ');
   const handle=canAct?'<span class="pl-grip" aria-hidden="true" title="拖动卡片流转"><svg height="16" width="12" viewBox="0 0 12 16" fill="currentColor"><path d="M1 1h3v3H1zM7 1h3v3H7zM1 6h3v3H1zM7 6h3v3H7zM1 11h3v3H1zM7 11h3v3H7z"/></svg></span>':'';
-  return `<article class="pl-card${selected?' pl-selected':''}${danger?' pl-urgent':''}${draft?' pl-draft':''}" data-stage-card="${id}" ${canAct?'draggable="true"':''} data-project-highlight="${id}" data-node-key="${node}">
-    <button type="button" data-project-open="${id}" class="pl-open" aria-label="打开原卡 · ${title}">
-      <span class="pl-meta">${rank}<span class="pl-status">${draft?'拟 · ':''}${esc(status)}</span>${canAct?'':icon('up',13)}</span>
+  return `<article class="pl-card${selected?' pl-selected':''}${danger?' pl-urgent':''}${draft?' pl-draft':''}${level?'':' pl-unranked'}" data-stage-card="${id}" ${canAct?'draggable="true"':''} data-project-highlight="${id}" data-node-key="${node}">
+    <button type="button" data-project-open="${id}" class="pl-open" aria-label="打开原卡 · ${title} · ${value} · ${esc(status)}${draft?' · 暂存':''}">
+      <span class="pl-meta">${stamp}</span>
       <span class="pl-title" title="${title}">${title}</span>
-      ${caption?`<span class="pl-caption" title="${esc(caption)}">${esc(caption)}</span>`:''}
-      ${archived&&!owners&&!shown?'':`<span class="pl-people">${owners||!archived?icon('person',14):''}<span class="${owners?'':'pl-unknown'}" title="${esc(owners)}">${esc(owners||(!archived?'待定负责人':''))}</span>${stamp}</span>`}
+      ${caption&&caption!==status&&caption!==p.name?`<span class="pl-caption" title="${esc(caption)}">${esc(caption)}</span>`:''}
+      ${owners||!archived||statusText?`<span class="pl-people">
+        ${owners||!archived?`${icon('person',14)}<span class="pl-owner${owners?'':' pl-unknown'}" title="${esc(owners)}">${esc(owners||'待定负责人')}</span>`:''}
+        ${statusText?`<span class="pl-status" title="${esc(statusText)}">${esc(statusText)}</span>`:''}
+      </span>`:''}
       ${warning?`<span class="pl-warning">${icon('alert',13)}<span>${esc(warning)}</span></span>`:''}
     </button>
+    ${rank}
     ${handle}
     ${canAct?`<button type="button" class="pl-more" data-pl-more="${id}" aria-label="更多操作 · ${title}" popovertarget="pl-actions">${icon('more',18)}</button>`:''}
   </article>`;
@@ -146,12 +167,12 @@ export function createStageBoard(root,api){
     const toolbar=root.querySelector('.pl-tools');
     toolbar.innerHTML=`<select data-pl-owner aria-label="筛选负责人"><option value="">全部负责人</option>${names.map(n=>`<option value="${esc(n)}" ${owner===n?'selected':''}>${esc(n)}</option>`).join('')}</select>${edit?`<button type="button" data-pl-new>${icon('add')}新建卡片</button>`:''}`;
     const menu='<div id="pl-actions" class="sb-popup pl-menu" popover="auto"></div>';
-    const cards=rows=>rows.map(r=>card(r,today,edit,focusPid===r.p.id,node)).join('');
+    const cards=(rows,column='')=>rows.map(r=>card(r,today,edit,focusPid===r.p.id,node,column)).join('');
     const noMatch=`<div class="pl-none">${query||owner?'没有匹配的项目':'暂无项目'}${query||owner?'<button type="button" data-pl-clear>清除筛选</button>':''}</div>`;
     if(mode==='map'){
       const activeRoute=mapRoutes[route];
       const sorted=common.filter(r=>node?inNode(r,node):!activeRoute.nodes||activeRoute.nodes.some(k=>inNode(r,k)));
-      sorted.sort((a,b)=>Number(b.p.id===focusPid)-Number(a.p.id===focusPid)||Number(b.forced)-Number(a.forced)||Number(b.late)-Number(a.late));
+      sorted.sort(pipelineSort);
       if(!body.querySelector('.pl-map')){
         resize?.disconnect();
         body.innerHTML=`<div class="pl-map">
@@ -190,7 +211,9 @@ export function createStageBoard(root,api){
         <div class="pl-context">${draftCount?'含 '+draftCount+' 项暂存 · ':''}${node?nodeHint[node]||lanes.find(([id])=>'group-'+id===node)?.[2]:'点节点筛选，点卡片查看原项目'}</div>
         ${node&&sorted.length?`<button type="button" class="pl-listlink" data-pl-list>在看板查看 ${icon('next')}</button>`:''}</div>
         <div class="pl-results">${cards(sorted)||noMatch}</div>`;
-      side.querySelector('.pl-results').scrollTop=pendingFocus?0:oldTop;
+      const results=side.querySelector('.pl-results');
+      results.scrollTop=pendingFocus?0:oldTop;
+      if(pendingFocus)results.querySelector('.pl-selected')?.scrollIntoView({block:'nearest',inline:'nearest'});
       if(changedRoute&&!pendingFocus)locateRoute(paper);
       if(pendingFocus&&node)centerNode(paper);
       pendingFocus=false;
@@ -210,20 +233,24 @@ export function createStageBoard(root,api){
     const tabs=views.map(([id,title])=>button('view',id,title,common.filter(r=>shelf(r)===id).length,!node&&id===view)).join('');
     const extra=node?`<div class="pl-crumb"><button type="button" data-pl-jump="${node}">${icon('map')}${label(node)} · ${rows.length}</button><button type="button" data-pl-reset aria-label="取消节点筛选">${icon('close')}</button></div>`:'';
     const single=!!node||view!=='active'||!rows.length;
-    const columns=single?'':lanes.map(([id,title,,key],i)=>{
-      const lane=rows.filter(r=>groupOf(r)===id).sort(pipelineSort);
-      const branches=[['base','基模研发'],['algo','算法研发']];
-      const both=id==='research'&&(edit||branches.every(([k])=>lane.some(r=>r.node===k)));
-      const split=both?'<div class="pl-branches">'+branches.map(([k,t])=>{
-        const subset=lane.filter(r=>r.node===k);
-        return '<div class="pl-branch" data-pl-drop="'+k+'"><button class="pl-branch-name" data-pl-jump="'+k+'">'+t+' <b>'+subset.length+'</b></button>'+cards(subset)+'</div>';
-      }).join('')+'</div>'+cards(lane.filter(r=>!['base','algo'].includes(r.node))):'';
-      return `<section data-pl-drop="${id}" class="pl-lane pl-${id}${both?' has-branches':''}${lane.length?'':' is-empty'}" aria-label="${title}">
-        <header><button type="button" data-pl-jump="${groups[id]?'group-'+id:key}" title="定位流程图 · ${title}">
-          <em>0${i+1}</em><strong>${title}</strong><span>${lane.length}</span>${i<5?icon('next',16):''}
+    function column(id,title,key,lane,branch=false){
+      const dest=id==='research'?'continue':id;
+      return `<section data-pl-drop="${dest}" class="pl-lane pl-${id}${branch?' pl-branch':''}${lane.length?'':' is-empty'}" aria-label="${title}">
+        <header><button type="button" class="${branch?'pl-branch-name':''}" data-pl-jump="${key}" title="定位流程图 · ${title}">
+          ${icon(id,17)}<strong>${title}</strong><span>${lane.length}</span>
         </button></header>
-        ${split||cards(lane)||(query||owner?'<div class="pl-blank">无匹配</div>':'')}
+        ${cards(lane,title)}
       </section>`;
+    }
+    const columns=single?'':lanes.map(([id,title,,key])=>{
+      const lane=rows.filter(r=>groupOf(r)===id).sort(pipelineSort);
+      if(id!=='research')return column(id,title,groups[id]?'group-'+id:key,lane);
+      // The two research tracks run in parallel. Keep unassigned tracks separate.
+      return [['base','基模研发'],['algo','算法研发'],['research',title]].map(([k,t])=>{
+        const subset=lane.filter(r=>researchBranch(r)===k);
+        if(k==='research'&&!subset.length)return '';
+        return column(k,t,k==='research'?'group-research':k,subset,k!=='research');
+      }).join('');
     }).join('');
     body.innerHTML=`<div class="pl-nav"><div class="pl-views">${tabs}</div>${extra}</div>
       <div class="sb-scroll pl-scroll">${single?rows.length?'<div class="pl-shelf">'+cards(rows.sort(pipelineSort))+'</div>':noMatch:'<div class="pl-grid">'+columns+'</div>'}</div>${menu}`;
@@ -237,6 +264,16 @@ export function createStageBoard(root,api){
     api.redraw();
   }
   root.addEventListener('change',e=>{
+    if(e.target.matches('[data-pl-priority]')){
+      const {plPriority:pid}=e.target.dataset,priority=e.target.value;
+      const row=all.find(r=>r.p.id===pid);
+      if(!row)return;
+      // Restore the saved value first so a rejected edit cannot leave a stale badge.
+      e.target.value=pipelinePriority(row);
+      if(priorities.includes(priority)&&priority!==e.target.value)
+        requestMove(pid,{zone:priority.toLowerCase(),inline:true});
+      return;
+    }
     if(e.target.matches('[data-pl-owner]')){owner=e.target.value;repaint()}
   });
   root.addEventListener('keydown',e=>{
@@ -303,21 +340,25 @@ export function createStageBoard(root,api){
     closeMenu();
     if(!api.canMaintain())return;
     api.changeStage(pid,intent.action,(p,created)=>{
+      const selector='[data-stage-card="'+CSS.escape(p.id)+'"]';
+      // A priority edit may take the card out of a filtered list. Keep the filter.
+      if(intent.inline&&!root.querySelector(selector))return;
       const next=inspect(p,api.getState().scheduleStages);
-      if(mode==='map'){
+      if(mode==='map'&&!intent.inline){
         owner='';
         const search=root.querySelector('.sc-search input');
         if(search?.value){search.value='';search.dispatchEvent(new Event('input',{bubbles:true}))}
         return jump(['p0','p1','p2','watch'].includes(intent.zone)?intent.zone:next.node,p.id);
       }
       const query=root.querySelector('.sc-search input');
-      if(created||!root.querySelector('[data-stage-card="'+CSS.escape(p.id)+'"]')){
+      if(created||!root.querySelector(selector)){
         owner='';resetNode();view=shelf(next);lastCriteria=JSON.stringify(['','']);
         if(query?.value){query.value='';query.dispatchEvent(new Event('input',{bubbles:true}))}
         else api.redraw();
       }
-      const moved=root.querySelector('[data-stage-card="'+CSS.escape(p.id)+'"]');
+      const moved=root.querySelector(selector);
       if(!moved)return;
+      if(intent.inline)moved.querySelector('[data-pl-priority]')?.focus({preventScroll:true});
       moved.scrollIntoView({block:'nearest',inline:'nearest'});
       if(!matchMedia('(prefers-reduced-motion: reduce)').matches)moved.animate([{boxShadow:'inset 0 0 0 2px #35826a',background:'#e4f4ef'},{background:'#fff'}],{duration:1450});
     },'',intent);

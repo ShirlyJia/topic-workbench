@@ -63,7 +63,7 @@ export function moveOnBoard(row,zone,actor='',today=todayDate()){
     // Legacy cards may derive their lane from priority alone. Changing the
     // priority on the diagram must not start or redirect that project.
     else if(previous?.placement.keepLane)placement.keepLane=previous.placement.keepLane;
-    else if(rank&&!row.formal&&!row.draft&&['inbox','long'].includes(row.lane))placement.keepLane=row.lane;
+    else if(rank&&!row.draft&&(row.lane==='long'||!row.formal&&row.lane==='inbox'))placement.keepLane=row.lane;
     if(previous?.placement.resume)placement.resume=previous.placement.resume;
     if(previous?.placement.native)placement.native=true;
   }else if(zone==='active'&&previous?.placement.native){

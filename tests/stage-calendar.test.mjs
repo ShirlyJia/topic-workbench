@@ -80,3 +80,31 @@ test('开工日期已过时不改变项目状态，也不产生交付延期',()=
   assert.deepEqual(projects,original);
   assert.deepEqual(deliveryCases({projects},{today}),[]);
 });
+
+test('日历项目先按卡面优先级，再按所选期间内最早的日程排序',()=>{
+  const task=(id,priority,...dates)=>({id,priority,flow:{currentId:'0',nodes:dates.map((estimatedDate,i)=>({
+    id:String(i),title:'节点'+i,estimatedDate
+  }))}});
+  const later='2026-06-30',earlier='2026-06-27',old='2026-05-25';
+  const projects=[
+    {id:'noDate'},
+    task('unknown','待定',today,later),
+    {id:'lowPending',priority:'P2'},
+    task('low','P2',today,later),
+    task('near','P1',earlier),
+    task('history',' p1 ',later,old),
+    {id:'urgentPending',priority:'P0'},
+    {...task('urgent','',later),scheduleDraft:{id:'research',since:today,priority:'p0'}}
+  ];
+  const original=structuredClone(projects);
+  const rows=projectSchedule(projects,today);
+  const ids=period=>selectPeriod(rows,period,today).map(row=>row.id);
+  assert.deepEqual(ids('all'),['urgent','urgentPending','history','near','low','lowPending','unknown','noDate']);
+  assert.deepEqual(ids('undated'),['urgentPending','lowPending','noDate']);
+  assert.deepEqual(ids('week'),['urgent','near','history','low','unknown']);
+  assert.deepEqual(ids('2026-06'),ids('week'));
+  assert.deepEqual(ids(later),['urgent','history','low','unknown']);
+  assert.deepEqual(matchProjects(rows,'p0').map(row=>row.id),['urgent','urgentPending']);
+  assert.deepEqual(rows.find(row=>row.id==='history').events.map(e=>e.date),[old,later]);
+  assert.deepEqual(projects,original);
+});

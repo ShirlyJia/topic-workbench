@@ -68,11 +68,15 @@ test('暂存的自定义研发卡回到推进中时恢复原分支，空投和�
   validateStage(p,config);
 });
 test('改级与跟踪独立于阶段，跨列跟踪可取消',()=>{
-  for(const p of [fresh(),{...fresh(),priority:'长期'}]){
+  for(const p of [fresh(),{...fresh(),priority:'长期'},
+    {...fresh(),priority:'长期',pipeline:{trackOwner:'甲'}},
+    {...fresh(),priority:'长期',pipeline:{trackOwner:'甲'},scheduleStage:{id:'research',since:day,owners:[{name:'甲'}]}}]){
+    const startLane=row(p).lane;
     const start=row(p).node;
     for(const k of ['p2','watch','p1','p0']){
       const r=move(p,k);
       assert.equal(r.node,start);
+      assert.equal(r.lane,startLane);
       assert.ok(onDiagram(r,k));
     }
     assert.ok(onDiagram(move(p,'base'),'watch'));

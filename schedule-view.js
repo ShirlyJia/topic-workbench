@@ -1,5 +1,6 @@
 import {createStageBoard,icon} from './stage-board.js';
 import {cardFlow} from './card-flow.js';
+import {pipelinePriority} from './pipeline-model.js';
 import {projectSchedule,matchProjects,monthCells,selectPeriod,addDays} from './schedule-model.js';
 import {todayDate} from './delivery-model.js';
 
@@ -32,6 +33,8 @@ function monthMarkup(rows,month,period,today){
 }
 
 function rowMarkup(row,today) {
+  const priority=pipelinePriority(row);
+  const rank=priority?`<span class="pl-rank ${priority.toLowerCase()}">${priority}</span>`:'';
   const owner=row.stageOwner||row.owner;
   const items=row.events.map(item=>{
     const tag=item.current?'节点':item.label;
@@ -43,7 +46,7 @@ function rowMarkup(row,today) {
       <span>${tag}${title?' · '+esc(title):''}${name?' · '+esc(name):''}</span></span>`;
   }).join('');
   return `<button type="button" class="sc-row" data-project-open="${esc(row.id)}" data-project-highlight="${esc(row.id)}">
-    <span class="sc-project">${esc(row.name)}</span>
+    <span class="sc-project">${rank}${esc(row.name)}</span>
     <span class="sc-stage"><strong>${esc(row.stage)}</strong>${owner?`<small title="${row.stageOwner?'节点负责人':'项目负责人'}">${esc(owner)}</small>`:''}</span>
     <span class="sc-items">${items||'<span class="sc-placeholder">未排期</span>'}</span>
   </button>`;
