@@ -140,8 +140,8 @@ const portrait={
       wire('M122 197V243H270V268'),wire('M418 197V243H270','join'),
       wire('M158 308H122V385'),wire('M234 406H306'),wire('M306 440H234','return'),
       wire('M418 463V503'),wire('M306 542H234'),
-      wire('M418 385V308H382','return'),wire('M158 290H3V542H10'),wire('M382 282H486V197','return')],
-    tags:[tag(270,224,'算法超 1 个月无结果，转回基模','warn'),tag(440,271,'补验','back'),tag(82,350,'通过'),tag(472,346,'退回核验','back'),
+      wire('M418 385V308H382','return'),wire('M158 290H3V542H10'),wire('M382 282H537V93H270','return')],
+    tags:[tag(270,224,'算法超 1 个月无结果，转回基模','warn'),tag(463,271,'补验回原组','back'),tag(82,350,'通过'),tag(472,346,'退回核验','back'),
       tag(270,431,'补件','back'),tag(456,488,'签收')]
   },
   rank:{
@@ -168,7 +168,7 @@ const portrait={
     wires:[wire('M306 83H234','return'),wire('M122 122V167H418V212'),
       wire('M418 122V167H271V593H306'),wire('M271 251H234'),wire('M271 422H306'),
       wire('M271 593H234'),wire('M530 422H537V83H530','return')],
-    tags:[tag(269,69,'分歧','back'),tag(415,155,'按约定分流'),tag(426,364,'提交成果后再验收','back')]
+    tags:[tag(269,69,'分歧','back'),tag(353,155,'按约定分流'),tag(426,364,'提交成果后再验收','back')]
   },
   engine:{
     at:{package:[10,87],accept:[306,87],choose:[10,302],handoff:[306,302],engineering:[306,522],done:[10,522]},
