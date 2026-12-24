@@ -118,11 +118,15 @@ export function createScheduleMap(root,scope,redraw){
       el.classList.toggle('pl-zero',n===0);
     });
 
+    const selected=displayKey(node);
+    paper.querySelectorAll('.pm-links [data-from]').forEach(path=>{
+      path.classList.toggle('pm-active',path.dataset.from===selected||path.dataset.to===selected);
+    });
     const side=body.querySelector('.pl-map-side'),list=side.querySelector('.pl-results');
     const oldTop=list?.scrollTop||0,oldLeft=list?.scrollLeft||0;
     const detail=node==='unassigned'?'确认原卡的研发方向与计划。':nodeDetail(displayKey(node));
     const secondary=queueKeys.includes(node);
-    const help=node==='watch'?(menu?'拖入卡片或从卡片菜单加入跟踪，保留原阶段。':'需要跟进的项目会显示在这里。'):
+    const help=node==='watch'?(menu?'拖入卡片即可跟踪，原阶段不变。':'需要跟进的项目会显示在这里。'):
       node==='plan-rd'?'沿用原卡信息，确认后从待办移出。':'';
     const empty=secondary&&!(scope.owner||scope.query)?
       `<div class="pm-empty">${icon(node==='watch'?'watch':'plan',26)}

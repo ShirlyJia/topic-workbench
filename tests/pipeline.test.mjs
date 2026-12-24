@@ -296,3 +296,37 @@ test('旧看板草稿保留拟去向和人员，无时间证据不推断超期�
     assert.throws(()=>go(p,'receive',receipt,over),/不能/);
   }
 });
+
+test('横竖版全图及各分图都有进出箭头，拆出的子课题回立项，验收冻结重启到下一轮',()=>{
+  const branches={
+    all:[['entry','long','entry'],['active','watch','active'],['active','pause','active']],
+    rank:[['entry','long','entry']],
+    foundation:[['active','watch','active']],
+    routes:[['choose','pause','continue']]
+  };
+  for(const compact of [true,false]){
+    for(const [view,paths] of Object.entries(branches)){
+      const svg=diagramMarkup(view,compact);
+      const arrows=Array.from(svg.matchAll(/<path [^>]*data-from="([^"]+)" data-to="([^"]+)" marker-end="url\(#pm-(main|return)\)"/g),m=>m.slice(1));
+      for(const [from,key,to] of paths){
+        if(from==='active')assert.match(svg,/class="pm-frame"/);
+        for(const step of [[from,key,'main'],[key,to,'return']]){
+          assert.ok(arrows.some(edge=>edge.every((v,i)=>v===step[i])),view+' '+step.join(' '));
+        }
+      }
+    }
+  }
+});
+
+test('普通冻结恢复原研发方向，验收暂缓后重启下一轮，未决争议仍回裁决',()=>{
+  const resume=card=>go(go(card,'freeze',{note:'暂缓',restart:'数据到齐'}),'resume',{note:'已到齐'});
+  for(const track of ['algorithm','foundation']){
+    const card=started({track});
+    assert.equal(read(resume(card)).node,read(card).node);
+  }
+  const paused=go(submitted(),'verify',{decision:'freeze',verdict:'暂缓',restart:'准备完毕'});
+  const continued=read(go(paused,'resume',{note:'已准备完毕'}));
+  assert.equal(continued.node,'continue');assert.equal(continued.main,'next');
+  const disputed=go(submitted(),'verify',{decision:'dispute',verdict:'待裁决'});
+  assert.equal(read(resume(disputed)).node,'exception');
+});

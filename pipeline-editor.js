@@ -103,7 +103,7 @@ function content(api,action,r,intent={}){
       hint(r.delivery?.kind==='delivered'?'沿用原交付记录 '+(r.delivery.completedAt||'')+'，本次只提交验收。':'今天记为实际交付日，验收人按约定核验。');
     case 'back':case 'scene':return hint(r.forced?'算法侧超过一个月仍无可复核结果，先移交基模研究，不等待复审。':'原卡移交，总研发起算日不变。')+
       grid(person('newOwner',action==='back'?'基模接手人':'算法验证人'),day('ddl','下次交付日',r.delivery?.kind!=='delivered'&&r.delivery?.date>=today?r.delivery.date:''))+start+note('note','移交材料、已做实验和未决问题')+choices('note',[[meaningful(r.plan?.note),'本轮计划备注']]);
-    case 'review':return hint('总研发起算日 '+p.researchCycle.startDate+' · 管理员、项目负责人和相关协作方参加。')+
+    case 'review':return hint('复审起算日 '+(p.researchCycle?.startDate||p.scheduleStage?.since||'待确认')+' · 管理员、项目负责人和相关协作方参加。')+
       grid(person('lead','参会管理员',m.reviewLead),select('response','复审结果',{'':'请选择',resolved:'去向已确认',pending:'仍缺证据'},''))+
       note('note','复审结论、分工或待补证据')+'<div data-unresolved>'+grid(person('newOwner','跟进人',m.reviewOwner||r.lead),day('when','下次复审日',m.reviewDate))+'</div>';
     case 'verify':case 'resolve':{
