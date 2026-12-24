@@ -309,7 +309,7 @@ test('横竖版全图及各分图都有进出箭头，拆出的子课题回立�
       const svg=diagramMarkup(view,compact);
       const arrows=Array.from(svg.matchAll(/<path [^>]*data-from="([^"]+)" data-to="([^"]+)" marker-end="url\(#pm-(main|return)\)"/g),m=>m.slice(1));
       for(const [from,key,to] of paths){
-        if(from==='active')assert.match(svg,/class="pm-frame"/);
+        if(view==='foundation')assert.match(svg,/class="pm-frame"/);
         for(const step of [[from,key,'main'],[key,to,'return']]){
           assert.ok(arrows.some(edge=>edge.every((v,i)=>v===step[i])),view+' '+step.join(' '));
         }
@@ -329,4 +329,24 @@ test('普通冻结恢复原研发方向，验收暂缓后重启下一轮，未�
   assert.equal(continued.node,'continue');assert.equal(continued.main,'next');
   const disputed=go(submitted(),'verify',{decision:'dispute',verdict:'待裁决'});
   assert.equal(read(resume(disputed)).node,'exception');
+});
+
+test('全图从立项开始，三个管理分支在交付主线下方，短箭头与各自节点相接',()=>{
+  for(const compact of [false,true]){
+    const svg=diagramMarkup('all',compact);
+    assert.doesNotMatch(svg,/class="pm-frame"/);
+    assert.equal((svg.match(/class="pm-sub pm-port"/g)||[]).length,6);
+    const bounds=new Map([...svg.matchAll(/data-pl-node="([^"]+)"[^>]+translate\((\d+) (\d+)\)"[^>]*>\s*<rect width="(\d+)" height="(\d+)"/g)]
+      .map(([,key,x,y,w,h])=>[key,{x:+x,y:+y,right:+x + +w,bottom:+y + +h}]));
+    assert.equal(bounds.size,12);
+    const end=Math.max(...['package','accept','engineering','done'].map(k=>bounds.get(k).bottom));
+    for(const k of ['watch','pause','long']){
+      const box=bounds.get(k);
+      assert.ok(box.y>end);
+      const edges=[...svg.matchAll(/d="M(\d+) (\d+)H(\d+)" data-from="([^"]+)" data-to="([^"]+)"/g)];
+      const incoming=edges.find(m=>m[5]===k),outgoing=edges.find(m=>m[4]===k);
+      assert.ok([box.x,box.right].includes(+incoming[3])&&+outgoing[1]===box.right);
+      for(const edge of [incoming,outgoing])assert.ok(+edge[2]>box.y&&+edge[2]<box.bottom);
+    }
+  }
 });
