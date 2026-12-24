@@ -1,7 +1,7 @@
 import {icon} from './schedule-icons.js';
 import {esc} from './stage-settings.js';
 import {diagramMarkup,mapRoutes,nodeDetail,queueKeys} from './pipeline-map.js';
-import {nodeName as label,inScope as inNode,columnKey} from './schedule-scope.js';
+import {nodeName as label,inScope as inNode,columnKey,shelf,shelves} from './schedule-scope.js';
 import {pipelineSort} from './pipeline-model.js';
 
 const overviewKeys={entry:'group-inbox',choose:'group-verify',engineering:'group-engineering'};
@@ -12,6 +12,15 @@ export function diagramKey(route,key){
 export function inRoute(row,route){
   const columns=mapRoutes[route].columns;
   return !columns||columns.includes(columnKey(row));
+}
+function projectBreakdown(rows){
+  const counts={};
+  for(const row of rows){
+    const key=shelf(row);
+    counts[key]=(counts[key]||0)+1;
+  }
+  return `<div class="pl-breakdown">${shelves.slice(1).map(([key,name])=>
+    `<span>${name} <strong>${counts[key]||0}</strong></span>`).join('')}</div>`;
 }
 function panelTitle(name,n,extra=''){
   return `<div class="pl-panel-title"><strong>${esc(name)}</strong><span>${n}</span>${extra}</div>`;
@@ -119,8 +128,9 @@ export function createScheduleMap(root,scope,redraw){
     });
 
     const selected=displayKey(node);
-    paper.querySelectorAll('.pm-links [data-from]').forEach(path=>{
-      path.classList.toggle('pm-active',path.dataset.from===selected||path.dataset.to===selected);
+    paper.querySelectorAll('.pm-links [data-from],.pm-links [data-when]').forEach(path=>{
+      const {from,to,when}=path.dataset;
+      path.classList.toggle('pm-active',!!selected&&(from===selected||to===selected||!!when?.split(' ').includes(selected)));
     });
     const side=body.querySelector('.pl-map-side'),list=side.querySelector('.pl-results');
     const oldTop=list?.scrollTop||0,oldLeft=list?.scrollLeft||0;
@@ -136,7 +146,7 @@ export function createScheduleMap(root,scope,redraw){
       const n=sorted.filter(r=>columnKey(r)===k).length;
       return n?['基模','算法','待定方向','立项'][i]+' '+n:'';
     }).filter(Boolean):[];
-    const subtitle=secondary&&sorted.length?`<div class="pm-queue-note">${[...split,'不重复计数'].join(' · ')}</div>`:'';
+    const subtitle=route==='all'&&!node?projectBreakdown(sorted):secondary&&sorted.length?`<div class="pm-queue-note">${[...split,'不重复计数'].join(' · ')}</div>`:'';
     side.dataset.focus=node;
     side.innerHTML=`<div class="pl-panel-head">${panelTitle(node?label(node):route==='all'?'全部项目':activeRoute.title,sorted.length,node?`<button type="button" data-pl-reset aria-label="取消节点选择">${icon('close')}</button>`:'')}${detail?`<p>${esc(detail)}</p>`:''}${subtitle}</div>
       <div class="pl-results">${cards(sorted)||empty}</div>`;

@@ -43,7 +43,7 @@ const signed=()=>go(ready(),'receive',receipt);
 test('全图按阶段聚合，横竖版分图均能以键盘访问全部 21 个流转目标',()=>{
   assert.equal(lanes.length,6);
   const ids=svg=>[...svg.matchAll(/data-pl-node="([^"]+)"/g)].map(m=>m[1]);
-  assert.deepEqual(ids(mapMarkup),['entry','plan-rd','base','algo','choose','package','accept','engineering','done','watch','long','pause']);
+  assert.deepEqual(ids(mapMarkup),['entry','plan-rd','base','algo','choose','package','accept','engineering','done','long','watch','pause']);
   assert.equal(Object.keys(mapLabels).length,21);
   for(const compact of [false,true]){
     const unique=new Set();
@@ -54,8 +54,8 @@ test('全图按阶段聚合，横竖版分图均能以键盘访问全部 21 个�
       assert.equal((svg.match(/tabindex="0"/g)||[]).length,keys.length);
       assert.equal((svg.match(/class="pl-count"/g)||[]).length,keys.length);
       assert.doesNotMatch(svg,/undefined|NaN| rx=|\dQ\d/);
-      for(const [,,,,caption] of view.boxes){
-        if(name!=='all'&&(name!=='foundation'||compact))assert.ok(svg.includes('>'+caption+'</text>'));
+      for(const [,,,,caption] of view.boxes||[]){
+        if(name!=='foundation'||compact)assert.ok(svg.includes('>'+caption+'</text>'));
       }
       assert.doesNotMatch(svg,/class="pm-sub"[^>]*>\d+<\/text>/);
       if(name==='all'||name==='foundation'){
@@ -335,7 +335,11 @@ test('全图从立项开始，三个管理分支在交付主线下方，短箭�
   for(const compact of [false,true]){
     const svg=diagramMarkup('all',compact);
     assert.doesNotMatch(svg,/class="pm-frame"/);
-    assert.equal((svg.match(/class="pm-sub pm-port"/g)||[]).length,6);
+    assert.match(svg,compact?/dr-mobile-lane/:/dr-lane/);
+    assert.equal((svg.match(/class="dr-port"/g)||[]).length,compact?6:10);
+    assert.match(svg,/data-from="algo" data-to="base" marker-end="url\(#pm-return\)"/);
+    assert.match(svg,/data-from="accept" data-to="package" marker-end="url\(#pm-return\)"/);
+    assert.match(svg,/data-from="choose" data-to="plan-rd" marker-end="url\(#pm-return\)"/);
     const bounds=new Map([...svg.matchAll(/data-pl-node="([^"]+)"[^>]+translate\((\d+) (\d+)\)"[^>]*>\s*<rect width="(\d+)" height="(\d+)"/g)]
       .map(([,key,x,y,w,h])=>[key,{x:+x,y:+y,right:+x + +w,bottom:+y + +h}]));
     assert.equal(bounds.size,12);
@@ -345,8 +349,26 @@ test('全图从立项开始，三个管理分支在交付主线下方，短箭�
       assert.ok(box.y>end);
       const edges=[...svg.matchAll(/d="M(\d+) (\d+)H(\d+)" data-from="([^"]+)" data-to="([^"]+)"/g)];
       const incoming=edges.find(m=>m[5]===k),outgoing=edges.find(m=>m[4]===k);
-      assert.ok([box.x,box.right].includes(+incoming[3])&&+outgoing[1]===box.right);
+      assert.equal(+incoming[3],box.x);
+      assert.equal(+outgoing[1],compact?box.right:box.x);
+      assert.ok(+incoming[1]<box.x);
+      assert.ok(compact?+outgoing[3]>box.right:+outgoing[3]<box.x);
       for(const edge of [incoming,outgoing])assert.ok(+edge[2]>box.y&&+edge[2]<box.bottom);
     }
   }
+});
+
+test('全图以泳道呈现立项、研发和交付，待办不作为独立阶段',()=>{
+  for(const compact of [true,false]){
+    const svg=diagramMarkup('all',compact);
+    const queues=Array.from(svg.matchAll(/data-pl-node="([^"]+)" data-counter="queue"/g),m=>m[1]);
+    assert.deepEqual(queues,['plan-rd','watch']);
+    assert.equal((svg.match(/data-counter="stage"/g)||[]).length,10);
+    assert.match(svg,/data-when="base algo choose"/);
+    assert.match(svg,/签收前由算法方跟进/);
+    assert.match(svg,/算法交付人 ＋ 工程对接人/);
+    assert.doesNotMatch(svg,/dr-road|dr-mobile-road/);
+  }
+  for(const detail of ['P0','P1','P2','超 1 个月无结果','签收后由工程方负责','月末复查重启条件'])
+    assert.ok(mapMarkup.includes(detail),detail);
 });
