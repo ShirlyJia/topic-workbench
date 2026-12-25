@@ -6,7 +6,7 @@ import {columnPhase,boardLane,stageNames,stageColumns,initialDraft,transferred} 
 import {deliveryState,isDeliveryDate,todayDate} from './delivery-model.js';
 import {planPeople} from './plan-follow-up.js';
 import {projectAssignees} from './project-assignee.js';
-import {meaningful} from './pipeline-reuse.js';
+import {meaningful,explicitRound} from './pipeline-reuse.js';
 
 const compact=value=>String(value||'').replace(/\s+/g,' ').trim();
 const unique=xs=>[...new Set(xs.map(compact).filter(Boolean))];
@@ -19,7 +19,6 @@ const nodeAliases=new Map([
 ]);
 const inResearch=new Set(['base','algo','continue']);
 const hasCycle=p=>!!(p.pipeline?.step||p.pipeline?.pending||p.pipeline?.trackOwner||p.pipeline?.received);
-const roundOf=text=>String(text||'').match(/第\s*([1-9]\d{0,3}|[一二三四五六七八九十百两]+)\s*轮/)?.[1]||'';
 const dateOf=d=>isDeliveryDate(d)?d:'';
 export function cardFlow(p,config,today=todayDate()){
   const r=inspectTransition(p,config,today),m=p.pipeline||{},d=initialDraft(p);
@@ -96,15 +95,14 @@ export function cardFlow(p,config,today=todayDate()){
     else if(plans.choose)caption=allPlans.length+' 条进行中的计划';
   }else if(lane==='long'){date='';when=''}
   const visible=unique([...(formal&&r.lead?[r.lead]:[]),...present]);
-  const round=m.round||roundOf(plan?.title)||roundOf(plan?.note)||roundOf(actual)||roundOf(d?.note)||roundOf(st?.note);
+  const round=m.round||explicitRound(plan?.title,plan?.note,actual,d?.note,st?.note);
   const missing=[];
   if(active){
     if(!visible.length)missing.push('负责人');
     if(lane!=='long'){
       if(!cardPriorities.includes(r.priority))missing.push('优先级');
       if(priorities.includes(r.priority)&&!date&&!allPlans.some(n=>dateOf(n.estimatedDate)))missing.push('日期');
-      if(r.priority==='P1'&&!round)missing.push('轮次');
-      if(r.priority==='P0'&&!meaningful(plan?.title)&&!meaningful(m.expect)&&!meaningful(p.description)&&!actual)missing.push('预期结果');
+      if(r.missing.includes('本轮目标'))missing.push('本轮目标');
     }
   }
   // Only the formal model knows the actual start, evidence and reviewed week.
@@ -185,10 +183,7 @@ export function checkNativeMove(p,input,priority,config,today=todayDate()){
     }
     const committed=candidates.length===1&&candidates[0].dateConfirmed&&dateOf(candidates[0].estimatedDate);
     if(rank!=='P2'&&candidates.length>1)throw Error('请在原卡勾选本轮关注的计划');
-    if(rank==='P1'&&!row.round&&!roundOf(input.note)&&!roundOf(candidates[0]?.title)&&!roundOf(candidates[0]?.note))throw Error('请在原计划、当前节点或说明中标明第几轮');
     if(rank==='P2'&&!row.date&&!candidates.some(n=>dateOf(n.estimatedDate)))throw Error('请在原卡的计划或流程节点上安排日期');
     if(rank!=='P2'&&!committed)throw Error('请在原卡的本轮计划中确认交付日期');
-    if(rank==='P0'&&!candidates.some(n=>meaningful(n.title))&&!meaningful(row.info.current?.title)&&!meaningful(input.note)&&!meaningful(p.scheduleStage?.note))
-      throw Error('请在原计划、当前节点或说明中写明预期结果');
   }
 }

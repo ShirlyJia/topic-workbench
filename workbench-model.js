@@ -1,5 +1,6 @@
 import {projectLifecycle} from './project-lifecycle.js';
 import {accentForSurface} from './color-presets.js';
+import {cardPriorities} from './project-priorities.js';
 /** Optional workbench views over schema-v2 project facts. No storage or remote writes. */
 const resolvedOutcomes = new Set(['已解决', '已交付', '已完成']);
 const stoppedOutcomes = new Set(['已结束未解决', '停止推进', '不再推进', '暂停终止']);
@@ -141,8 +142,8 @@ export function syncFrameBoards(data,{migrateLegacy=false}={}) {
 
 /** Project priority stays the only priority. Unknown values retain their input order. */
 export function sortProjectsByPriority(list) {
-  const priorities = new Map([['P0', 0], ['P1', 1], ['P2', 2]]);
-  const rank = project => priorities.get(typeof project?.priority === 'string' ? project.priority.trim() : '') ?? 3;
+  const priorities = new Map(cardPriorities.map((key,index)=>[key,index]));
+  const rank = project => priorities.get(typeof project?.priority === 'string' ? project.priority.trim() : '') ?? priorities.size;
   return list.map((project, index) => ({project, index})).sort((a, b) => rank(a.project) - rank(b.project) || a.index - b.index).map(row => row.project);
 }
 

@@ -6,6 +6,7 @@ import {todayDate,isDeliveryDate} from './delivery-model.js';
 import {validWorkLink} from './schedule-stages.js';
 import {planPeople} from './plan-follow-up.js';
 import {projectAssignees} from './project-assignee.js';
+import {priorityOptions as levels} from './project-priorities.js';
 
 const cleanName=s=>oneName([{name:s}]);
 const day=d=>isDeliveryDate(d)?d:'';
@@ -18,7 +19,6 @@ const reasons={
   cancel:'撤销排期的原因',requeue:'重新排期的原因',ship:'交付版本和验收结果',stop:'停止投入的原因',
   updateLong:'本次进展',retest:'复现差异与补验要求',reschedule:'改期原因'
 };
-const levels=Object.fromEntries(priorities.map(k=>[k,k]));
 const asPairs=items=>items.map(n=>[n,n]);
 const uniqueNames=people=>distinct((people||[]).map(o=>cleanName(o.name)));
 const staleDate=(v,min)=>day(v)&&v>=min?v:'';
@@ -119,7 +119,9 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
     const f=planDefaults(r,action,plan);
     const rank=priority();
     const owner=person('owner',ownerFor(f,plan),'负责人',distinct([...uniqueNames(plan?planPeople(plan):[]),...team]));
-    if(rank==='P1')need('round',/^[1-9]\d{0,3}$/.test(f.round)?f.round:'','当前轮次','round');
+    // Only a conflicting numbered follow-up needs an explicit correction.
+    if(action==='next'&&m.round&&!f.round)need('round','','下一轮轮次','round');
+    else set('round',f.round);
     const planningDay=action==='grade'?'':p.researchCycle?.startDate||(!r.draft&&r.phase==='inbox'?today:'');
     const ddl=date('ddl',staleDate(f.ddl,planningDay),'预计完成日期');
     if(!ddl||selected('ddl'))fields.at(-1).picks=datePicks(p,plan,planningDay);
@@ -130,7 +132,7 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
     if(!goal&&meaningful(p.name))fields.at(-1).picks=[[p.name,'采用项目名称']];
     if(plan?.dateConfirmed&&ddl&&ddl!==plan.estimatedDate)need('reason','','改期原因');
     if(owner&&!selected('owner'))summary.push(owner);
-    if(rank&&!selected('priority'))summary.push(rank+(values.round&&!selected('round')?' 第 '+values.round+' 轮':''));
+    if(rank&&!selected('priority'))summary.push(levels[rank]+(values.round&&!selected('round')?' 第 '+values.round+' 轮':''));
     else if(values.round&&!selected('round'))summary.push('第 '+values.round+' 轮');
     if(ddl&&!selected('ddl')&&!confirmations.length)summary.push(ddl);
     if(action!=='grade'){
@@ -180,8 +182,8 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
     // Record the actual operation. The complete draft remains in initialDraft.
     values.note='撤回暂存 · '+r.label+' → 立项定级';
   }else if(action==='long'||action==='updateLong'){
-    person('trackOwner',m.trackOwner||r.lead,'方向负责人',team);
-    note('研究方向或本次进展',action==='long'?(meaningful(p.summary)||meaningful(p.name)):'');
+    person('trackOwner',m.trackOwner||r.lead,'跟进人',team);
+    note('关注的问题或最新进展',action==='long'?(meaningful(p.summary)||meaningful(p.name)):'');
   }else if(action==='scene'||action==='back'){
     const backwards=action==='back';
     const prior=priorOwner(p,backwards?'base':'algo');

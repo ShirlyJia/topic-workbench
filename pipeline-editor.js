@@ -9,8 +9,8 @@ import {todayDate} from './delivery-model.js';
 import {stageOwners,transferred,validWorkLink} from './schedule-stages.js';
 import {projectAssignees} from './project-assignee.js';
 import {createChildRelation} from './child-projects.js';
+import {priorityOptions,priorityLabel,priorityRules} from './project-priorities.js';
 
-const priorityOptions=Object.fromEntries(priorities.map(k=>[k,k]));
 const empty='请选择';
 const grid=(...parts)=>'<div class="form-grid">'+parts.join('')+'</div>';
 const hint=t=>'<div class="pl-hint">'+esc(t)+'</div>';
@@ -54,8 +54,8 @@ function content(api,action,r,intent={}){
       '<div class="pl-checks">'+tick('code','代码或模型版本')+tick('metrics','评测结果')+tick('repro','复现说明')+'</div>'+hint('材料齐备后提交，工程签收后才计入落地。');
   if(['register','split','extend'].includes(action)){
     return text('name',action==='split'?'子课题名称':'科学问题','','写清要解决的问题')+
-      grid(person('owner','牵头人（可后补）',action==='split'?r.lead:''),select('priority','拟定优先级',{'':'待定',...priorityOptions,'长期':'长期'},''))+
-      hint('新问题先登记。负责人和计划齐备后才能开研。');
+      grid(person('owner','牵头人',action==='split'?r.lead:''),select('priority','拟定优先级',{'':'待定',...priorityOptions,'长期':priorityLabel('长期')},''))+
+      hint('按产品定位和用户需求定级。选「长期」请指定跟进人，可不设固定交付日。');
   }
   if(planned.includes(action)){
     const {plans}=info,grade=action==='grade',retry=action==='retry';
@@ -68,7 +68,7 @@ function content(api,action,r,intent={}){
     const values=planDefaults(r,action);
     const caseFields='<div class="pl-reused" hidden><div><strong>沿用原卡</strong><button type="button" data-change-card>修改</button></div><div data-reused></div><div data-goal></div></div>'+
       '<div class="pl-entry-fields">'+person('owner',grade?'牵头人':'研发负责人',values.owner)+priority()+
-      text('round','当前轮次',values.round,'例如 2')+day('ddl','预计完成日期',values.ddl)+
+      text('round','当前轮次（选填）',values.round,'例如 2')+day('ddl','预计完成日期',values.ddl)+
       text('expect','本轮目标',values.expect,'希望交付什么结果')+'</div>'+
       '<div data-date-source hidden></div>'+
       text('reason',action==='amend'?'变更原因':'改期原因');
@@ -96,7 +96,7 @@ function content(api,action,r,intent={}){
   switch(action){
     case 'withdraw':return hint('撤回拟定去向，原项目信息和暂存记录保留。')+note('note','撤回原因');
     case 'pending':return text('pending','信息缺口',m.pending)+grid(person('supplier','补充人',m.supplier||r.lead),day('supplyDate','补齐日',m.supplyDate));
-    case 'long':case 'updateLong':return person('trackOwner','方向负责人',m.trackOwner||r.lead)+note('note','研究方向或阶段进展',m.progress)+hint('长期方向可不设固定日期。能够独立得出结论的问题，另拆子课题。');
+    case 'long':case 'updateLong':return person('trackOwner','跟进人',m.trackOwner||r.lead)+note('note','关注的问题或最新进展',m.progress)+hint(priorityRules.长期.detail);
     case 'record':return hint('仅用于已有阶段草稿。按证据补录，不会直接签收或排期。')+grid(priority(),person('reviewer','原验收人',reviewer))+contacts()+note('finding','已验收结论')+conclusions()+text('evidence','验收凭据或报告')+links('evidence')+(intent.then==='prepare'?'<h4>提交交接</h4>'+materials():'');
     case 'submit':case 'publish':return hint((info.expect||'本轮成果')+' · '+(reviewer?'由 '+reviewer+' ':'')+'对照「'+m.standard+'」验收')+
       (reviewer?'':person('reviewer','验收人'))+proof()+
@@ -165,14 +165,14 @@ function setupFields(root,state,api,r,action){
       if(!chosen&&defaults.expect)hiddenKeys.delete('expect');
     }
     const level=el('priority').value;
-    const use=k=>hiddenKeys.has(k)&&!expanded&&(k!=='round'||level==='P1');
-    const carried=[use('owner')&&el('owner').value,use('priority')&&level,
+    const use=k=>hiddenKeys.has(k)&&!expanded;
+    const carried=[use('owner')&&el('owner').value,use('priority')&&priorityLabel(level),
       use('round')&&'第 '+el('round').value+' 轮',use('ddl')&&el('ddl').value].filter(Boolean);
     linked.hidden=!carried.length&&!use('expect');
     linked.querySelector('strong').textContent=chosen?.focus?'沿用原卡 · 重点计划':'沿用原卡';
     linked.querySelector('[data-reused]').textContent=carried.join('　·　');
     linked.querySelector('[data-goal]').textContent=use('expect')?el('expect').value:'';
-    for(const key of ready)el(key).closest('label').hidden=selecting||use(key)||(key==='round'&&level!=='P1');
+    for(const key of ready)el(key).closest('label').hidden=selecting||use(key);
     const reason=action==='amend'||!!chosen?.dateConfirmed&&chosen.estimatedDate!==el('ddl').value;
     el('reason').closest('label').hidden=!reason;el('reason').disabled=!reason;
     const hint=form.querySelector('[data-date-source]');
@@ -356,13 +356,13 @@ export function createPipelineEditor(api){
           if(values.track==='algorithm'&&values.start&&!values.algorithmStart)values.algorithmStart=values.start;
         }
         if(creating){
-          if(values.priority==='长期'&&!values.owner)throw Error('请指定方向负责人');
+          if(values.priority==='长期'&&!values.owner)throw Error('请指定长期跟进人');
           if(!values.name)throw Error('请填写科学问题');
           if(values.name.length>180)throw Error('项目名称请控制在 180 字内');
           const record=pid?api.newProject():p;record.name=values.name;
           if(values.owner)record.assignees=[{name:values.owner}];
           record.pipeline={proposed:values.priority||''};
-          if(values.priority==='长期'){record.priority='长期';record.kind='direction'}
+          if(values.priority==='长期')record.priority='长期';
           const ok=api.update(()=>{
             api.insertProject(record);
             if(pid)current.relations.push(createChildRelation(current,pid,record.id,{id:'relation-'+crypto.randomUUID(),context:actionNames[action]}));

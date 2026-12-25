@@ -1,6 +1,7 @@
 import {syncCardLead,oneName} from './pipeline-reuse.js';
 import {createPipelineEditor} from './pipeline-editor.js';
 import {inspect as inspectPipeline} from './pipeline-model.js';
+import {cardPriorities,priorities,priorityHint,priorityRules} from './project-priorities.js';
 import {stageDetail,stageVersion} from './stage-editor.js';
 import {stageKey,stagePhase,stageNames,transferred,finishOptions,dispositions,logStage} from './schedule-stages.js';
 import {applyViewerMode,removeRetiredSession} from './viewer-mode.js';
@@ -521,8 +522,8 @@ function readableText(value){
 }
 function detailMenu(label,body){return '<div class="detail-menu"><button type="button" class="menu-trigger" aria-expanded="false">'+label+'</button><div class="detail-menu-content">'+body+'</div></div>';}
 function priorityControl(p,card=false,emptyLabel=card?'＋ 优先级':'未设置'){
-  const value=displayPriority(p),values=['','P0','P1','P2','长期'];if(value&&!values.includes(value))values.push(value);
-  return '<select class="priority priority-editor'+(card&&!displayPriority(p)?' unset-priority':'')+'" data-priority-editor="'+esc(p.id)+'" data-priority="'+esc(p.priority)+'" aria-label="'+esc(p.name)+'优先级">'+values.map(v=>'<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc(v||emptyLabel)+'</option>').join('')+'</select>';
+  const value=displayPriority(p),values=['',...cardPriorities];if(value&&!values.includes(value))values.push(value);
+  return '<select class="priority priority-editor'+(card&&!value?' unset-priority':'')+'" data-priority-editor="'+esc(p.id)+'" data-priority="'+esc(p.priority)+'" title="'+esc(priorityHint(value))+'" aria-label="'+esc(p.name)+'优先级">'+values.map(v=>'<option value="'+esc(v)+'" title="'+esc(priorityHint(v))+'"'+(v===value?' selected':'')+'>'+esc(v||emptyLabel)+'</option>').join('')+'</select>';
 }
 function resizeInlineFields(root=$('detailBody')){
   root.querySelectorAll('textarea[data-autogrow]').forEach(el=>{el.style.height='0px';el.style.height=Math.max(el.closest('.inline-title')?0:el.classList.contains('comment-draft')?56:72,el.scrollHeight+2)+'px';});
@@ -977,7 +978,8 @@ function projectEditor(pid=null,onCreated){
   const historyKind=workbench?.historyFilter()==='all'?'completed':workbench?.historyFilter()||'completed';
   const initialTeams=p.participatingTeams||[];
   const resultFields=creatingHistory?lifecycleFields(historyKind):'';
-  const metadata='<div class="form-grid">'+selectField('kind','呈现为',p.kind,[['project','项目'],['direction','长期方向']])+field('priority','项目优先级',p.priority,'text','list="priorities" placeholder="可留空，自由填写"')+'</div><datalist id="priorities"><option>P0</option><option>P1</option><option>P2</option><option>长期</option></datalist>'+(creatingHistory?'':projectTeamField(p,true))+richArea('description','问题陈述',p.description,p.richText?.description)+resultFields;
+  const choices=cardPriorities.map(k=>'<option value="'+k+'" label="'+priorityRules[k].name+'"></option>').join('');
+  const metadata='<div class="form-grid">'+selectField('kind','呈现为',p.kind,[['project','项目'],['direction','长期方向']])+field('priority','项目优先级',p.priority,'text','list="priorities" placeholder="可留空，自由填写"')+'</div><datalist id="priorities">'+choices+'</datalist>'+(creatingHistory?'':projectTeamField(p,true))+richArea('description','问题陈述',p.description,p.richText?.description)+resultFields;
   const title=field('name','标题',p.name,'text','required maxlength="180"');
   const fields=onCreated?title+'<details class="pl-create-extra"><summary>类型、优先级、团队与问题陈述</summary>'+metadata+'</details>':title+metadata;
   editor(pid?'编辑项目':creatingHistory?'添加历史记录':onCreated?'新建卡片':'新建项目',fields,form=>{
@@ -1373,14 +1375,14 @@ function bindInlineEditing(){
       if(p?.pipeline?.step||p?.pipeline?.trackOwner){
         const wanted=el.value;el.value=displayPriority(p);
         const r=inspectPipeline(p,state.scheduleStages);
-        if(['P0','P1','P2'].includes(wanted)){
+        if(priorities.includes(wanted)){
           if(r.more.includes('amend'))return changeStage(p.id,'amend',null,wanted);
           if(r.more.includes('grade'))return changeStage(p.id,'grade',null,wanted);
           if(['plan','next','retry','schedule','reschedule'].includes(r.main))return changeStage(p.id,r.main,null,wanted);
         }
         return toast('请在项目流水线的定级或排期操作中确认优先级');
       }
-      mutate(()=>p.priority=el.value,'',{keepDetail:!!el.closest('#detailBody')});el.dataset.priority=el.value;
+      mutate(()=>p.priority=el.value,'',{keepDetail:!!el.closest('#detailBody')});el.dataset.priority=el.value;el.title=priorityHint(el.value);
     }
     if(el.matches('[data-frame-color]'))mutate(()=>state.frames.find(f=>f.id===el.dataset.frameColor).backgroundColor=el.value);
     if(el.matches('[data-selected-frame-color]'))mutate(()=>state.frames.filter(f=>state.selectedFrames.has(f.id)).forEach(f=>f.backgroundColor=el.value));

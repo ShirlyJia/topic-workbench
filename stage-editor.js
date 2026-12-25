@@ -3,6 +3,7 @@ import {cardFlow,checkNativeMove,primaryAction} from './card-flow.js';
 import {assigneeListMarkup,mountAssigneePicker} from './project-assignee.js';
 import {stageOwners,moveStage,stageRule,stageChoices,columnPhase,queueAhead,priorityRank,finishOptions,initialDraft,placeDraft} from './schedule-stages.js';
 import {esc,opt} from './stage-settings.js';
+import {priorities,priorityLabel} from './project-priorities.js';
 
 export const stageVersion=(state,p)=>JSON.stringify([state.scheduleStages,p?.pipeline,p?.planNodes,p?.researchCycle,p?.name,p?.scheduleDraft,p?.scheduleStage,p?.scheduleHistory,p?.lifecycle,p?.closed,p?.priority,p?.flow,p?.assignees,p?.result,p?.freezeReason,p?.terminationReason,p?.stageRestart,p?.participatingTeams]);
 const memo=(title,text)=>text?`<div>${title}${esc(text)}</div>`:'';
@@ -171,7 +172,7 @@ export function createStageEditor(api){
         to==='delivery'?'<p class="sb-explain">准备代码、评测结果和复现说明，交付材料齐备后再提交给工程。</p>':''}
         ${canPlace||needPriority||to==='ready'||accepting?`<label class="form-field"><span>项目优先级</span><select name="stagePriority">
         ${priorityRank(p)>2?opt('',p.priority||'请选择优先级',true):''}
-        ${['P0','P1','P2'].map(key=>opt(key,key,String(p.priority).trim()===key)).join('')}</select></label>`:''}
+        ${priorities.map(key=>opt(key,priorityLabel(key),String(p.priority).trim()===key)).join('')}</select></label>`:''}
         <div class="form-field"><span>${accepting?'工程接手人':engineering?'工程负责人':['delivery','ready'].includes(to)?'算法交付人、工程对接人':'阶段负责人'}${rule.owner?'':'（选填）'}</span>
           <button type="button" class="sb-owner-pick" data-stage-owner="${esc(pid)}">${assigneeListMarkup(draft.owners,4)||'＋ 选择负责人'}</button></div>
         ${plan?field('startDate','开工日期',s?.startDate||'','date','required'):''}

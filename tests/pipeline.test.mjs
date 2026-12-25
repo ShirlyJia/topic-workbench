@@ -72,14 +72,35 @@ test('全图按阶段聚合，横竖版分图均能以键盘访问全部 21 个�
   assert.equal(read(go(fresh(),'pending',{pending:'待补证据',supplier:'补充人',supplyDate:one})).node,'pending');
   assert.equal(read(go(fresh(),'long',{trackOwner:'方向负责人',note:'独立课题另拆'})).node,'long');
 });
-test('立项分级分别校验 P0、P1、P2，未确认不能跳到研发或接手',()=>{
-  for(const [priority,field] of [['P0','expect'],['P1','round'],['P2','ddl'],['P0','owner'],['P1','ddl'],['P2','owner']])
-    assert.throws(()=>go(fresh(),'grade',{...grade,priority,[field]:''}),/填写/);
-  assert.throws(()=>go(fresh(),'plan',{...plan,round:''}),/轮次/);
+test('各级正式定级和开研都要求负责人、日期和目标，轮次选填',()=>{
   assert.throws(()=>go(fresh(),'receive',receipt),/不能/);
   for(const priority of ['P0','P1','P2']){
-    const p=started({priority});assert.ok(inNode(read(p),priority.toLowerCase()));assert.equal(p.planNodes.length,1);
+    for(const action of ['grade','plan']){
+      for(const field of ['expect','ddl','owner'])
+        assert.throws(()=>go(fresh(),action,{...plan,priority,[field]:''}),/填写/);
+      for(const round of ['0','-1','1.5','第2轮','10000'])
+        assert.throws(()=>go(fresh(),action,{...plan,priority,round}),/正整数/);
+    }
+    const p=started({priority,round:''});
+    assert.ok(inNode(read(p),priority.toLowerCase()));assert.equal(p.planNodes.length,1);
+    assert.equal(read(p).main,'submit');assert.equal(p.pipeline.round,'');
     assert.equal(projectSchedule([p],d,config)[0].events[0].date,due);
+    p.planNodes[0].title='开始';
+    assert.ok(read(p).missing.includes('本轮目标'));assert.equal(read(p).main,'plan');
+    delete p.pipeline;
+    assert.ok(!read(p).missing.includes('本轮目标'));
+  }
+});
+test('正式改级保留已记录轮次，明确下一轮必须递增',()=>{
+  const original=go(fresh(),'grade',grade);
+  const p=go(original,'plan',{...plan,priority:'P0',round:undefined,dest:'next'});
+  assert.equal(p.pipeline.round,'2');
+  const a=go(p,'amend',{...plan,priority:'P2',round:'',reason:'调整优先级',dest:'next'});
+  assert.equal(a.pipeline.round,'2');
+  const queued=go(go(a,'submit',result),'verify',pass);
+  for(const priority of ['P0','P1','P2']){
+    assert.throws(()=>go(queued,'next',{...plan,priority,round:'2'}),/大于上一轮/);
+    assert.equal(go(queued,'next',{...plan,priority,round:undefined}).pipeline.round,'3');
   }
 });
 test('正式开研时合并定级与约定，复用原卡并阻止跳过验收',()=>{

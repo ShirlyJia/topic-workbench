@@ -55,15 +55,26 @@ test('暂存、总研发日和普通项目日期不能触发超月回流。确�
  p.result='已得到负结果';assert.ok(!map(p).algorithmCheck);
  delete p.result;p.scheduleStage.column='custom-a';assert.ok(!map(p).algorithmCheck);
 });
-test('原生字段足够时不创建新字段，P1 从原计划读轮次，不把版本号当轮次',()=>{
- const p={...p0(),priority:'P1',planNodes:[plan('one',{title:'优化 v2.0'})]};
+test('各级原卡只读明确轮次，版本号和多轮历史不构成轮次要求',()=>{
+ for(const priority of ['P0','P1','P2']){
+  const p={...p0(),priority,planNodes:[plan('one',{title:'优化 v2.0'})]};
+  const check=()=>checkNativeMove(p,{id:'research',owners:one},'',config,now);
+  check();assert.equal(map(p).round,'');assert.deepEqual(map(p).missing,[]);
+  p.planNodes[0].note='第二轮验证';const before=structuredClone(p);
+  check();assert.equal(map(p).round,'2');assert.deepEqual(p,before);
+  p.planNodes[0].note='第一轮复盘，第二轮计划';
+  assert.equal(map(p).round,'');
+  p.planNodes[0].title='开始';check();assert.deepEqual(map(p).missing,[]);
+  p.planNodes[0].dateConfirmed=false;
+  if(priority==='P2')check();else assert.throws(check,/日期/);
+ }
+});
+test('P2 可先沿用节点日期，缺日期仍需补齐',()=>{
+ const p={...p0(),priority:'P2',flow:flow('验证',{estimatedDate:'2026-12-30'})};
  const check=()=>checkNativeMove(p,{id:'research',owners:one},'',config,now);
- assert.throws(check,/轮/);
- p.planNodes[0].note='第二轮验证';const before=structuredClone(p);
- check();assert.equal(map(p).round,'二');assert.deepEqual(p,before);
- assert.equal(p.pipeline,undefined);
- p.planNodes[0].dateConfirmed=false;assert.throws(check,/日期/);
- p.priority='P2';check();
+ check();assert.equal(map(p).when,'节点');
+ delete p.flow.nodes[0].estimatedDate;
+ assert.throws(check,/日期/);
 });
 test('工程草稿不等于签收；原卡流转只使用已有阶段人员与交接记录',()=>{
  const p={...p0(),planNodes:[plan('a')]};

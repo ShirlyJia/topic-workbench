@@ -1,3 +1,5 @@
+import {priorityRules,cardPriorities} from './project-priorities.js';
+
 // Both layouts use the same node IDs as the board, including the two non-stage queues.
 export const overviewNodes=['entry','plan-rd','base','algo','choose','package','accept','engineering','done','long','watch','pause'];
 
@@ -29,23 +31,32 @@ export function drawOverview(compact,mapLabels,queueKeys){
   function lane(x,y,name,num){
     return T(x,y,num,'dr-code','start')+T(x,y+29,name,'dr-heading','start');
   }
+  function legend(){
+    return cardPriorities.map((key,i)=>{
+      const {name,summary}=priorityRules[key];
+      const x=compact?20+i%2*278:752,y=compact?-96+Math.floor(i/2)*58:35+i*34;
+      return T(x,y,key,'dr-code','start')+T(x+46,y,name,'dr-role','start')+
+        T(compact?x:x+128,compact?y+23:y,summary,'dr-caption','start');
+    }).join('');
+  }
   function wrap(style,w,h,edges,notes,items){
-    return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="项目流转全图" class="dr-sheet dr-${style}">
+    const top=compact?120:0;
+    return `<svg viewBox="0 ${-top} ${w} ${h+top}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="项目流转全图" class="dr-sheet dr-${style}">
       <defs>${['main','return','active'].map(kind=>`<marker id="pm-${kind}" viewBox="0 0 10 10" refX="9.8" refY="5" markerWidth="5.6" markerHeight="5.6" orient="auto"><path class="pm-${kind}" d="M0 0 10 5 0 10 2 5Z"/></marker>`).join('')}</defs>
       ${style==='lane'?rect(0,168,1084,252,'dr-band'):''}
       <g class="pm-links" pointer-events="none">${edges.join('')}</g>
-      <g pointer-events="none">${notes.join('')}</g>
+      <g pointer-events="none">${legend()}${notes.join('')}</g>
       ${items.join('')}
     </svg>`;
   }
   // Stage, origin and two paths for each management branch.
   const aux=[
-    ['long','entry','立项','保留方向','子课题立项','立项定长期','子课题回立项'],
+    ['long','entry','立项','持续关注','子课题立项','持续关注','子课题回立项'],
     ['watch','active','原阶段','逾期或超月','结清或取消','逾期或超月','结清留原阶段'],
     ['pause','active','原阶段','暂缓推进','满足重启条件','项目暂缓','重启回原阶段']
   ];
   function management(top,left,width,edges,notes,items){
-    const hints={long:'方向负责人跟进',watch:'超月后每周复审',pause:'月末复查重启条件'};
+    const hints={long:'记录反馈与进展',watch:'超月后每周复审',pause:'月末复查重启条件'};
     const unit=width/3;
     notes.push(line(`M${left} ${top}h${width}`,'dr-base'));
     aux.forEach(([k,stage,from,enter,leave],i)=>{
@@ -76,10 +87,6 @@ export function drawOverview(compact,mapLabels,queueKeys){
     ];
     const t=[
       line('M0 168H1084M0 420H1084'),lane(5,71,'立项','01'),lane(5,278,'研发','02'),lane(5,516,'交付','03'),
-      ...[['P0','交付','负责人 · 截止日 · 预期结果'],['P1','迭代','负责人 · 轮次 · 每轮截止日'],['P2','探索','负责人 · 计划日期']].map(([rank,name,fields],i)=>{
-        const y=47+i*40;
-        return T(768,y,rank,'dr-code','start')+T(805,y,name,'dr-role','start')+T(858,y,fields,'dr-caption','start');
-      }),
       bubble(351,150,'未达标 · 补验或下一轮'),T(471,297,'版本可用','dr-label'),T(574,297,'无结果回退','dr-label'),
       T(768,219,'算法回退','dr-em','start'),T(768,251,'超 1 个月无结果 → 转回基模研究','dr-role','start'),
       line('M768 289H1057'),
@@ -87,7 +94,7 @@ export function drawOverview(compact,mapLabels,queueKeys){
       bubble(153,408,'达标交付'),bubble(247,408,'退回核验'),bubble(715,440,'无需工程交接 · 研究结项'),
       bubble(349,511,'提交'),bubble(609,511,'签收'),bubble(868,511,'交付'),bubble(350,604,'材料不全 · 退回补件')
     ];
-    const items=[tile('entry',112,39,195,86,'明确问题 · 指定负责人'),cell('plan-rd',381,39,269,86,
+    const items=[tile('entry',112,39,195,86,'产品定位与用户需求'),cell('plan-rd',381,39,269,86,
         T(94,39,mapLabels['plan-rd'],'pm-title')+T(195,38,'待办','dr-port')+count(231,38)+T(134,66,'方向 · 交期 · 验收标准'),'dr-tile'),
       tile('base',404,188,240,74,'提交模型版本与评测结果'),tile('algo',404,319,240,74,'提交场景验证结果与结论'),
       tile('choose',112,242,205,98,'验收人按标准核对证据'),
@@ -115,7 +122,7 @@ export function drawOverview(compact,mapLabels,queueKeys){
       bubble(134,355,'交付'),bubble(425,355,'退回核验'),T(280,420,'补件','dr-label'),bubble(425,472,'签收'),
       bubble(82,281,'研究结项'),line('M16 583H544','dr-base')];
     const captions={
-      entry:'负责人 · P0 / P1 / P2','plan-rd':'交付日 · 验收标准',base:'提交模型版本与评测结果',
+      entry:'产品定位与用户需求','plan-rd':'交付日 · 验收标准',base:'提交模型版本与评测结果',
       algo:'提交实验与场景验证结论',choose:'验收人按标准核对证据',package:'算法交付人 ＋ 工程对接人',
       accept:'签收前由算法方跟进',engineering:'工程排期 · 复验 · 交付',done:'完成留结论 · 终止留原因'
     };

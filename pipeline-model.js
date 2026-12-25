@@ -10,6 +10,7 @@ import {projectAssignees} from './project-assignee.js';
 import {assignPlanPeople,planPeople} from './plan-follow-up.js';
 import {readCard,meaningful,oneName} from './pipeline-reuse.js';
 import {displayPriority} from './presentation.js';
+import {priorities,cardPriorities} from './project-priorities.js';
 
 export const lanes=[
  ['inbox','立项定级','定人、定级、约定验收','entry'],
@@ -52,10 +53,9 @@ export const actionNames={
   cancel:'撤销排期',reschedule:'调整排期',ship:'确认交付',stop:'停止投入',requeue:'恢复排期',
   logTest:'记录复验',publish:'提交成果',archive:'查看记录',record:'核实原结论',withdraw:'撤回暂存',extend:'登记新问题'
 };
-export const priorities=['P0','P1','P2'];
 // The card picker includes 长期. Formal research and engineering still use P0–P2.
 // Keep its key distinct from the "long" column, which only changes placement.
-export const cardPriorities=[...priorities,'长期'];
+export {priorities,cardPriorities};
 export const priorityKey=value=>value==='长期'?'long-term':value.toLowerCase();
 export const priorityForZone=zone=>cardPriorities.find(value=>priorityKey(value)===zone);
 // A missing limit means the project has no cap. Zero is an explicit no-retry agreement.
@@ -141,8 +141,7 @@ export function inspect(p,config,today=todayDate()){
   const needed=(v,t)=>{if(!v)missing.push(t)};
   const planMissing=()=>{
     needed(owner,'负责人');needed(priorities.includes(priority),'优先级');
-    if(priority==='P0')needed(info.expect,'预期结果');
-    if(priority==='P1')needed(m.round,'轮次');
+    if(!draft&&m.step==='work')needed(info.expect,'本轮目标');
     needed(date&&plan?.dateConfirmed,info.plans.broken?'关联计划':'预计完成日期');
     needed(m.standard&&m.dest,'验收约定');
     needed(start,'研发开始日');
@@ -155,7 +154,7 @@ export function inspect(p,config,today=todayDate()){
     if(m.pending){description=m.pending;date=m.supplyDate;lead=m.supplier;when='补齐';needed(false,'立项信息')}
     else{needed(lead,'负责人');needed(priority,'优先级');description=info.expect||''}
   }else if(lane==='long'){
-    lead=m.trackOwner||owner;label='方向跟踪';main='updateLong';more=['split','freeze'];date='';description=m.progress||'按进展更新，无固定交期';needed(lead,'负责人');
+    lead=m.trackOwner||owner;label='长期跟踪';main='updateLong';more=['split','freeze'];date='';description=m.progress||'持续跟进用户反馈和研究进展';needed(lead,'负责人');
   }else if(lane==='research'){
     label=tracks[track];more=['freeze'];
     if(forced){main='back';label='算法研发';description='超过一个月无可复核结果';more=[]}
@@ -243,7 +242,7 @@ export const stageFields={
   note:'说明',reason:'变更原因',evidence:'证据或报告',finding:'研究结论',verdict:'验收依据',restart:'重启条件',
   algorithmOwner:'算法交付人',contact:'工程对接人',kit:'交接材料链接',replyBy:'答复日',receipt:'交接凭据链接',
   work:'工程工作项链接',startDate:'开工日',newOwner:'接手人',lead:'管理者',writer:'主笔或产品负责人',writerDate:'提交日',
-  supplyDate:'补齐日',supplier:'补充人',pending:'缺项',when:'下次复审日',response:'复审安排',trackOwner:'方向负责人'
+  supplyDate:'补齐日',supplier:'补充人',pending:'缺项',when:'下次复审日',response:'复审安排',trackOwner:'跟进人'
 };
 const ownerList=(p,name)=>[boardOwners(p).find(o=>o.name===name)||{name}];
 function openResearch(p,track,owner,date,config,previousTrack){
@@ -282,6 +281,13 @@ export function transition(state,project,action,values={},actor='',now=new Date(
   const data={projects:[p],deliveryEvents:[...(state.deliveryEvents||[])]};
   const from=stageKey(project);
   const read=(key,label)=>required(values,key,label);
+  const readRound=()=>{
+    const previous=String(m.round??'').trim();
+    const round=String(values.round??'').trim()||(action==='next'&&previous?String(+previous+1):previous);
+    if(round&&!/^[1-9]\d{0,3}$/.test(round))throw Error('轮次请填写正整数');
+    if(action==='next'&&previous&&+round<=+previous)throw Error('下一轮的轮次应大于上一轮');
+    return round;
+  };
   const person=(key,label,source=values)=>{
     const name=required(source,key,label);
     if(name.length>80||/^(待定|暂无|待补充|未指定|待分配|无|[-—]+)$/.test(name))throw Error('请指定实际人员');
@@ -377,8 +383,7 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     delete p.scheduleDraft;delete p.scheduleRank;
   }else if(action==='grade'){
     const priority=oneOf(values.priority,priorities,'优先级'),owner=person('owner');
-    const round=priority==='P1'?read('round'):'';
-    if(round&&!/^[1-9]\d{0,3}$/.test(round))throw Error('轮次请填写正整数');
+    const round=readRound();
     const ddl=day('ddl');
     const expect=read('expect');
     if(!meaningful(expect))throw Error('请填写可验证的目标');
@@ -405,9 +410,7 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     }
     const ddl=day('ddl');
     if(ddl<start)throw Error('预计完成日期不能早于开始日期');
-    const round=priority==='P1'?read('round'):'';
-    if(round&&!/^[1-9]\d{0,3}$/.test(round))throw Error('轮次请填写正整数');
-    if(action==='next'&&round&&m.round&&+round<=+m.round)throw Error('下一轮的轮次应大于上一轮');
+    const round=readRound();
     const lim=String(values.limit??m.limit??'').trim();
     const limit=lim===''?null:Number(lim);
     const stopRule=String(values.stopRule??m.stopRule??'').trim();
@@ -452,7 +455,7 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     log=[m.pending,m.supplier,m.supplyDate].join(' · ');
   }else if(action==='long'||action==='updateLong'){
     const owner=person('trackOwner');
-    m.progress=read('note','研究方向或阶段进展');
+    m.progress=read('note','关注的问题或最新进展');
     if(action==='long'){p.priority='长期';delete m.pending;delete m.proposed}
     m.trackOwner=owner;
     if(!projectAssignees(p).length)p.assignees=[{name:owner}];

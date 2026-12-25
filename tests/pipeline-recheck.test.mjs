@@ -88,6 +88,12 @@ test('新轮次只沿用匹配的轮次及新目标，不带入上一轮材料�
   next.planNodes.at(-1).title='第三轮新任务';
   assert.equal(quick(next,'next').choosing,true);
   assert.equal(quick(next,'next',{planId:plan.id}).values.round,'3');
+  next.planNodes.at(-1).title='第一轮旧任务';
+  const conflict=quick(next,'next',{planId:plan.id,priority:'P2'});
+  assert.equal(conflict.direct,false);
+  assert.ok(conflict.fields.some(f=>f.key==='round'));
+  assert.throws(()=>apply(next,'next',{...conflict.values,round:'1'}),/大于上一轮/);
+  assert.equal(apply(next,'next',{...conflict.values,round:'2'}).pipeline.round,'2');
 });
 
 test('跨轨清理原算法负责人，基模不得自动充当算法交付；独立指定交付人继续有效',()=>{

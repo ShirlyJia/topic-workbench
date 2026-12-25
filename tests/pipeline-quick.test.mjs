@@ -80,14 +80,18 @@ test('原有多人需点选负责人，不能静默代选',()=>{
   assert.deepEqual(keys(q),['owner']);
   assert.deepEqual(q.fields[0].picks,[['甲','甲'],['乙','乙']]);
 });
-test('优先级与轮次跟随原计划，有歧义或缺失才询问',()=>{
-  const p=base();p.priority='P1';
-  assert.deepEqual(keys(quick(p,algorithm)),['round']);
-  p.planNodes[0].note='第十二轮';
-  const q=quick(p,algorithm);assert.equal(q.values.round,'12');assert.equal(q.direct,true);
-  p.planNodes[0].note='第二轮复盘，第三轮计划';
-  assert.deepEqual(keys(quick(p,algorithm)),['round']);
-  p.priority='P2';assert.deepEqual(keys(quick(p,foundation)),[]);
+test('各级快捷开研均可不填轮次，沿用明确轮次，不猜测多轮历史',()=>{
+  for(const priority of ['P0','P1','P2']){
+    const p={...base(),priority};
+    assert.deepEqual(keys(quick(p,algorithm)),[]);
+    p.planNodes[0].note='第十二轮';
+    const q=quick(p,algorithm);assert.equal(q.values.round,'12');assert.equal(q.direct,true);
+    assert.equal(apply(p,'plan',q.values).pipeline.round,'12');
+    p.planNodes[0].note='第二轮复盘，第三轮计划';
+    const unknown=quick(p,foundation);
+    assert.deepEqual(keys(unknown),[]);assert.equal(unknown.values.round,'');
+    assert.equal(quick(p,foundation,{round:'3'}).values.round,'3');
+  }
 });
 test('有多个未指定重点的计划时先选计划，预计日只确认一次',()=>{
   const p=base();p.planNodes.push({...plan,id:'two',title:'新计划',dateConfirmed:false});

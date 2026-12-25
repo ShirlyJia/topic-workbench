@@ -57,13 +57,18 @@ test('暂存项目没有起始日时只填一次，默认两个周期同日起�
   assert.equal(saved.pipeline.algorithmStart,start);
 });
 
-test('只有新 P1 项目默认第 1 轮，不给已有计划猜轮次',()=>{
-  const p={...base(),planNodes:[],priority:'P1',flow:{currentId:'a',nodes:[{id:'a',title:'开始'}]}};
-  assert.equal(quick(p).values.round,'1');
-  const old={...base(),priority:'P1'};
-  assert.ok(quick(old).fields.some(f=>f.key==='round'));
-  old.planNodes[0].title='第 3 轮对照实验';
-  assert.equal(quick(old).values.round,'3');
+test('新项目不预设轮次，旧计划和暂存无轮次也能开研',()=>{
+  for(const priority of ['P0','P1','P2']){
+    const p={...base(),planNodes:[],priority,flow:{currentId:'a',nodes:[{id:'a',title:'开始'}]}};
+    assert.equal(quick(p).values.round,'');
+    for(const old of [base(),draft()]){
+      old.priority=priority;
+      assert.ok(!quick(old).fields.some(f=>f.key==='round'));
+      assert.equal(launch(old).pipeline.round,'');
+      old.planNodes[0].title='第 3 轮对照实验';
+      assert.equal(quick(old).values.round,'3');
+    }
+  }
 });
 
 test('多条计划和已移除的计划都需要主动选择，不能自动新建',()=>{

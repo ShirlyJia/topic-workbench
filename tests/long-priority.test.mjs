@@ -7,6 +7,9 @@ import {createPipelineEditor} from '../pipeline-editor.js';
 import {stages,validateStage} from '../schedule-stages.js';
 import {boardRows,inScope,searchProjects} from '../schedule-scope.js';
 import {calendarForRows} from '../schedule-model.js';
+import {diagramMarkup,mapLabels,nodeDetail} from '../pipeline-map.js';
+import {priorityRules,priorityOptions,priorityLabel} from '../project-priorities.js';
+import {sortProjectsByPriority} from '../workbench-model.js';
 
 const today='2026-12-24',owners=[{name:'甲'}];
 const original=(id,priority)=>({id,name:id,priority,assignees:owners,planNodes:[
@@ -16,6 +19,38 @@ const read=p=>cardFlow(p,stages,today);
 const change=(p,key)=>moveOnBoard(read(p),key,'维护人',today);
 const state=p=>({projects:[p],scheduleStages:stages});
 const scope={view:'all',node:'',query:'',owner:''};
+
+test('横竖版全图、定级分图和表单共用需求分级，长期与待定分开',()=>{
+  assert.deepEqual(priorityOptions,{P0:'P0 核心需求',P1:'P1 重点改进',P2:'P2 局部优化'});
+  assert.equal(priorityLabel('长期'),'长期 持续关注');
+  for(const compact of [true,false]){
+    const overview=diagramMarkup('all',compact),rank=diagramMarkup('rank',compact);
+    assert.match(overview,/产品定位与用户需求/);
+    for(const key of cardPriorities){
+      const rule=priorityRules[key],node=key==='长期'?'long':key.toLowerCase();
+      assert.ok(overview.includes(rule.name)&&overview.includes(rule.summary));
+      assert.ok(rank.includes(mapLabels[node]));
+      assert.equal(nodeDetail(node),rule.detail);
+    }
+    assert.match(rank,/待定/);
+    assert.doesNotMatch(overview+rank,/每轮截止日|近期交付|逐轮改进|探索验证/);
+  }
+});
+
+test('普通项目可持续跟进，无需改为方向或填固定交付日',()=>{
+  const p={id:'tracking',name:'观察典型场景的稳定性',kind:'project',priority:'',planNodes:[],closed:false};
+  const step=(item,action,note)=>transition(state(item),item,action,{trackOwner:'甲',note},'乙',today+'T01:00:00Z').project;
+  const long=step(p,'long','汇总反馈');
+  const next=step(long,'updateLong','已记录新版本反馈');
+  assert.equal(next.priority,'长期');
+  assert.equal(next.kind,'project');
+  assert.equal(next.pipeline.progress,'已记录新版本反馈');
+  assert.equal(read(next).lane,'long');
+  assert.ok(read(next).more.includes('split'));
+  assert.deepEqual(next.planNodes,[]);
+  const cards=[p,next,original('局部','P2'),original('核心','P0'),original('重点','P1')];
+  assert.deepEqual(sortProjectsByPriority(cards).map(x=>x.priority),['P0','P1','P2','长期','']);
+});
 
 test('日程、流程图、日历按 P0–P2、长期、未定级排序，长期不再匹配未定级',()=>{
   const cards=['','待定','未设置','未填写',' 长期 ','P2','P1','P0'].map((q,i)=>read(original(String(i),q)));

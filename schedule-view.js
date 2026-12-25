@@ -4,6 +4,7 @@ import {searchProjects,hasFilter} from './schedule-scope.js';
 import {createStageBoard} from './stage-board.js';
 import {cardFlow} from './card-flow.js';
 import {pipelinePriority,priorityKey} from './pipeline-model.js';
+import {priorityHint} from './project-priorities.js';
 import {calendarForRows,monthCells,selectPeriod,addDays} from './schedule-model.js';
 import {todayDate} from './delivery-model.js';
 
@@ -36,7 +37,7 @@ function monthMarkup(rows,month,period,today){
 
 function rowMarkup(row,today) {
   const priority=pipelinePriority(row);
-  const rank=priority?`<span class="pl-rank ${priorityKey(priority)}">${priority}</span>`:'';
+  const rank=priority?`<span class="pl-rank ${priorityKey(priority)}" title="${priorityHint(priority)}">${priority}</span>`:'';
   const owner=row.stageOwner||row.owner;
   const items=row.events.map(item=>{
     const tag=item.current?'节点':item.label;

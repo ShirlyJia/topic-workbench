@@ -1,20 +1,21 @@
 import {drawOverview,overviewNodes} from './map-overview.js';
+import {priorityRules,priorityLabel} from './project-priorities.js';
 
 // Node keys also identify drop targets and the original card history.
 // Each view has its own geometry. Only the visible nodes are keyboard targets.
 export const mapLabels={
   source:'科学问题',entry:'立项定级',pending:'待定',long:'长期跟踪',
-  p2:'P2 探索验证',p1:'P1 逐轮改进',p0:'P0 近期交付','plan-rd':'确认研发计划',
+  p2:priorityLabel('P2'),p1:priorityLabel('P1'),p0:priorityLabel('P0'),'plan-rd':'确认研发计划',
   watch:'管理员跟踪',base:'基模研发',algo:'算法研发',choose:'验收分流',
   continue:'继续研发',pause:'冻结',exception:'争议裁决',explore:'论文或产品验证',
   done:'已结束',package:'算法交付',accept:'待工程接手',handoff:'待排期',engineering:'工程跟踪'
 };
 const details={
   source:'提出人用原卡说明待验证问题，相关记录留在同一张卡。',
-  entry:'确定负责人、优先级、目标和预计完成日期。长期方向可先不定日期。',
+  entry:'先明确产品服务谁、用户要完成什么任务。按任务受阻程度、影响范围和替代办法定级，再确认负责人、目标和日期。',
   pending:'记录缺什么、谁补充、何时补齐，再回到立项定级。',
-  long:'方向保留，拆出的子课题回到立项定级。',
-  p0:'近期交付，明确要交付的结果。',p1:'逐轮改进，每轮更新目标和日期。',p2:'探索验证，明确下次要验证什么。',
+  long:priorityRules.长期.detail,
+  p0:priorityRules.P0.detail,p1:priorityRules.P1.detail,p2:priorityRules.P2.detail,
   'plan-rd':'沿用原卡信息，缺什么补什么。默认按本轮目标验收。',
   base:'基模负责人提交版本与评测。有可用版本可转算法验证，纯研究可直接提验。',
   algo:'算法负责人提交实验与结论。算法研发超过一个月仍无结果，须转回基模研究。',
@@ -43,10 +44,10 @@ const overview={title:'全图',nodes:overviewNodes};
 const rank={
   title:'定级排期',columns:['inbox','long'],
   boxes:[
-    ['source',14,118,166,'明确问题'],['entry',221,118,175,'确定负责人'],
-    ['p0',461,12,235,'明确交付结果'],['p1',461,118,235,'每轮更新目标和日期'],
-    ['p2',461,224,235,'明确验证目标'],['plan-rd',747,118,203,'负责人 · 目标 · 日期'],
-    ['pending',14,391,188,'补充人 · 补齐日期'],['long',461,391,235,'方向负责人 · 按进展更新']
+    ['source',14,118,166,'目标用户与任务'],['entry',221,118,175,'按需求影响定级'],
+    ['p0',461,12,235,'优先保障核心任务'],['p1',461,118,235,'按影响排期，验证改进'],
+    ['p2',461,224,235,'先小范围验证收益'],['plan-rd',747,118,203,'负责人 · 目标 · 日期'],
+    ['pending',14,391,188,'补充人 · 补齐日期'],['long',461,391,235,'跟进人记录反馈与进展']
   ],
   wires:[
     wire('M180 157H221'),wire('M396 157H461'),wire('M428 157V51H461'),wire('M428 157V263H461'),
@@ -54,7 +55,7 @@ const rank={
     wire('M258 196V281H74V391'),wire('M147 391V320H304V196','return'),
     branch('entry','long','M381 196V412H461'),branch('long','entry','M461 450H328V196',true)
   ],
-  tags:[tag(153,269,'资料不足'),tag(218,345,'补齐再定级','back'),tag(420,401,'长期方向'),tag(395,472,'拆题立项','back')]
+  tags:[tag(153,269,'资料不足'),tag(218,345,'补齐再定级','back'),tag(420,401,'持续关注'),tag(395,472,'拆题立项','back')]
 };
 const foundation={
   title:'基模与算法',columns:['base','algo','research'],size:[960,554],
@@ -124,7 +125,7 @@ const portrait={
       branch('entry','long','M271 232H234'),branch('long','entry','M122 193V144H348V120',true),
       wire('M271 498H234'),wire('M530 232H537V570H418V592'),wire('M530 365H537','join'),
       wire('M530 498H537','join'),wire('M69 459V395H4V14H464V42','return')],
-    tags:[tag(248,144,'拆题立项','inline'),tag(214,181,'长期方向'),tag(187,442,'待补资料'),tag(99,385,'补齐再定级','back')]
+    tags:[tag(248,144,'拆题立项','inline'),tag(214,181,'持续关注'),tag(187,442,'待补资料'),tag(99,385,'补齐再定级','back')]
   },
   foundation:{
     frame:{d:'M4 15H532V494H4Z',x:82,y:15,label:'研发阶段'},

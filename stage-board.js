@@ -6,6 +6,7 @@ import {esc} from './stage-settings.js';
 import {cardFlow as inspect,primaryAction,watchReason} from './card-flow.js';
 import {pipelinePriority,priorityKey,actionNames,cardPriorities,canRetry,inspect as workflow} from './pipeline-model.js';
 import {mapLabels} from './pipeline-map.js';
+import {priorityLabel,priorityHint} from './project-priorities.js';
 import {icon} from './schedule-icons.js';
 import {createScheduleMap} from './schedule-map.js';
 import {scheduleFields,openScheduleField} from './schedule-fields.js';
@@ -50,9 +51,9 @@ function card(r,today,edit,focus,column,state){
   const title=esc(nameOf(r)),priority=pipelinePriority(r),value=priority||'未定级';
   const picker=edit?`<select data-pl-priority="${id}" aria-label="调整优先级 · ${title}">
     ${priority?'':'<option value="" selected disabled>未定级</option>'}
-    ${cardPriorities.map(q=>`<option value="${q}" ${q===priority?'selected':''}>${q}</option>`).join('')}
+    ${cardPriorities.map(q=>`<option value="${q}" ${q===priority?'selected':''}>${priorityLabel(q)}</option>`).join('')}
   </select>`:'';
-  const rank=`<span class="pl-rank ${priorityKey(priority)||'unset'}" title="${edit?'调整优先级':'优先级'} · ${value}">${value}${picker}</span>`;
+  const rank=`<span class="pl-rank ${priorityKey(priority)||'unset'}" title="${priorityHint(priority)}">${value}${picker}</span>`;
   const status=r.label||mapLabels[node]||'';
   const same=column&&(column===status||column==='立项定级'&&node==='source'||column==='冻结'&&node==='pause');
   const receipt=focus==='handoff'&&!draft&&!r.manual;
@@ -70,7 +71,7 @@ function card(r,today,edit,focus,column,state){
   const stamp=shown?field('date',`<time datetime="${esc(shown)}">${tag?`<span>${esc(tag)}</span>`:''}${time(shown,today)}</time>`,[tag,shown].filter(Boolean).join(' ')):'';
   const archived=['frozen','ended'].includes(r.lane);
   const owner=owners||!archived?field('owner',icon('person',13)+'<span>'+esc(owners||'待定负责人')+'</span>',owners||'待定负责人'):'';
-  const detail=[priority==='P1'&&round?'第'+round+'轮':'',!same?status:'',draft&&node==='accept'?'暂存':''].filter(Boolean).join(' · ');
+  const detail=[round?'第'+round+'轮':'',!same?status:'',draft&&node==='accept'?'暂存':''].filter(Boolean).join(' · ');
   const danger=r.forced||r.late||node==='exception';
   const handle=edit?'<span class="pl-grip" aria-hidden="true" title="拖动调整位置"><svg height="16" width="12" viewBox="0 0 12 16" fill="currentColor"><path d="M1 1h3v3H1zM7 1h3v3H7zM1 6h3v3H1zM7 6h3v3H7zM1 11h3v3H1zM7 11h3v3H7z"/></svg></span>':'';
   const next=edit&&!archived&&!['plan-rd','watch'].includes(focus)&&primaryAction(r);

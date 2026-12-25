@@ -39,7 +39,7 @@ export function syncCardLead(p,source,previousName){
 }
 // Read explicit round numbers only. Multiple different rounds in a note
 // describe history, not necessarily the planned iteration.
-function explicitRound(...sources){
+export function explicitRound(...sources){
   const digit=s=>'零一二三四五六七八九'.indexOf(s);
   const rounds=new Set();
   for(const text of sources){
@@ -112,10 +112,6 @@ export function planDefaults(r,action,plan=r.plan){
     !fresh&&(!plan||plan.title===info.current?.title)?info.current?.title:'',
     !fresh&&!plan?p.scheduleDraft?.note:'');
   let round=m.round||plannedRound;
-  // A new P1 plan begins at round one. Never guess the round on imported work.
-  if(!round&&!plan&&!p.planNodes?.length&&!p.researchCycle?.startDate&&!r.draft&&
-    r.phase==='inbox'&&!m.step&&!p.scheduleStage&&!p.scheduleHistory?.length&&!r.info.current?.estimatedDate&&
-    !meaningful(r.info.current?.title)&&['grade','plan'].includes(action))round='1';
   if(action==='next'&&m.round){
     round=plannedRound||String(+m.round+1);
     if(+round<=+m.round)round='';
