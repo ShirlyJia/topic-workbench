@@ -273,8 +273,13 @@ export function createStageBoard(root,api,scope){
       api.redraw();return;
     }
     if(d.plView){
+      const tabScroll=target.parentElement.scrollLeft;
       scope.view=d.plView;scrollToStart();api.redraw();
-      root.querySelector('[data-pl-view][aria-pressed=true]')?.focus({preventScroll:true});
+      const active=root.querySelector('[data-pl-view][aria-pressed=true]');
+      if(active){
+        active.parentElement.scrollLeft=tabScroll;
+        if(e.detail===0)active.focus({preventScroll:true});
+      }
       return;
     }
     if(d.shiftLane){

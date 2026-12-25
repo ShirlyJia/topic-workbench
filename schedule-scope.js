@@ -56,8 +56,8 @@ export function boardRows(common,scope){
     buckets.get(key).push(r);
   }
   // Only matching cards use space while searching. Do not hide results behind empty lanes.
-  if(hasFilter(scope)||node||inactive.has(view)||!rows.length)return {counts,rows:rows.sort(pipelineSort),columns:null};
-  const list=view==='all'?allColumns:columns;
+  if(hasFilter(scope)||node||!rows.length)return {counts,rows:rows.sort(pipelineSort),columns:null};
+  const list=view==='all'?allColumns:view==='active'?columns:otherColumns.filter(([id])=>id===view);
   return {counts,rows,columns:list.filter(([id])=>id!=='research'||buckets.has(id))
     .map(([id,title,key])=>({id,title,key,items:(buckets.get(id)||[]).sort(pipelineSort)}))};
 }

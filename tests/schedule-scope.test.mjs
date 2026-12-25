@@ -54,13 +54,29 @@ test('流程图选中算法交付后，看板仍按原范围显示，不附加�
   const root={...events,querySelector:s=>s==='.sb-body'?body:s==='.pl-scroll'?pane:null};
   const filters={...scope,node:'package'},rows=fixture();
   const board=createStageBoard(root,{canMaintain:()=>false,getState:()=>({scheduleStages:stages})},filters);
-  for(const [view,count] of [['all',10],['active',7],['frozen',1]]){
+  for(const [view,count] of [['all',10],['active',7],['long',1],['frozen',1],['ended',1]]){
     filters.view=view;
     board.paint(rows,day,'board',rows.length);
     assert.match(body.innerHTML,new RegExp(`data-pl-view="${view}" aria-pressed="true"`));
+    assert.match(body.innerHTML,/class="pl-grid"/);
+    assert.match(body.innerHTML,/data-pl-focus=/);
+    assert.doesNotMatch(body.innerHTML,/class="pl-shelf"/);
     assert.doesNotMatch(body.innerHTML,/pl-crumb|data-pl-reset/);
     assert.equal((body.innerHTML.match(/data-stage-card=/g)||[]).length,count);
     assert.equal(filters.node,'package');
+  }
+});
+
+test('长期、冻结、已结束保留全部看板上的阶段标题、卡片顺序和拖放目标',()=>{
+  const rows=[...fixture(),placed('长期方向','long'),placed('已暂停','pause'),placed('已交付','done')];
+  const all=visible(rows);
+  for(const view of ['long','frozen','ended']){
+    const result=visible(rows,{view});
+    const lane=all.columns.find(c=>c.id===view);
+    assert.deepEqual(result.columns,[lane]);
+    assert.equal(lane.items.length,all.counts[view]);
+    assert.deepEqual(ids(result.rows).sort(),ids(lane.items).sort());
+    assert.equal(visible(rows,{view,owner:'甲'}).columns,null);
   }
 });
 

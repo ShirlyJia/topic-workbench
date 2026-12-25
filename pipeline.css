@@ -19,19 +19,21 @@
 .pl-nav{gap:12px;margin-bottom:10px;border-bottom:1px solid var(--pl-line)}
 .pl-views{gap:22px}
 .pl-nav button{flex:none;white-space:nowrap;gap:6px;color:#5b6e82}
-.pl-views button{font-size:14px;min-height:36px;padding:1px 1px 8px;border-bottom:2px solid transparent}
+.pl-views button{font-size:14px;font-weight:520;min-height:36px;padding:1px 1px 8px;border-bottom:2px solid transparent}
+.schedule-page .pl-views button:focus-visible{outline-offset:-2px}
 .pl-nav button:hover{color:#1e5d95}
 .pl-views span,.pl-panel-title span{font-size:12px;font-weight:520;border-radius:6px;background:#eef2f5;color:#486176;padding:0 6px;line-height:19px}
-.pl-views button[aria-pressed=true]{font-weight:620;color:#153f65;border-color:#1a598f}
+.pl-views button[aria-pressed=true]{color:#153f65;border-color:#1a598f}
 .pl-views button[aria-pressed=true] span{background:#204e77;color:white}
 .pl-pager{margin:0 0 6px auto;gap:4px}
 .pl-pager button{padding:5px;border:1px solid #dfe6ec;border-radius:6px}
 .pl-pager button:hover:enabled{background:#edf3f8}
 .pl-pager button:disabled{opacity:.34}
 .pl-scroll{min-height:0;scroll-padding-top:45px;scrollbar-color:#c5d2dc transparent}
-.pl-grid{display:flex;gap:8px;min-height:100%;align-items:stretch}
+.pl-grid{--tracks:7;--lane-gap:8px;--lane-pad:6px;display:flex;gap:var(--lane-gap);min-height:100%;align-items:stretch}
 .pl-shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(265px,100%),1fr));gap:10px;padding:2px 2px 10px;align-items:stretch}
-.pl-lane{--tone:#51657c;--paper:#f3f5f8;flex:1 0 184px;min-width:0;background:var(--paper);padding:0 6px 12px;border-radius:10px;scroll-snap-align:start}
+.pl-lane{--tone:#51657c;--paper:#f3f5f8;min-width:0;background:var(--paper);padding:0 var(--lane-pad,6px) 12px;border-radius:10px;scroll-snap-align:start}
+.pl-grid>.pl-lane{flex:0 0 calc((100% + var(--lane-gap))/var(--tracks) - var(--lane-gap))}
 .pl-lane.pl-base{--tone:#544ba4;--paper:#f3f2fa}
 .pl-lane:is(.pl-algo,.pl-research){--tone:#215e9b;--paper:#eff5fc}
 .pl-lane.pl-verify{--tone:#955a1e;--paper:#faf5ec}
@@ -40,6 +42,13 @@
 .pl-lane.pl-frozen{--tone:#53708c;--paper:#eef3f7}
 .pl-lane.pl-ended{--tone:#487160;--paper:#f1f5f3}
 .pl-lane.is-empty{flex:0 0 125px;--paper:#f7f8fa}
+/* A single stage keeps its header and wraps cards at the same width as adjacent lanes. */
+.pl-grid>.pl-lane:only-child:not(:has(>.pl-shelf)){
+  flex-basis:100%;display:grid;grid-template-columns:repeat(var(--tracks),minmax(0,1fr));
+  align-self:flex-start;column-gap:calc(var(--lane-gap) + 2 * var(--lane-pad))
+}
+.pl-grid>.pl-lane:only-child>header{grid-column:1/-1}
+.pl-grid>.pl-lane:only-child>.pl-card{margin:0 0 8px}
 .pl-grid>.pl-lane:has(>.pl-shelf){flex:1 0 100%;--paper:white;padding:0}
 .pl-lane header{position:sticky;top:0;z-index:2;background:var(--paper);border-radius:10px 10px 0 0;padding:0 5px}
 .pl-lane header button{width:100%;gap:6px;text-align:left;color:var(--tone);min-height:43px;padding:0;cursor:pointer}
@@ -109,14 +118,15 @@
 .pl-frozen .pl-card{background:#f9fbfd;border-color:#d6e1eb}
 :is(.pl-ended,.pl-frozen) .pl-title{color:#425467;font-weight:530}
 @container agenda (min-width:1140px) and (max-width:1359px){
-  .pl-lane{flex-basis:calc((100% - 48px)/7)}
   .pl-lane .pl-card{padding-inline:8px}
   .pl-lane .pl-title{font-size:14px}
   .pl-lane .pl-meta{gap:3px}
 }
-@container agenda (max-width:1139px){
-  .pl-lane{flex-basis:219px}
-}
+@container agenda (max-width:1601px){.pl-grid{--tracks:6}}
+@container agenda (max-width:1371px){.pl-grid{--tracks:5}}
+@container agenda (max-width:1141px){.pl-grid{--tracks:4}}
+@container agenda (max-width:911px){.pl-grid{--tracks:3}}
+@container agenda (max-width:681px){.pl-grid{--tracks:2}}
 @container agenda (max-width:1010px){
   .schedule-page .sc-chat{display:none}
   .sc-tools [data-pl-new]{margin-left:auto}
@@ -135,13 +145,13 @@
   .pl-views span{padding:0 4px}
 }
 @container agenda (max-width:560px){
+  .pl-grid{--tracks:1}
   .sc-tools .sc-modes button{font-size:12px;gap:3px;padding-inline:clamp(4px,1.7cqw,8px)}
   .sc-tools .sc-modes button svg,.pl-nav .pl-pager{display:none}
   .sc-tools :is([data-pl-owner],[data-pl-new]){font-size:12px}
   .pl-nav{margin-bottom:8px}
   .pl-views{width:100%;justify-content:space-between;gap:4px;overflow:auto;scrollbar-width:none}
   .pl-views button{font-size:13px;gap:3px;padding-inline:0}
-  .pl-lane{flex:0 0 clamp(244px,79cqw,305px)}
   .pl-lane.is-empty{flex-basis:150px}
   .pl-card .pl-title{font-size:15px}
   .pl-lane .pl-caption{-webkit-line-clamp:2}
