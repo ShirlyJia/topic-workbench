@@ -246,11 +246,11 @@ export function createStageBoard(root,api,scope){
     if(e.key==='Escape'&&scope.node&&!e.target.closest('input,select,.pl-menu')&&!root.querySelector('.pl-menu:popover-open')){
       e.preventDefault();changeFocus('');return;
     }
-    const target=e.target.closest('[data-pl-node]');
+    const target=e.target.closest('[data-pl-node],[data-pl-jump]');
     if(target&&['Enter',' '].includes(e.key)){e.preventDefault();target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}
   });
   root.addEventListener('click',e=>{
-    const target=e.target.closest('[data-pl-node],button');
+    const target=e.target.closest('[data-pl-node],[data-pl-jump],button');
     if(!target?.closest('.is-stages'))return;
     const d=target.dataset;
     if(d.projectOpen||d.plField){

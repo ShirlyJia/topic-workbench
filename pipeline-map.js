@@ -2,7 +2,7 @@ import {drawOverview,overviewNodes} from './map-overview.js';
 import {priorityRules,priorityLabel} from './project-priorities.js';
 
 // Node keys also identify drop targets and the original card history.
-// Each view has its own geometry. Only the visible nodes are keyboard targets.
+// Cross-view links point to the same node in another diagram, never a move target.
 export const mapLabels={
   source:'科学问题',entry:'立项定级',pending:'待定',long:'长期跟踪',
   p2:priorityLabel('P2'),p1:priorityLabel('P1'),p0:priorityLabel('P0'),'plan-rd':'确认研发计划',
@@ -43,15 +43,16 @@ const overview={title:'全图',nodes:overviewNodes};
 // [key, x, y, width, short instruction, optional height]
 const rank={
   title:'定级排期',columns:['inbox','long'],
+  links:{'plan-rd':'foundation'},
   boxes:[
     ['source',14,118,166,'目标用户与任务'],['entry',221,118,175,'按需求影响定级'],
     ['p0',461,12,235,'优先保障核心任务'],['p1',461,118,235,'按影响排期，验证改进'],
-    ['p2',461,224,235,'先小范围验证收益'],['plan-rd',747,118,203,'负责人 · 目标 · 日期'],
+    ['p2',461,224,235,'先小范围验证收益'],['plan-rd',729,118,221,'负责人 · 目标 · 日期'],
     ['pending',14,391,188,'补充人 · 补齐日期'],['long',461,391,235,'跟进人记录反馈与进展']
   ],
   wires:[
     wire('M180 157H221'),wire('M396 157H461'),wire('M428 157V51H461'),wire('M428 157V263H461'),
-    wire('M696 51H726V157H747'),wire('M696 157H726','join'),wire('M696 263H726V157','join'),
+    wire('M696 51H711V157H729'),wire('M696 157H711','join'),wire('M696 263H711V157','join'),
     wire('M258 196V281H74V391'),wire('M147 391V320H304V196','return'),
     branch('entry','long','M381 196V412H461'),branch('long','entry','M461 450H328V196',true)
   ],
@@ -59,6 +60,7 @@ const rank={
 };
 const foundation={
   title:'基模与算法',columns:['base','algo','research'],size:[960,554],
+  links:{choose:'routes'},
   frame:{d:'M6 16H665V382H6Z',x:82,y:16,label:'研发阶段'},
   boxes:[
     ['plan-rd',24,125,234,'负责人 · 交期 · 验收',128],['base',363,32,232,'验证模型能力与边界',86],
@@ -78,6 +80,7 @@ const foundation={
 };
 const routes={
   title:'验收分流',columns:['verify'],
+  links:{package:'engine',continue:'foundation'},
   boxes:[
     ['choose',23,199,194,'按约定核对证据'],['exception',23,27,194,'仅分歧时开会'],
     ['continue',23,394,194,'补验 / 下一轮'],
@@ -96,6 +99,7 @@ const routes={
 };
 const engine={
   title:'工程交接',columns:['package','accept','engineering'],
+  links:{choose:'routes'},
   boxes:[
     ['package',15,130,205,'算法交付人 + 工程对接人'],['accept',286,130,193,'核对版本与材料'],
     ['handoff',552,130,175,'签收凭据'],['engineering',778,130,168,'工作项 · 开工日'],
@@ -179,12 +183,29 @@ function researchBody(key,w,h){
   if(lines)return titleRow(key,w,29)+lines.map((text,i)=>note(15,68+i*26,text)).join('');
   return titleRow(key,w,28)+note(16,66,key==='base'?'基模负责人 · 版本与评测':'算法负责人 · 场景验证');
 }
+function jumpButton(view,target,key,x,y){
+  const tabs=Object.keys(mapRoutes);
+  const back=tabs.indexOf(target)<tabs.indexOf(view);
+  const title=mapRoutes[target].title;
+  const label=`前往「${title}」分图`+(title===mapLabels[key]?'':' · '+mapLabels[key]);
+  return `<g class="pm-jump" data-pl-jump="${target}" data-pl-anchor="${key}" role="button" tabindex="0" aria-label="${label}" transform="translate(${x} ${y})">
+    <title>${label}</title>
+    <rect x="-21" y="-22" width="42" height="44" fill="transparent"/>
+    <circle r="13"/>
+    <path d="M-6.5 0H6.5M1 -5.5L6.5 0 1 5.5" transform="scale(${back?-1:1} 1)"/>
+  </g>`;
+}
 function box([key,x,y,w,caption,height=78],view,compact){
-  const body=view==='foundation'&&!compact?researchBody(key,w,height):
-    titleRow(key,w,25)+note(16,63,caption);
+  const target=mapRoutes[view].links?.[key];
+  const wideResearch=view==='foundation'&&!compact;
+  const titleWidth=target?w-29:w;
+  const body=wideResearch?researchBody(key,titleWidth,height):
+    titleRow(key,titleWidth,25)+note(16,63,caption);
+  // Keep the arrow outside the node's button so selecting and navigating are independent.
+  const jump=target?jumpButton(view,target,key,x+w-21,y+(wideResearch?29:25)):'';
   return `<g id="pipe-${key}" class="item" data-pl-node="${key}" data-counter="${queueKeys.includes(key)?'queue':'stage'}" role="button" tabindex="0" transform="translate(${x} ${y})">
     <rect width="${w}" height="${height}"/>
-    <g pointer-events="none">${body}</g></g>`;
+    <g pointer-events="none">${body}</g></g>${jump}`;
 }
 function label({x,y,text,kind},main){
   if((!main&&kind!=='inline')||kind==='warn')return `<text class="pm-tag ${kind}" x="${x}" y="${y}" text-anchor="middle">${text}</text>`;

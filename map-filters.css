@@ -30,6 +30,15 @@
 /* Overview */
 .pl-map{--map-line:#dfe4e8;--map-ink:#162a3e;grid-template-columns:minmax(0,1fr) clamp(279px,24%,355px);gap:16px}
 .pl-map .pl-paper{background:#fff;--wire:#244f73}
+.pl-paper .pm-jump{cursor:pointer;outline:none}
+.pl-paper .pm-jump circle{fill:#e7f1fb}
+.pl-paper .pm-jump path{fill:none;stroke:#1b609a;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pl-paper .pm-jump:is(:hover,:focus-visible) circle{fill:#1b609a}
+.pl-paper .pm-jump:is(:hover,:focus-visible) path{stroke:#fff}
+.pl-moving .pm-jump{pointer-events:none}
+.pl-diagram:has([data-pl-jump=foundation]:is(:hover,:focus-visible)) [data-pl-route=foundation],
+.pl-diagram:has([data-pl-jump=routes]:is(:hover,:focus-visible)) [data-pl-route=routes],
+.pl-diagram:has([data-pl-jump=engine]:is(:hover,:focus-visible)) [data-pl-route=engine]{color:#15598f;background:#edf5fd}
 .pl-map .pl-diagram{border-width:1px}
 .pl-map .pl-map-bar{background:#fff;padding:0 14px;gap:15px}
 .pl-map .pl-route-switch{gap:18px}

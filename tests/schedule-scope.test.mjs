@@ -1,4 +1,4 @@
-import {diagramKey,inRoute} from '../schedule-map.js';
+import {createScheduleMap,diagramKey,inRoute} from '../schedule-map.js';
 import {mapRoutes,queueKeys} from '../pipeline-map.js';
 import {inScope} from '../schedule-scope.js';
 import test from 'node:test';
@@ -21,6 +21,26 @@ const placed=(id,phase,rank)=>{
 const ids=rows=>rows.map(r=>r.p.id);
 const visible=(rows,options={})=>boardRows(rows,{...scope,...options});
 const fixture=()=>['inbox','base','algo','choose','package','accept','engineering','long','pause','done'].map(key=>placed(key,key));
+
+test('分图跳转沿用同名节点和搜索条件，常规切页清除节点选择',()=>{
+  const filters={...scope,query:'验证',owner:'甲'};
+  const panel={scrollTop:80};
+  const root={querySelector:key=>key==='.pl-map'?panel:null};
+  const map=createScheduleMap(root,filters,()=>{});
+  map.handle({plRoute:'rank'});
+  const jump=(plAnchor,plJump)=>map.handle({plAnchor,plJump});
+  assert.equal(jump('plan-rd','foundation'),true);
+  assert.equal(panel.scrollTop,0);
+  assert.equal(jump('choose','engine'),false);
+  assert.equal(filters.node,'plan-rd');
+  assert.equal(jump('choose','routes'),true);
+  assert.equal(jump('package','engine'),true);
+  assert.equal(jump('choose','routes'),true);
+  assert.equal(jump('continue','foundation'),true);
+  assert.deepEqual(filters,{...scope,query:'验证',owner:'甲',node:'continue'});
+  map.handle({plRoute:'all'});
+  assert.equal(filters.node,'');
+});
 
 test('默认全部和四个分组都按项目计数，跨列不产生第二份记录',()=>{
   const rows=fixture();

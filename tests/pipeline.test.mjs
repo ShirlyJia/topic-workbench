@@ -51,7 +51,7 @@ test('全图按阶段聚合，横竖版分图均能以键盘访问全部 21 个�
       const svg=diagramMarkup(name,compact),keys=ids(svg);
       assert.deepEqual(keys,view.nodes);
       assert.equal(new Set(keys).size,keys.length);
-      assert.equal((svg.match(/tabindex="0"/g)||[]).length,keys.length);
+      assert.equal((svg.match(/data-pl-node="[^"]+"[^>]*tabindex="0"/g)||[]).length,keys.length);
       assert.equal((svg.match(/class="pl-count"/g)||[]).length,keys.length);
       assert.doesNotMatch(svg,/undefined|NaN| rx=|\dQ\d/);
       for(const [,,,,caption] of view.boxes||[]){
@@ -78,6 +78,23 @@ test('全图按阶段聚合，横竖版分图均能以键盘访问全部 21 个�
   assert.equal(read(fresh()).node,'source');
   assert.equal(read(go(fresh(),'pending',{pending:'待补证据',supplier:'补充人',supplyDate:one})).node,'pending');
   assert.equal(read(go(fresh(),'long',{trackOwner:'方向负责人',note:'独立课题另拆'})).node,'long');
+});
+test('横竖版分图的接续箭头均定位到同名节点，结束节点不跨图',()=>{
+  const expected={
+    all:{},rank:{'plan-rd':'foundation'},foundation:{choose:'routes'},
+    routes:{continue:'foundation',package:'engine'},engine:{choose:'routes'}
+  };
+  for(const compact of [false,true])for(const [view,links] of Object.entries(expected)){
+    const svg=diagramMarkup(view,compact);
+    const arrows=[...svg.matchAll(/<g class="pm-jump" data-pl-jump="([^"]+)" data-pl-anchor="([^"]+)"([^>]*)>/g)];
+    assert.deepEqual(arrows.map(([,target,key])=>[key,target]),Object.entries(links));
+    for(const [,target,key,attrs] of arrows){
+      assert.ok(mapRoutes[view].nodes.includes(key));
+      assert.ok(mapRoutes[target].nodes.includes(key));
+      assert.match(attrs,/role="button" tabindex="0"/);
+      assert.ok(attrs.includes(mapRoutes[target].title));
+    }
+  }
 });
 test('各级正式定级和开研都要求负责人、日期和目标，轮次选填',()=>{
   assert.throws(()=>go(fresh(),'receive',receipt),/不能/);

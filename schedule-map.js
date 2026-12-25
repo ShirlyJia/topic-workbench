@@ -51,9 +51,9 @@ export function createScheduleMap(root,scope,redraw){
     }
   });
 
-  function useRoute(key){
+  function useRoute(key,node=''){
     if(!Object.hasOwn(mapRoutes,key))return;
-    scope.node='';route=key;zoom=1;fit=false;saved=null;
+    scope.node=node;route=key;zoom=1;fit=false;saved=null;
     pendingFocus=true;
   }
   function select(key){
@@ -70,6 +70,14 @@ export function createScheduleMap(root,scope,redraw){
     resize?.disconnect();
   }
   function handle(d){
+    if(d.plJump){
+      if(mapRoutes[route].links?.[d.plAnchor]!==d.plJump)return false;
+      useRoute(d.plJump,d.plAnchor);
+      redraw();
+      root.querySelector('.pl-map').scrollTop=0;
+      root.querySelector('.pl-paper [data-pl-node][aria-pressed=true]')?.focus({preventScroll:true});
+      return true;
+    }
     if(d.plRoute)useRoute(d.plRoute);
     else if(d.plZoom){
       if(d.plZoom==='fit'){fit=true;zoom=1}
