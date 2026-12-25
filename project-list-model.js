@@ -111,9 +111,26 @@ export function reorderProjectList(data,prefs,areaId,id,target,side){
   return {sort:'manual',descending:false,areaOrder};
 }
 
-export function matchesListFilters(project,data,prefs) {
+function matchesPriority(project,prefs) {
+  if(!prefs.priority)return true;
   const priority=displayPriority(project);
-  if(prefs.priority&&(prefs.priority===NO_PRIORITY?!!priority:priority!==prefs.priority))return false;
+  return prefs.priority===NO_PRIORITY?!priority:priority===prefs.priority;
+}
+
+// Count each area before narrowing the view to the selected one. A project can
+// have a separate placement in several areas but contributes once to the total.
+export function projectListSections(areas,prefs,matchesContent){
+  const sections=areas.map(area=>{
+    const rows=projectListRows(area,prefs).filter(({project})=>matchesPriority(project,prefs)&&matchesContent(project));
+    return {id:area.id,name:area.name,rows};
+  });
+  const visible=sections.filter(area=>area.rows.length&&(!prefs.areaId||prefs.areaId===area.id));
+  const count=new Set(visible.flatMap(area=>area.rows.map(row=>row.project.id))).size;
+  return {sections,visible,count};
+}
+
+export function matchesListFilters(project,data,prefs) {
+  if(!matchesPriority(project,prefs))return false;
   if(!prefs.groupId&&!prefs.areaId)return true;
   let instances=(data.instances||[]).filter(i=>i.pid===project.id);
   if(prefs.areaId){

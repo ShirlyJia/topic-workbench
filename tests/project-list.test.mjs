@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {listPreferences,projectListAreas,projectListRows,reorderProjectList} from '../project-list-model.js';
+import {listPreferences,projectListAreas,projectListRows,projectListSections,reorderProjectList} from '../project-list-model.js';
 
 const data={
   projects:['A','B','C','D'].map((id,i)=>({id,name:id,priority:['P2','P0','P1','长期'][i]})),
@@ -25,6 +25,32 @@ const rows=(options={},id='foundation',board=data)=>{
   return projectListRows(area,prefs);
 };
 const ids=items=>items.map(row=>row.project.id);
+function sections(options={},matches=()=>true,board=data){
+  const prefs=listPreferences(options);
+  return projectListSections(projectListAreas(board,prefs),prefs,matches);
+}
+
+test('未选关注区时按区显示并跨区去重计总数，选中时仍能看到其他区的匹配数',()=>{
+  const all=sections(),selected=sections({areaId:'algorithm'});
+  assert.deepEqual(all.visible.map(s=>s.id),['algorithm','foundation','other']);
+  assert.deepEqual(all.sections.map(s=>s.rows.length),[1,3,1]);
+  assert.equal(all.count,4);
+  assert.deepEqual(selected.visible.map(s=>s.id),['algorithm']);
+  assert.equal(selected.count,1);
+  assert.equal(selected.visible[0].rows[0].instance.id,'also');
+  assert.deepEqual(selected.sections,all.sections);
+});
+
+test('关注区计数随内容、分组及优先级更新，当前区无结果时不显示其他区的卡片',()=>{
+  const filtered=sections({areaId:'algorithm',groupId:'two'},p=>p.id!=='A');
+  assert.deepEqual(filtered.sections.map(s=>s.rows.length),[0,1,0]);
+  assert.deepEqual(filtered.visible,[]);
+  assert.equal(filtered.count,0);
+  assert.deepEqual(sections({priority:'长期'}).sections.map(s=>s.rows.length),[0,0,1]);
+  assert.deepEqual(sections({priority:'P2'}).sections.map(s=>s.rows.length),[1,1,0]);
+  assert.equal(sections({priority:'P2'}).count,1);
+  assert.equal(sections({},()=>true,{...data,canvasItems:[]}).count,4);
+});
 
 test('旧折叠状态不隐藏卡片，同一关注区去重，按分组筛选时保留对应位置',()=>{
   assert.deepEqual(ids(rows({collapsed:['one','two']})),['A','C','B']);

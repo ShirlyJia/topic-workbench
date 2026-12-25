@@ -1,4 +1,4 @@
-import {projectListAreas,projectListGroups,projectListRows,reorderProjectList,listPreferences,matchesListFilters,priorityRank,NO_PRIORITY} from './project-list-model.js';
+import {projectListAreas,projectListGroups,projectListSections,reorderProjectList,listPreferences,matchesListFilters,priorityRank,NO_PRIORITY} from './project-list-model.js';
 import {displayPriority} from './presentation.js';
 import {isClosedProject} from './workbench-model.js';
 
@@ -21,12 +21,23 @@ export function createProjectList({root,getData,cardElement,openProject,matches,
     const data=getData(),allGroups=projectListGroups(data,prefs),areas=projectListAreas(data,prefs,allGroups);
     const selected=areas.find(area=>area.id===prefs.areaId);
     if(prefs.areaId&&!selected)prefs.areaId='';
-    const groups=selected?.id?selected.frameChoices:allGroups;
-    if(prefs.groupId&&!groups.some(g=>g.id===prefs.groupId))prefs.groupId='';
+    const groups=selected?.id?[...selected.frameChoices]:allGroups;
+    if(prefs.groupId&&!groups.some(g=>g.id===prefs.groupId)){
+      // Keep a valid group filter visible even when this area has no matches.
+      const currentGroup=allGroups.find(g=>g.id===prefs.groupId);
+      if(currentGroup)groups.push({...currentGroup,rows:[]});
+      else prefs.groupId='';
+    }
+    const {sections,visible,count}=projectListSections(areas,prefs,matches);
     areaFilter.hidden=!areas[0]?.id;
     if(!areaFilter.hidden){
       const activeTab=areaFilter.contains(document.activeElement)?document.activeElement.dataset.areaFilter:null;
-      const tabs=[{id:'',name:'全部'},...areas].map(area=>'<button type="button" data-area-filter="'+esc(area.id)+'" aria-pressed="'+(area.id===prefs.areaId)+'">'+esc(area.name)+'</button>').join('');
+      const tabs=sections.map(area=>{
+        const pressed=area.id===prefs.areaId;
+        return '<button type="button" data-area-filter="'+esc(area.id)+'" aria-pressed="'+pressed+
+          '" aria-label="'+esc(area.name)+'，'+area.rows.length+' 个项目"'+
+          (pressed?' title="再次点击取消筛选"':'')+'>'+esc(area.name)+'<span>'+area.rows.length+'</span></button>';
+      }).join('');
       if(areaFilter.innerHTML!==tabs){
         areaFilter.innerHTML=tabs;
         [...areaFilter.children].find(button=>button.dataset.areaFilter===activeTab)?.focus({preventScroll:true});
@@ -42,21 +53,16 @@ export function createProjectList({root,getData,cardElement,openProject,matches,
     sort.value=prefs.sort;reverse.hidden=!['priority','delivery','name'].includes(prefs.sort);reverse.textContent=prefs.descending?'↓':'↑';reverse.setAttribute('aria-label',prefs.descending?'降序，点击改为升序':'升序，点击改为降序');reverse.title=prefs.descending?'降序':'升序';
     const focused=groupsRoot.contains(document.activeElement)&&document.activeElement.closest('[data-list-grip]');
     const focusKey=focused&&sourceFor(focused);
-    const content=document.createDocumentFragment(),visibleIds=new Set();
-    for(const area of areas){
-      if(prefs.areaId&&area.id!==prefs.areaId)continue;
-      const rows=projectListRows(area,prefs).filter(row=>matches(row.project));
-      if(!rows.length)continue;
+    const content=document.createDocumentFragment();
+    for(const area of visible){
       const body=document.createElement(area.id?'section':'div');
       body.dataset.listArea=area.id;
       body.className='project-list-area';
       if(area.id){
-        const headingId='list-area-'+area.id;
-        body.setAttribute('aria-labelledby',headingId);
-        body.innerHTML='<h2 class="list-area-heading" id="'+headingId+'">'+esc(area.name)+'<span>'+rows.length+' 项</span></h2>';
+        body.setAttribute('aria-label',area.name);
+        if(visible.length>1)body.innerHTML='<h2 class="list-area-heading">'+esc(area.name)+'</h2>';
       }
-      for(const {project,instance} of rows){
-        visibleIds.add(project.id);
+      for(const {project,instance} of area.rows){
         const row=document.createElement('div');
         row.className='list-project-row';row.dataset.listProject=project.id;row.innerHTML=grip(project);
         const card=cardElement(project);
@@ -67,8 +73,10 @@ export function createProjectList({root,getData,cardElement,openProject,matches,
       content.append(body);
     }
     groupsRoot.replaceChildren(content);
-    root.querySelector('#listProjectCount').textContent=visibleIds.size+' 个项目';
-    root.querySelector('#listEmpty').hidden=visibleIds.size>0;
+    const total=root.querySelector('#listProjectCount');
+    total.textContent=count+' 个项目';
+    total.classList.toggle('sr-only',!!prefs.areaId);
+    root.querySelector('#listEmpty').hidden=count>0;
     if(focusKey)restoreFocus(focusKey);
   }
   function reorder(source,target,side){
@@ -132,7 +140,9 @@ export function createProjectList({root,getData,cardElement,openProject,matches,
   });
   areaFilter.addEventListener('click',event=>{
     const button=event.target.closest('[data-area-filter]');
-    if(button&&button.dataset.areaFilter!==prefs.areaId&&update({areaId:button.dataset.areaFilter,groupId:''}))root.scrollTop=0;
+    if(!button)return;
+    const id=button.dataset.areaFilter;
+    if(update({areaId:id===prefs.areaId?'':id}))root.scrollTop=0;
   });
   groupFilter.addEventListener('change',()=>{if(!update({groupId:groupFilter.value}))groupFilter.value=prefs.groupId;});
   priorityFilter.addEventListener('change',()=>{if(!update({priority:priorityFilter.value}))priorityFilter.value=prefs.priority;});

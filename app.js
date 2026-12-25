@@ -51,7 +51,7 @@ import {mountProjectTagPicker,projectTagTriggerMarkup,projectTagNameKey} from '.
 import {assignmentPeople,projectAssignees,assigneeListMarkup,assigneeFieldMarkup,lookupFeishuAssignees,lookupFeishuAvatars,mountAssigneePicker} from './project-assignee.js?v=20261202-assignee-retry';
 import {referenceLinesMarkup, clonePlacement, removePlacement} from './canvas-references.js?v=20261102-remove-reference';
 import {fitCardPreviews} from './card-preview.js?v=20261030-two-line-previews';
-import {createProjectList} from './project-list.js?v=20261225-flat-list';
+import {createProjectList} from './project-list.js?v=20261225-area-filters';
 import {directionFocusModel,directionIcon} from './direction-focus.js?v=20261030-direction2';
 import {topicDirections,topicDirectionLabel} from './topic-directions.js?v=20261127-topic-directions';
 import {createSignedComments} from './signed-comments.js';
@@ -2018,7 +2018,11 @@ async function loadBoard(){
   changeStage=createPipelineEditor({showUndo:detailUndo,openProject:openDetail,newProject:newProjectRecord,insertProject,showResult:p=>setDetailSectionHidden(p,'result',false),
     getState:()=>state,editor,update:mutate,field,area,flush:flushInline,canMaintain,actor:stageActor,notify:toast,lookup:offlineBoard()?null:searchMembers});
   $('detailBody').addEventListener('click',e=>{const edit=e.target.closest('[data-stage-edit]');if(edit)changeStage(edit.dataset.stageEdit,edit.dataset.stageAction);});
-  workbench=createWorkbenchViews({getState:()=>state,editDelivery:deliveryController.edit,newCard:onCreated=>{if(canMaintain()&&flushInline())projectEditor(null,onCreated)},update:mutate,changeStage,flush:flushInline,reopen:reopenProject,showPhotos:offlineBoard()?null:showMemberPhotos,openProject:openDetail,priorityControl,canMaintain,navigate,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});projectList=createProjectList({root:$('mobileList'),getData:()=>state,cardElement,openProject:openDetail,matches,beforeChange:flushInline,onFilterChange:()=>{renderTags();applyFilter();renderSelection();},key:storageKey('topic-workbench-list-view-v1'),notify:toast});bindEvents();
+  workbench=createWorkbenchViews({getState:()=>state,editDelivery:deliveryController.edit,newCard:onCreated=>{if(canMaintain()&&flushInline())projectEditor(null,onCreated)},update:mutate,changeStage,flush:flushInline,reopen:reopenProject,showPhotos:offlineBoard()?null:showMemberPhotos,openProject:openDetail,priorityControl,canMaintain,navigate,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});
+  projectList=createProjectList({root:$('mobileList'),getData:()=>state,cardElement,openProject:openDetail,
+    matches:p=>matchesTopicDirection(p)&&matchesContent(p),beforeChange:flushInline,
+    onFilterChange:()=>{renderTags();applyFilter();renderSelection();},key:storageKey('topic-workbench-list-view-v1'),notify:toast});
+  bindEvents();
   const compact=matchMedia('(min-width:761px) and (max-width:1100px)').matches;if(compact)document.body.classList.add('sidebar-collapsed');
   renderAll();setDisplay(initialBoardView);save(loaded.fromStorage&&!loaded.data.frameBoardSyncVersion&&data.quickBoards.some(board=>board.sourceFrameId),{publish:false});
   if (canMaintain()) localStorage.setItem(storageKey('topic-workbench-active-key'),dataKey);
