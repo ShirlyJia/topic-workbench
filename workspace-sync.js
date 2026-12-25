@@ -226,8 +226,10 @@ export function watchWorkspace(kind,currentRevision,apply) {
     if (busy || document.hidden) return;
     busy=true;
     try {
-      const next=await readWorkspace(kind,currentRevision());
-      if (!next.unchanged && next.data) apply(next);
+      const revision=currentRevision();
+      const next=await readWorkspace(kind,revision);
+      // A save can advance the local revision while this poll is in flight.
+      if (currentRevision()===revision && !next.unchanged && next.data) apply(next);
     } catch { /* Keep the last verified release visible. */ }
     finally {busy=false;}
   }

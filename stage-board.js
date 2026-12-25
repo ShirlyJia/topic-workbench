@@ -9,6 +9,8 @@ import {mapLabels} from './pipeline-map.js';
 import {priorityLabel,priorityHint} from './project-priorities.js';
 import {icon} from './schedule-icons.js';
 import {createScheduleMap} from './schedule-map.js';
+import {scheduleCardContent} from './schedule-card-content.js';
+import {transferred} from './schedule-stages.js';
 import {scheduleFields,openScheduleField} from './schedule-fields.js';
 import {shelves,shelf,boardRows,hasFilter,dropColumns} from './schedule-scope.js';
 
@@ -23,23 +25,15 @@ export function confirmationFields(row,state,today){
   const names={owner:'负责人',track:'研发方向',algorithmStart:'算法开始日',start:'研发开始日',ddl:'预计完成日期',round:'轮次',planId:'本轮计划'};
   return fields.filter(f=>!values[f.key]).map(f=>names[f.key]||f.label);
 }
-function managementTask(row,focus,edit,state,today){
+function managementTask(row,focus,state,today){
   if(focus!=='plan-rd'&&focus!=='watch')return '';
   const id=esc(row.p.id);
-  const direct=(key,text)=>edit?`<button type="button" data-pl-task="${key}">${esc(text)}${icon('next',13)}</button>`:'';
   let reason='',button='',full='';
   if(focus==='watch'){
     reason=watchReason(row);
     const overdue=row.overduePlans?.[0];
-    if(row.forced)button=direct('back','转回基模');
-    else if(overdue?.id)button=`<button type="button" data-delivery-open="${id}" data-node-id="${esc(overdue.id)}">查看计划${icon('next',13)}</button>`;
-    else if(row.review&&row.more.includes('review'))button=direct('review','记录复审');
-    else if(row.watched&&edit)button=`<button type="button" data-pl-task="unwatch">取消跟踪</button>`;
+    if(overdue?.id)button=`<button type="button" data-delivery-open="${id}" data-node-id="${esc(overdue.id)}">查看计划${icon('next',13)}</button>`;
   }else{
-    const {key,title}=primaryAction(row);
-    if(['plan','retry','next','back','scene','amend'].includes(key)){
-      button=direct(key,key==='plan'&&row.main==='plan'?'确认开研':title);
-    }else if(row.more.includes('amend'))button=direct('amend','调整计划');
     const fields=confirmationFields(row,state,today);
     full=fields.join('、');
     reason=fields.length>2?fields.slice(0,2).join('、')+'等 '+fields.length+' 项':full;
@@ -47,46 +41,50 @@ function managementTask(row,focus,edit,state,today){
   return reason||button?`<div class="pm-task"><span title="${esc(full||reason)}">${esc(reason)}</span>${button}</div>`:'';
 }
 function card(r,today,edit,focus,column,state){
-  const {p,warning,date,when,draft,node,caption,round}=r,m=p.pipeline||{},id=esc(p.id);
+  const {p,draft,node,round}=r,m=p.pipeline||{},id=esc(p.id);
+  const {summary,supplement,owner:person,ownerHint,date,when,duration,warning,label}=scheduleCardContent(r,today);
   const title=esc(nameOf(r)),priority=pipelinePriority(r),value=priority||'未定级';
   const picker=edit?`<select data-pl-priority="${id}" aria-label="调整优先级 · ${title}">
     ${priority?'':'<option value="" selected disabled>未定级</option>'}
     ${cardPriorities.map(q=>`<option value="${q}" ${q===priority?'selected':''}>${priorityLabel(q)}</option>`).join('')}
   </select>`:'';
   const rank=`<span class="pl-rank ${priorityKey(priority)||'unset'}" title="${priorityHint(priority)}">${value}${picker}</span>`;
-  const status=r.label||mapLabels[node]||'';
-  const same=column&&(column===status||column==='立项定级'&&node==='source'||column==='冻结'&&node==='pause');
-  const receipt=focus==='handoff'&&!draft&&!r.manual;
-  const pair=['package','accept'].includes(node)&&m.algorithmOwner&&m.contact;
-  const reviewing=['choose','exception'].includes(node)&&m.reviewer&&!r.manual;
-  const owners=reviewing?m.reviewer:pair?m.algorithmOwner+' → '+m.contact:receipt&&m.receiver?m.receiver:r.displayNames.join('、');
-  const shown=receipt?m.received||p.scheduleHistory?.find(e=>e.outcome==='handedOff')?.date||date:date;
+  const status=label||mapLabels[node]||'';
+  const same=column&&(column===status||column==='立项定级'&&node==='source'||column==='冻结'&&node==='pause'||
+    column==='长期跟踪'&&node==='long'||column==='待工程接手'&&status==='待签收');
+  const receipt=focus==='handoff'&&transferred(p);
+  const owners=receipt?m.receiver||person:person;
+  const shown=receipt?m.received||p.scheduleHistory?.findLast(e=>e.outcome==='handedOff')?.date:date;
   const tag=receipt?'接手':when;
   const fields=edit&&!receipt?scheduleFields(r):{};
+  // Historical and role-specific values must never open an unrelated field.
+  if(ownerHint)fields.owner=null;
+  if(date!==r.date||when!==r.when)fields.date=null;
   const field=(key,html,tip)=>{
     const label=fields[key]?.label,cls='pl-'+key;
     return label?`<button type="button" data-pl-field="${key}" class="${cls}" title="${esc(label+' · '+tip)}" aria-label="${esc(label+' · '+tip+' · '+nameOf(r))}">${html}</button>`:
       `<span class="${cls}" title="${esc(tip)}">${html}</span>`;
   };
-  const stamp=shown?field('date',`<time datetime="${esc(shown)}">${tag?`<span>${esc(tag)}</span>`:''}${time(shown,today)}</time>`,[tag,shown].filter(Boolean).join(' ')):'';
+  const stamp=shown?field('date',`<time datetime="${esc(shown)}">${tag?`<span>${esc(tag)}</span>`:''}${esc(time(shown,today))}</time>`,[tag,shown].filter(Boolean).join(' ')):'';
   const archived=['frozen','ended'].includes(r.lane);
-  const owner=owners||!archived?field('owner',icon('person',13)+'<span>'+esc(owners||'待定负责人')+'</span>',owners||'待定负责人'):'';
-  const detail=[round?'第'+round+'轮':'',!same?status:'',draft&&node==='accept'?'暂存':''].filter(Boolean).join(' · ');
+  const owner=owners||!archived?field('owner',icon('person',13)+'<span>'+esc(owners||'待定负责人')+'</span>',
+    receipt?'签收人 · '+owners:ownerHint||owners||'待定负责人'):'';
+  const detail=[round&&!archived?'第'+round+'轮':'',!same?status:'',duration].filter(Boolean).join(' · ');
+  const caption=[summary,supplement].filter(Boolean).join(' · ');
+  const preview=caption?`<span class="pl-caption" title="${esc(caption)}">${esc(summary)}${supplement?`<span>${esc(supplement)}</span>`:''}</span>`:'';
   const danger=r.forced||r.late||node==='exception';
   const handle=edit?'<span class="pl-grip" aria-hidden="true" title="拖动调整位置"><svg height="16" width="12" viewBox="0 0 12 16" fill="currentColor"><path d="M1 1h3v3H1zM7 1h3v3H7zM1 6h3v3H1zM7 6h3v3H7zM1 11h3v3H1zM7 11h3v3H7z"/></svg></span>':'';
-  const next=edit&&!archived&&!['plan-rd','watch'].includes(focus)&&primaryAction(r);
-  const shortcut=next?.key&&next.key!=='archive'?`<button type="button" class="pl-next" data-pl-task="${esc(next.key)}" aria-label="${esc(next.title)} · ${title}">${esc(next.title)}${icon('next',12)}</button>`:'';
   return `<article class="pl-card${danger?' pl-urgent':''}${draft?' pl-draft':''}" data-stage-card="${id}" ${edit?'draggable="true"':''} data-project-highlight="${id}" data-node-key="${node}">
-    <button type="button" data-project-open="${id}" class="pl-open" aria-label="打开原卡 · ${title} · ${value} · ${esc(status)}${draft?' · 暂存':''}">
+    <button type="button" data-project-open="${id}" class="pl-open" title="${esc([nameOf(r),caption].filter(Boolean).join(' · '))}" aria-label="打开原卡 · ${title} · ${value} · ${esc(status)}${draft?' · 暂存':''}${caption?' · '+esc(caption):''}">
       <span class="pl-title" title="${title}">${title}</span>
-      ${caption&&caption!==status&&caption!==p.name?`<span class="pl-caption" title="${esc(caption)}">${esc(caption)}</span>`:''}
+      ${preview}
     </button>
     <div class="pl-meta">${handle}${rank}${stamp}
       ${edit?`<button type="button" class="pl-more" data-pl-more="${id}" aria-label="推进或移动 · ${title}" title="推进、退回或移动" popovertarget="pl-actions">${icon('more',18)}</button>`:''}
     </div>
-    ${owner||detail||shortcut?`<div class="pl-people">${owner}${detail?`<span class="pl-status" title="${esc(detail)}">${esc(detail)}</span>`:''}${shortcut}</div>`:''}
-    ${managementTask(r,focus,edit,state,today)}
-    ${warning&&focus!=='watch'?`<span class="pl-warning">${icon('alert',13)}<span>${esc(warning)}</span></span>`:''}
+    ${owner||detail?`<div class="pl-people">${owner}${detail?`<span class="pl-status" title="${esc(detail)}">${esc(detail)}</span>`:''}</div>`:''}
+    ${managementTask(r,focus,state,today)}
+    ${warning&&focus!=='watch'?`<span class="pl-warning" title="${esc(warning)}">${icon('alert',13)}<span>${esc(warning)}</span></span>`:''}
   </article>`;
 }
 
@@ -288,10 +286,6 @@ export function createStageBoard(root,api,scope){
       const width=pane.querySelector('.pl-lane')?.offsetWidth||pane.clientWidth;
       pane.scrollBy({left:Number(d.shiftLane)*(width+8),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
       return;
-    }
-    if(d.plTask){
-      const id=target.closest('[data-stage-card]').dataset.stageCard;
-      return requestMove(id,d.plTask==='unwatch'?{zone:'unwatch'}:{action:d.plTask});
     }
     if(d.plMore){
       const r=rows.find(row=>row.p.id===d.plMore);

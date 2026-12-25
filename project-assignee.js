@@ -351,10 +351,21 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
       return value;
     });
   }
+  const currentPeople=project=>planNodes?project.assignees:projectAssignees(project);
   function finishSelection() {
-    if (!projectId || composing || getProject(trigger)?.id!==projectId) return;
+    if (!projectId || composing) return;
     const id = projectId, rows = [...selected], values = storedPeople(rows);
     if (JSON.stringify(values)!==JSON.stringify(initial)) {
+      // This dialog survives a remote redraw of the source card. Ignore avatar
+      // changes but never replace a newer assignment with the original selection.
+      const project=getProject(trigger);
+      const latest=project?.id===id?storedPeople(currentPeople(project)):null;
+      if(!latest||latest.length!==initial.length||latest.some((person,i)=>
+        person.name!==initial[i].name||person.ref!==initial[i].ref||person.directoryOnly!==initial[i].directoryOnly)){
+        cancelSearch();
+        setStatus(title+'已更新，请关闭后重新选择。');
+        return;
+      }
       if (assign(id,values,trigger,Boolean(notifyPlan?.checked),initial)===false) return;
       const added = rows.filter(person=>!original.has(person));
       if (added.length) rememberChoices(added);
@@ -379,7 +390,7 @@ export function mountAssigneePicker({root, getProject, knownPeople, recentStorag
     trigger=button;
     projectId = project.id;
     if(notifyPlan)notifyPlan.checked=false;
-    selected = planNodes?project.assignees.slice():projectAssignees(project).slice();
+    selected = currentPeople(project).slice();
     initial = storedPeople(selected);
     original = new Set(selected);
     refreshRecent();

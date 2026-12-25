@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cardFlow} from '../card-flow.js';
 import {calendarForRows,projectSchedule} from '../schedule-model.js';
-import {boardRows,searchProjects} from '../schedule-scope.js';
+import {boardRows,schedulePeople,searchProjects} from '../schedule-scope.js';
 import {stages} from '../schedule-stages.js';
 import {moveOnBoard} from '../board-move.js';
 
@@ -130,6 +130,55 @@ test('同一份节点和计划日期可从三种视图搜到，不把后续日�
   assert.deepEqual(calendar,projectSchedule(cards.map(r=>r.p),day,stages));
   assert.deepEqual(ids(searchProjects(cards,{...scope,query:'2027-01-11'},calendar)),[p.id]);
   assert.equal(cards[0].date,'2027-01-01');
+});
+
+test('三视图共用原卡中的冻结原因、结论和长期进展，修改后立即按新摘要检索',()=>{
+  const items=[
+    {...project('冻结项目'),lifecycle:'frozen',freezeReason:'等待样本授权',frozenAt:day},
+    {...project('完成项目'),lifecycle:'completed',result:'误差下降',closedAt:day},
+    {...project('长期方向','长期'),pipeline:{trackOwner:'王工',progress:'新增用户反馈'}}
+  ];
+  const original=structuredClone(items);
+  const find=(query,owner='')=>{
+    const cards=items.map(inspect);
+    return ids(searchProjects(cards,{query,owner},calendarForRows(cards,day,stages),day));
+  };
+  assert.deepEqual(find('样本授权'),['冻结项目']);
+  assert.deepEqual(find('误差下降'),['完成项目']);
+  assert.deepEqual(find('用户反馈','王工'),['长期方向']);
+  assert.deepEqual(items,original);
+  items[2].pipeline.progress='确认评估窗口';
+  assert.deepEqual(find('用户反馈'),[]);
+  assert.deepEqual(find('评估窗口'),['长期方向']);
+});
+
+test('只在签收记录里的接手人也能从负责人选项或搜索找到，排期后保留实际开工人',()=>{
+  const p={...project('已交接'),lifecycle:'completed',scheduleOutcome:'handedOff',
+    scheduleStage:{id:'handoff',owners:[],link:'https://example.org/receipt'},
+    pipeline:{received:day,receiver:'工程乙'}};
+  const cards=[inspect(p)];
+  const calendar=calendarForRows(cards,day,stages);
+  assert.ok(schedulePeople(cards[0]).includes('工程乙'));
+  assert.deepEqual(ids(searchProjects(cards,{query:'',owner:'工程乙'},calendar,day)),[p.id]);
+  assert.deepEqual(ids(searchProjects(cards,{query:'工程乙'},calendar,day)),[p.id]);
+  assert.equal(calendar[0].stageOwner,'工程乙');
+  assert.deepEqual(calendar[0].events,[]);
+  p.scheduleStage={...p.scheduleStage,id:'engineering',startDate:day,owners:[{name:'工程丙'}]};
+  const [scheduled]=calendarForRows([inspect(p)],day,stages);
+  assert.equal(scheduled.stageOwner,'工程丙');
+  assert.equal(scheduled.events[0].owner,'工程丙');
+});
+
+test('交接双方与具体节点负责人都能筛选，日历只显示已有节点日期',()=>{
+  const p={...project('交接项目'),scheduleDraft:{id:'delivery',since:day,
+    owners:[{name:'研发甲'}],otherOwners:[{name:'工程乙'}]},
+    flow:{currentId:'n',nodes:[{id:'n',title:'核对结果',estimatedDate:day,assignees:[{name:'节点丙'}]}]}};
+  const cards=[inspect(p)];
+  const calendar=calendarForRows(cards,day,stages);
+  for(const owner of ['研发甲','工程乙','节点丙'])
+    assert.deepEqual(ids(searchProjects(cards,{query:'核对结果',owner},calendar,day)),[p.id]);
+  assert.equal(calendar[0].stageOwner,'研发甲 → 工程乙');
+  assert.deepEqual(calendar[0].events.map(e=>[e.kind,e.date,e.owner]),[['node',day,'节点丙']]);
 });
 
 test('全图与看板按当前阶段一一对应，分图默认不因优先级或历史签收重复计数',()=>{

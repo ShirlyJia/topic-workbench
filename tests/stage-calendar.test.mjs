@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {projectSchedule,matchProjects,selectPeriod} from '../schedule-model.js';
 import {stages,stageNames} from '../schedule-stages.js';
 import {deliveryCases} from '../delivery-model.js';
+import {moveOnBoard} from '../board-move.js';
+import {cardFlow} from '../card-flow.js';
 
 const today='2026-06-26';
 const scheduleStage={id:'scheduled',startDate:'2026-07-02',owners:[{name:' 张三 '},{name:'李四'}]};
@@ -79,6 +81,22 @@ test('开工日期已过时不改变项目状态，也不产生交付延期',()=
   assert.ok(!row.events[0].late);
   assert.deepEqual(projects,original);
   assert.deepEqual(deliveryCases({projects},{today}),[]);
+});
+
+test('移动列不产生签收或开工，已签收项目换列后只保留真实的工程日期',()=>{
+  const p={id:'a',flow:{currentId:'n',nodes:[{id:'n',title:'测量误差',estimatedDate:today}]},
+    planNodes:[{id:'stage',title:'汇总报告',estimatedDate:'2026-06-29',dateConfirmed:true}]};
+  const move=(project,zone)=>moveOnBoard(cardFlow(project,stages,today),zone,'',today);
+  move(p,'engineering');
+  const [manual]=projectSchedule([p],today,stages);
+  assert.deepEqual(manual.events.map(e=>[e.kind,e.title]),[['node','测量误差'],['plan','汇总报告']]);
+  const signed={...p,scheduleHistory:[],lifecycle:'completed',scheduleOutcome:'handedOff',scheduleStage};
+  move(signed,'algo');
+  const [actual]=projectSchedule([signed],today,stages);
+  assert.deepEqual(actual.events.map(e=>[e.kind,e.date]),[['start',scheduleStage.startDate]]);
+  const closed={...p,scheduleHistory:[],lifecycle:'completed'};
+  move(closed,'base');
+  assert.deepEqual(projectSchedule([closed],today,stages),[]);
 });
 
 test('日历项目先按卡面优先级，再按所选期间内最早的日程排序',()=>{

@@ -1390,7 +1390,19 @@ function bindInlineEditing(){
         }
         return toast('请在项目流水线的定级或排期操作中确认优先级');
       }
-      mutate(()=>p.priority=el.value,'',{keepDetail:!!el.closest('#detailBody')});el.dataset.priority=el.value;el.title=priorityHint(el.value);
+      const detail=el.closest('#detailBody');
+      if(!mutate(()=>p.priority=el.value,'',{keepDetail:!!detail})){
+        el.value=displayPriority(byId[el.dataset.priorityEditor]||{});
+        return;
+      }
+      el.dataset.priority=el.value;el.title=priorityHint(el.value);
+      // The priority can change the inferred stage. Keep the other editors mounted.
+      const stage=detail?.querySelector('.sb-detail');
+      if(stage){
+        const expanded=stage.querySelector('.sb-log')?.open;
+        stage.outerHTML=stageDetail(p,state.scheduleStages,canMaintain());
+        if(expanded)detail.querySelector('.sb-detail .sb-log')?.setAttribute('open','');
+      }
     }
     if(el.matches('[data-frame-color]'))mutate(()=>state.frames.find(f=>f.id===el.dataset.frameColor).backgroundColor=el.value);
     if(el.matches('[data-selected-frame-color]'))mutate(()=>state.frames.filter(f=>state.selectedFrames.has(f.id)).forEach(f=>f.backgroundColor=el.value));

@@ -1,9 +1,10 @@
 import {esc} from './stage-settings.js';
 import {icon} from './schedule-icons.js';
-import {searchProjects,hasFilter} from './schedule-scope.js';
+import {searchProjects,schedulePeople,hasFilter} from './schedule-scope.js';
 import {createStageBoard} from './stage-board.js';
 import {cardFlow} from './card-flow.js';
 import {pipelinePriority,priorityKey} from './pipeline-model.js';
+import {meaningful} from './pipeline-reuse.js';
 import {priorityHint} from './project-priorities.js';
 import {calendarForRows,monthCells,selectPeriod,addDays} from './schedule-model.js';
 import {todayDate} from './delivery-model.js';
@@ -39,20 +40,21 @@ function rowMarkup(row,today,undated) {
   const priority=pipelinePriority(row);
   const rank=priority?`<span class="pl-rank ${priorityKey(priority)}" title="${priorityHint(priority)}">${priority}</span>`:'';
   const owner=row.stageOwner||row.owner;
+  const stage=(row.stage||'').split(' · ');
   const items=row.events.map(item=>{
     const tag=item.current?'节点':item.label;
-    const title=item.current?'':item.title;
+    const duplicate=row.stage===item.title||stage.includes(item.title);
+    const title=item.current?(duplicate?'':meaningful(item.title)):item.title;
     const name=item.owner!==owner?item.owner:'';
     const dot=item.kind==='start'?'sc-start':item.kind==='plan'?'sc-estimate':'';
     return `<span class="sc-item${item.late?' late':''}"><b class="${dot}"></b>
       <time datetime="${item.date}">${item.date===today?'今天':short(item.date,today)}</time>
       <span>${tag}${title?' · '+esc(title):''}${name?' · '+esc(name):''}</span></span>`;
   }).join('');
-  const stage=(row.stage||'').split(' · ');
   const label=stage.length===2&&stage[0]===stage[1]?stage[0]:row.stage;
   return `<button type="button" class="sc-row${undated?' sc-undated':''}" data-project-open="${esc(row.id)}" data-project-highlight="${esc(row.id)}">
     <span class="sc-project">${rank}${esc(row.name)}</span>
-    <span class="sc-stage"><strong>${esc(label)}</strong>${owner?`<small title="${row.stageOwner?'节点负责人':'项目负责人'}">${esc(owner)}</small>`:''}</span>
+    <span class="sc-stage"><strong>${esc(label)}</strong>${owner?`<small title="${row.stageOwner?'当前负责人':'项目负责人'}">${esc(owner)}</small>`:''}</span>
     ${undated?'':`<span class="sc-items">${items||'<span class="sc-placeholder">未排期</span>'}</span>`}
   </button>`;
 }
@@ -91,7 +93,7 @@ export function createScheduleView(root,api){
     root.querySelector('[data-mode="'+mode+'"]')?.focus({preventScroll:true});
   }
   function paint(){
-    const common=searchProjects(projects,scope,calendar);
+    const common=searchProjects(projects,scope,calendar,lastDay);
     const clear=root.querySelector('[data-sc-clear]');
     clear.hidden=!scope.query;
     if(mode==='calendar'){
@@ -128,7 +130,7 @@ export function createScheduleView(root,api){
       root.scrollTop=0;
       ownerKey='';
     }
-    const names=[...new Set(projects.flatMap(r=>r.people))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
+    const names=[...new Set(projects.flatMap(schedulePeople))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
     if(!names.includes(scope.owner))scope.owner='';
     const picker=root.querySelector('[data-pl-owner]');
     const key=JSON.stringify(names);

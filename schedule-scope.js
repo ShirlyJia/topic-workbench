@@ -1,6 +1,7 @@
 import {groupOf,lanes,pipelinePriority,pipelineSort,researchBranch} from './pipeline-model.js';
 import {onDiagram} from './card-flow.js';
 import {mapLabels} from './pipeline-map.js';
+import {scheduleCardContent} from './schedule-card-content.js';
 
 // Shelves partition the projects. Map nodes (e.g. priority and handoff) may overlap.
 export const shelves=[['all','全部'],['active','推进中'],['long','长期'],['frozen','冻结'],['ended','已结束']];
@@ -25,15 +26,29 @@ export function inScope(row,node){
 }
 export const hasFilter=scope=>!!(scope.query.trim()||scope.owner);
 
-export function searchProjects(rows,{query,owner},calendar=[]){
+// Include the two sides of a handover even on older records that only saved
+// the receipt, or on drafts where the contact was selected on the source card.
+export function schedulePeople(row){
+  const names=[...row.people,row.p.pipeline?.receiver];
+  if(row.lane==='transfer')names.push(row.info.algorithmOwner);
+  if(['transfer','engineering','handoff'].includes(row.lane))names.push(row.info.contact);
+  if(row.lane==='long')names.push(row.p.pipeline?.trackOwner);
+  return [...new Set(names.map(name=>name?.trim()).filter(Boolean))];
+}
+
+export function searchProjects(rows,{query,owner},calendar=[],today){
   const words=query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  if(!owner&&!words.length)return rows.slice();
   const events=new Map(calendar.map(item=>[item.id,item]));
   return rows.filter(r=>{
-    if(owner&&!r.people.includes(owner))return false;
+    const names=schedulePeople(r);
+    if(owner&&!names.includes(owner))return false;
     if(!words.length)return true;
     const extra=events.get(r.p.id);
+    const card=scheduleCardContent(r,today);
     const text=[r.p.name,r.label,r.action,r.priority,pipelinePriority(r)||'未定级',r.caption,
-      ...r.missing,r.warning,r.date,nodeName(r.node),...r.people,
+      card.label,card.summary,card.supplement,card.owner,card.ownerHint,card.when,card.date,card.duration,card.warning,
+      ...r.missing,r.warning,r.date,nodeName(r.node),...names,
       ...(r.p.flow?.nodes||[]).map(n=>n.title),...(r.p.planNodes||[]).map(n=>n.title),
       extra?.stage,...(extra?.events||[]).flatMap(item=>[item.title,item.label,item.owner,item.date])
     ].join(' ').toLocaleLowerCase();

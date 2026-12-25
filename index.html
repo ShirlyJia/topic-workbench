@@ -42,10 +42,10 @@
   <link rel="stylesheet" href="board-recovery.css?v=20261218-1">
   <link rel="stylesheet" href="schedule.css?v=20261225-simplify">
   <link rel="stylesheet" href="stage-controls.css?v=20261223-stage-rules">
-  <link rel="stylesheet" href="pipeline.css?v=20261225-simplify">
+  <link rel="stylesheet" href="pipeline.css?v=20261225-stage-cards">
   <link rel="stylesheet" href="map-filters.css?v=20261225-map-links">
   <link rel="stylesheet" href="pipeline-quick.css?v=20261225-simple-start">
-  <link rel="stylesheet" href="pipeline-drag.css?v=20261225-simple-start">
+  <link rel="stylesheet" href="pipeline-drag.css?v=20261225-stage-cards">
 </head>
 <body class="account-gated board-reader">
   <a class="sr-only skip-link" href="#viewport">跳到画板</a>
@@ -185,7 +185,7 @@
   "imports": {
     "./workspace-account.js?v=20261127-login-entry": "./workspace-account.js?v=20261222-recovery",
     "./workspace-login.js?v=20261130-connection-resume": "./workspace-login.js?v=20261222-recovery",
-    "./workspace-sync.js?v=20261127-durable-sync": "./workspace-sync.js?v=20261217-board-storage",
+    "./workspace-sync.js?v=20261127-durable-sync": "./workspace-sync.js?v=20261225-stage-cards",
     "./board-publication.js": "./board-publication.js?v=20261214-draft-recovery",
     "./board-publication.js?v=20261127-sync-draft": "./board-publication.js?v=20261214-draft-recovery",
     "./child-projects.js": "./child-projects.js?v=20261218-retire-outcome",
@@ -224,9 +224,9 @@
     "./comment-mentions.js": "./comment-mentions.js?v=20261218-directory-pickers",
     "./plan-follow-up.js": "./plan-follow-up.js?v=20261218-directory-pickers",
     "./workbench-members.js": "./workbench-members.js?v=20261218-directory-pickers",
-    "./project-assignee.js": "./project-assignee.js?v=20261223-stage-rules",
-    "./project-assignee.js?v=20261202-assignee-retry": "./project-assignee.js?v=20261223-stage-rules",
-    "./project-assignee.js?v=20261126-multi-assignees": "./project-assignee.js?v=20261223-stage-rules",
+    "./project-assignee.js": "./project-assignee.js?v=20261225-stage-cards",
+    "./project-assignee.js?v=20261202-assignee-retry": "./project-assignee.js?v=20261225-stage-cards",
+    "./project-assignee.js?v=20261126-multi-assignees": "./project-assignee.js?v=20261225-stage-cards",
     "./persistence.js": "./persistence.js?v=20261223-stage-rules",
     "./detail-panel.js": "./detail-panel.js?v=20261218-pinned-title",
     "./project-detail-layout.js": "./project-detail-layout.js?v=20261112-lifecycle",
@@ -235,8 +235,9 @@
     "./schedule-map.js": "./schedule-map.js?v=20261225-simplify",
     "./schedule-icons.js": "./schedule-icons.js?v=20261224-swimlane",
     "./schedule-fields.js": "./schedule-fields.js?v=20261224-swimlane",
-    "./schedule-scope.js": "./schedule-scope.js?v=20261225-board-format",
-    "./stage-board.js": "./stage-board.js?v=20261225-simplify",
+    "./schedule-scope.js": "./schedule-scope.js?v=20261225-stage-cards",
+    "./schedule-card-content.js": "./schedule-card-content.js?v=20261225-stage-cards",
+    "./stage-board.js": "./stage-board.js?v=20261225-stage-cards",
     "./stage-settings.js": "./stage-settings.js?v=20261223-stage-rules",
     "./pipeline-quick.js": "./pipeline-quick.js?v=20261225-product-priority",
     "./pipeline-quick-form.js": "./pipeline-quick-form.js?v=20261225-simple-start",
@@ -249,8 +250,8 @@
     "./pipeline-model.js": "./pipeline-model.js?v=20261225-product-priority",
     "./pipeline-editor.js": "./pipeline-editor.js?v=20261225-product-priority",
     "./stage-editor.js": "./stage-editor.js?v=20261225-product-priority",
-    "./schedule-model.js": "./schedule-model.js?v=20261224-swimlane",
-    "./schedule-view.js": "./schedule-view.js?v=20261225-simplify",
+    "./schedule-model.js": "./schedule-model.js?v=20261225-stage-cards",
+    "./schedule-view.js": "./schedule-view.js?v=20261225-stage-cards",
     "./workbench-views.js?v=20261102-results": "./workbench-views.js?v=20261225-simplify",
     "./persistence.js?v=20261030-comment-interactions": "./persistence.js?v=20261223-stage-rules",
     "./direction-focus.js?v=20261030-direction2": "./direction-focus.js?v=20261112-lifecycle",
@@ -263,6 +264,6 @@
 }
   </script>
   <script type="module" src="workspace-account.js?v=20261222-recovery"></script>
-  <script type="module" src="app.js?v=20261225-simplify"></script>
+  <script type="module" src="app.js?v=20261225-stage-cards"></script>
 </body>
 </html>
