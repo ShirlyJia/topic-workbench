@@ -1,7 +1,7 @@
 // One read-only projection for the board, map, detail header and calendar.
 // No inferred owners, dates or stages are written back to the source card.
 import {placedRow} from './board-move.js';
-import {inspect as inspectTransition,groupOf,inNode,priorities,researchBranch,actionNames,launchLabel} from './pipeline-model.js';
+import {inspect as inspectTransition,groupOf,inNode,priorities,cardPriorities,researchBranch,actionNames,launchLabel} from './pipeline-model.js';
 import {columnPhase,boardLane,stageNames,stageColumns,initialDraft,transferred} from './schedule-stages.js';
 import {deliveryState,isDeliveryDate,todayDate} from './delivery-model.js';
 import {planPeople} from './plan-follow-up.js';
@@ -45,11 +45,11 @@ export function cardFlow(p,config,today=todayDate()){
     const alias=nodeAliases.get(compact(actual));
     if(d&&(!schedule&&own!=='scheduled'||own==='ended')){
       lane='inbox';node='pending';label='待归类';
-    }else if(!d&&r.phase==='inbox'&&r.priority==='长期'){
+    }else if(!d&&r.phase==='inbox'&&lane==='long'&&r.priority==='长期'){
       lane='long';node='long';label='长期跟踪';
     }else if(!d&&r.phase==='inbox'&&p.kind==='direction'&&!priorities.includes(r.priority)&&!alias){
       lane='long';node='long';label='长期跟踪';
-    }else if(lane==='research'||(!d&&r.phase==='inbox'&&r.priority!=='长期'&&
+    }else if(lane==='research'||(!d&&r.phase==='inbox'&&
              (alias||dateOf(p.researchCycle?.startDate)||priorities.includes(r.priority)))){
       let known;
       if(lane==='research'){
@@ -101,7 +101,7 @@ export function cardFlow(p,config,today=todayDate()){
   if(active){
     if(!visible.length)missing.push('负责人');
     if(lane!=='long'){
-      if(!priorities.includes(r.priority))missing.push('优先级');
+      if(!cardPriorities.includes(r.priority))missing.push('优先级');
       if(priorities.includes(r.priority)&&!date&&!allPlans.some(n=>dateOf(n.estimatedDate)))missing.push('日期');
       if(r.priority==='P1'&&!round)missing.push('轮次');
       if(r.priority==='P0'&&!meaningful(plan?.title)&&!meaningful(m.expect)&&!meaningful(p.description)&&!actual)missing.push('预期结果');

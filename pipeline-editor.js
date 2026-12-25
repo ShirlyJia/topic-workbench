@@ -1,7 +1,7 @@
 import {moveOnBoard} from './board-move.js';
 import {cardFlow} from './card-flow.js';
 import {quickEditor} from './pipeline-quick-form.js';
-import {inspect,targets,tracks,priorities,canRetry,hasRetryLimit,reviewerOf,actionNames,launchLabel,laneNames,groupOf,stageFields,waitingBefore,transition} from './pipeline-model.js';
+import {inspect,targets,tracks,priorities,priorityForZone,canRetry,hasRetryLimit,reviewerOf,actionNames,launchLabel,laneNames,groupOf,stageFields,waitingBefore,transition} from './pipeline-model.js';
 import {esc} from './stage-settings.js';
 import {mapLabels} from './pipeline-map.js';
 import {planDefaults,meaningful,references} from './pipeline-reuse.js';
@@ -288,7 +288,7 @@ export function createPipelineEditor(api){
       },'',{rollbackOnSaveFailure:true});
       if(ok){
         onSaved?.(project,false);
-        api.showUndo?.(['p0','p1','p2'].includes(intent.zone)?'已调整为 '+title:['watch','unwatch'].includes(intent.zone)?title:'已移至'+title);
+        api.showUndo?.(priorityForZone(intent.zone)?'已调整为 '+title:['watch','unwatch'].includes(intent.zone)?title:'已移至'+title);
       }
       return ok;
     }

@@ -66,6 +66,7 @@
 .pl-rank.p0{background:#fce4df;color:#b23421}
 .pl-rank.p1{background:#fcf0d9;color:#875309}
 .pl-rank.p2{background:#e5effa;color:#285f96}
+.pl-rank.long-term{background:#f5ecdf;color:#80572a}
 .pl-rank.unset{background:#eff2f5;color:#586f83;font-weight:500;font-size:11.5px}
 .pl-card .pl-rank{flex:none;margin-right:auto}
 .pl-card .pl-rank:has(select),.pl-card [data-pl-field],.pl-card .pl-more,.pl-grip{position:relative;z-index:1}

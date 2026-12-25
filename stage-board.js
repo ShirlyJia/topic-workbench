@@ -4,7 +4,7 @@ import {boardDestinations} from './board-move.js';
 import {mountStageDrag} from './pipeline-drag.js';
 import {esc} from './stage-settings.js';
 import {cardFlow as inspect,primaryAction,watchReason} from './card-flow.js';
-import {pipelinePriority,actionNames,priorities,canRetry,inspect as workflow} from './pipeline-model.js';
+import {pipelinePriority,priorityKey,actionNames,cardPriorities,canRetry,inspect as workflow} from './pipeline-model.js';
 import {mapLabels} from './pipeline-map.js';
 import {icon} from './schedule-icons.js';
 import {createScheduleMap} from './schedule-map.js';
@@ -50,9 +50,9 @@ function card(r,today,edit,focus,column,state){
   const title=esc(nameOf(r)),priority=pipelinePriority(r),value=priority||'未定级';
   const picker=edit?`<select data-pl-priority="${id}" aria-label="调整优先级 · ${title}">
     ${priority?'':'<option value="" selected disabled>未定级</option>'}
-    ${priorities.map(q=>`<option value="${q}" ${q===priority?'selected':''}>${q}</option>`).join('')}
+    ${cardPriorities.map(q=>`<option value="${q}" ${q===priority?'selected':''}>${q}</option>`).join('')}
   </select>`:'';
-  const rank=`<span class="pl-rank ${priority.toLowerCase()||'unset'}" title="${edit?'调整优先级':'优先级'} · ${value}">${value}${picker}</span>`;
+  const rank=`<span class="pl-rank ${priorityKey(priority)||'unset'}" title="${edit?'调整优先级':'优先级'} · ${value}">${value}${picker}</span>`;
   const status=r.label||mapLabels[node]||'';
   const same=column&&(column===status||column==='立项定级'&&node==='source'||column==='冻结'&&node==='pause');
   const receipt=focus==='handoff'&&!draft&&!r.manual;
@@ -230,8 +230,8 @@ export function createStageBoard(root,api,scope){
     const row=rows.find(r=>r.p.id===pid);
     if(!row)return;
     e.target.value=pipelinePriority(row);
-    if(priorities.includes(priority)&&priority!==e.target.value)
-      requestMove(pid,{zone:priority.toLowerCase(),inline:true});
+    if(cardPriorities.includes(priority)&&priority!==e.target.value)
+      requestMove(pid,{zone:priorityKey(priority),inline:true});
   });
   root.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&scope.node&&!e.target.closest('input,select,.pl-menu')&&!root.querySelector('.pl-menu:popover-open')){

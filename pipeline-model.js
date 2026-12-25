@@ -53,6 +53,11 @@ export const actionNames={
   logTest:'记录复验',publish:'提交成果',archive:'查看记录',record:'核实原结论',withdraw:'撤回暂存',extend:'登记新问题'
 };
 export const priorities=['P0','P1','P2'];
+// The card picker includes 长期. Formal research and engineering still use P0–P2.
+// Keep its key distinct from the "long" column, which only changes placement.
+export const cardPriorities=[...priorities,'长期'];
+export const priorityKey=value=>value==='长期'?'long-term':value.toLowerCase();
+export const priorityForZone=zone=>cardPriorities.find(value=>priorityKey(value)===zone);
 // A missing limit means the project has no cap. Zero is an explicit no-retry agreement.
 export const hasRetryLimit=m=>String(m.limit??'').trim()!=='';
 export const canRetry=m=>!hasRetryLimit(m)||(m.used||0)<Number(m.limit);
@@ -97,6 +102,7 @@ export function inspect(p,config,today=todayDate()){
   const m=p.pipeline||{},s=p.scheduleStage||{},draft=initialDraft(p);
   const phase=stagePhase(p),proposed=draft?columnPhase(draft.id,config):'';
   const priority=displayPriority(p)||draft?.priority||m.proposed||'';
+  const longPriority=priority==='长期'&&!p.scheduleHistory?.at(-1)?.placement?.rankOnly;
   const confirmedTrack=researchTrack(p,config);
   const track=confirmedTrack||m.track||legacyTrack(p,config);
   const algorithmStart=confirmedTrack==='algorithm'?
@@ -112,9 +118,9 @@ export function inspect(p,config,today=todayDate()){
   if(phase==='inbox'){
     if(proposed==='research')lane='research';
     else if(proposed)lane='transfer';
-    else if(p.kind==='direction'||priority==='长期')lane='long';
+    else if(p.kind==='direction'||longPriority)lane='long';
   }
-  if(priority==='长期'&&phase==='research'&&!m.step)lane='long';
+  if(longPriority&&phase==='research'&&!m.step)lane='long';
   const active=phase==='research'&&!draft;
   const forced=active&&!!algorithmStart&&nextMonth(algorithmStart)<today&&
     !m.hasFinding&&!hasConclusion(m.finding)&&!(!m.step&&originalFinding(p,algorithmStart,today));
@@ -214,9 +220,9 @@ export function inspect(p,config,today=todayDate()){
 // The displayed priority can come from an existing draft or proposal.
 export function pipelinePriority(row){
   const value=(displayPriority(row)||displayPriority(row.p??{})).toUpperCase();
-  return priorities.includes(value)?value:'';
+  return cardPriorities.includes(value)?value:'';
 }
-const priorityOrder=[...priorities,''];
+const priorityOrder=[...cardPriorities,''];
 const archived=row=>row.lane==='ended'||row.lane==='frozen';
 export function pipelineSort(a,b){
   const rank=priorityOrder.indexOf(pipelinePriority(a))-priorityOrder.indexOf(pipelinePriority(b));

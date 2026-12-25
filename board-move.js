@@ -1,5 +1,6 @@
 import {stageKey,initialDraft} from './schedule-stages.js';
 import {todayDate} from './delivery-model.js';
+import {priorityForZone} from './pipeline-model.js';
 
 // A board move is a stage record. Only explicit business actions can create
 // a receipt, change a delivery, close the original project or start a timer.
@@ -49,17 +50,20 @@ function destination(row,zone){
 // Called on an isolated project copy by the normal save/undo transaction.
 export function moveOnBoard(row,zone,actor='',today=todayDate()){
   const {p}=row,previous=lastPlacement(p);
-  const rank=['p0','p1','p2'].includes(zone),watch=zone==='watch'||zone==='unwatch';
+  const rank=priorityForZone(zone),watch=zone==='watch'||zone==='unwatch';
   const node=rank||watch?row.node:destination(row,zone);
   if(!valid(node))return;
   if(rank){
-    if(row.priority===zone.toUpperCase())return;
-    p.priority=zone.toUpperCase();
+    if(row.priority===rank)return;
+    p.priority=rank;
   }else if(watch){
     if(manualWatch(p)===(zone==='watch'))return;
   }else if(zone===row.lane||node===row.node&&positions[node][0]===row.lane)return;
 
   const placement={stage:stageKey(p)};
+  // A priority edit must not turn an existing card into a direction. Keep
+  // this distinction through subsequent moves and follows until a new rank.
+  if(rank==='长期'&&row.lane!=='long'||!rank&&p.priority==='长期'&&previous?.placement.rankOnly)placement.rankOnly=true;
   if(initialDraft(p))placement.draft=initialDraft(p).id;
   if(p.flow?.currentId!==undefined)placement.current=p.flow.currentId;
   if(watch)placement.watch=zone==='watch';
@@ -70,7 +74,7 @@ export function moveOnBoard(row,zone,actor='',today=todayDate()){
     // Legacy cards may derive their lane from priority alone. Changing the
     // priority on the diagram must not start or redirect that project.
     else if(previous?.placement.keepLane)placement.keepLane=previous.placement.keepLane;
-    else if(rank&&!row.draft&&(row.lane==='long'||!row.formal&&row.lane==='inbox'))placement.keepLane=row.lane;
+    else if(rank&&!row.draft&&(rank==='长期'||row.lane==='long'||!row.formal&&row.lane==='inbox'))placement.keepLane=row.lane;
     if(previous?.placement.resume)placement.resume=previous.placement.resume;
     if(previous?.placement.native)placement.native=true;
   }else if(zone==='active'&&previous?.placement.native){
