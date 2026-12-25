@@ -117,9 +117,9 @@ export function createScheduleView(root,api){
     calendar=calendarForRows(projects,day,state.scheduleStages);
     const page=root.querySelector('.schedule-page');
     if(!page||Boolean(page.querySelector('[data-pl-new]'))!==edit){
-      root.innerHTML=`<section class="schedule-page ${mode!=='calendar'?'is-stages':''}" aria-label="项目日程">
+      root.innerHTML=`<section class="schedule-page ${mode!=='calendar'?'is-stages':''}" aria-labelledby="scheduleNavLabel">
         <div class="sc-tools">
-          <div class="sc-modes" role="group" aria-label="日程视图">${[['board','项目看板'],['map','流程图'],['calendar','日历']].map(([id,label])=>`<button type="button" data-mode="${id}" aria-pressed="${id===mode}">${icon(id)}${label}</button>`).join('')}</div>
+          <div class="sc-modes" role="group" aria-label="切换进度视图">${[['board','项目看板'],['map','流程图'],['calendar','日历']].map(([id,label])=>`<button type="button" data-mode="${id}" aria-pressed="${id===mode}">${icon(id)}${label}</button>`).join('')}</div>
           <div class="sc-search"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg><input type="search" aria-label="搜索项目、节点或负责人" placeholder="搜索项目、节点、负责人" value="${esc(scope.query)}"><button type="button" data-sc-clear aria-label="清除搜索" title="清除搜索" hidden>${icon('close')}</button></div>
           <select data-pl-owner aria-label="筛选负责人"></select>
           <a class="sc-chat" target="_blank" rel="noopener noreferrer" href="${chat}" title="在飞书私聊小研，告诉它要记的事情和时间">找小研记一条 <span aria-hidden="true">↗</span></a>

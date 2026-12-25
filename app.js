@@ -789,7 +789,7 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
   const detailBlocks=projectDetailSections(p,nodes),availableSections=detailBlocks.map(block=>block.key);
   const sectionKeys=visibleDetailSections(p,availableSections),maintainer=canMaintain();
   const navigation=detailNavigationMarkup({children:childProjectRows(pid,state),maintainer,sectionKeys,planCount:nodes.length,materialCount:p.materials.length,
-    canLocate:!isClosedProject(p)&&(mobile()||projectInstances(pid).length>0),locationLabel:mobile()?'在项目列表定位':'在画板定位',placement:instance,
+    canLocate:!isClosedProject(p)&&(mobile()||projectInstances(pid).length>0),locationLabel:mobile()?'在「查找项目」中定位':'在画板定位',placement:instance,
     restoreMarkup:maintainer?detailRestoreMenu(p,availableSections):''});
   const parentHint=parentProjectHintMarkup(p.id,state);
   let html='<div class="detail-title-tools"><div class="detail-kind-row"><label class="kind-select"><select data-inline="kind" aria-label="项目类型"><option value="project"'+(p.kind!=='direction'?' selected':'')+'>项目</option><option value="direction"'+(p.kind==='direction'?' selected':'')+'>长期方向</option></select></label>'+(parentHint?'<span class="detail-child-label">子项目</span>':'')+projectCreatedAtMarkup(p.createdAt,maintainer)+researchStartMarkup(p,maintainer)+'</div>'+navigation+'</div>';
@@ -1205,7 +1205,7 @@ function updateViewControls(){
   const display=isProjectList()?'list':state.display;
   document.body.classList.toggle('list-view',display==='list');
   const board=state?.quickBoards.find(item=>item.id===state.activeBoard);
-  $('pageTitle').textContent=display==='schedule'?'项目日程':display==='delivery'?'延期记录':display==='results'?'成果与历史':display==='boards'&&board?board.name:display==='list'?'项目列表':'自由画板';
+  $('pageTitle').textContent=display==='schedule'?$('scheduleNavLabel').textContent:display==='delivery'?'延期记录':display==='results'?'成果与历史':display==='boards'&&board?board.name:display==='list'?$('listViewLabel').textContent:'自由画板';
 }
 function navigate(display,board=null,{keepFilters=false}={}){
   if(!state){

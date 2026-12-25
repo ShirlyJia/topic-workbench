@@ -55,8 +55,8 @@
     <div class="sidebar-pages">
       <nav class="sidebar-section" aria-label="页面">
         <button class="sidebar-item active" id="canvasNav" aria-current="page"><span class="nav-symbol" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="6" height="11" rx="1"/><rect x="11.5" y="3.5" width="6" height="7" rx="1"/></svg></span><span>自由画板</span><small id="totalProjects" title="项目总数">—</small></button>
-        <button class="sidebar-item" id="listView"><span class="nav-symbol" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5h11M6 10h11M6 15h11M3 5h.1M3 10h.1M3 15h.1"/></svg></span><span>项目列表</span></button>
-        <button class="sidebar-item" id="scheduleNav"><span class="nav-symbol" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="4" width="16" height="14" rx="2.5"/><path d="M6 2v4m8-4v4M2 8.5h16M6 12h2m3 0h2M6 15h2"/></svg></span><span>项目日程</span></button>
+        <button class="sidebar-item" id="listView" title="按关键词、分组或优先级查找项目"><span class="nav-symbol" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 4.5 4.5M6 7h5M6 10h3"/></svg></span><span id="listViewLabel">查找项目</span></button>
+        <button class="sidebar-item" id="scheduleNav" title="查看项目阶段、负责人和关键日期"><span class="nav-symbol" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="2.5" width="16" height="15" rx="2.5"/><path d="M6 6v4m4-4v8m4-8v6"/></svg></span><span id="scheduleNavLabel">跟踪进度</span></button>
         <button class="sidebar-item" id="resultsNav"><span class="nav-symbol" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h12v14H4zM7 7h6M7 10h6m-6 3h3"/></svg></span><span>成果与历史</span><small id="resultsCount">0</small></button>
         <button class="sidebar-item" id="deliveryNav"><span class="nav-symbol" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2"/></svg></span><span>延期记录</span><small id="deliveryCount" class="delivery-nav-count" hidden>0</small></button>
       </nav>
@@ -143,7 +143,7 @@
     <div id="selectionActions" class="selection-actions" hidden><span id="selectionCount" class="selected-count"></span><button id="groupSelection" title="将选中卡片成组（G）">成组</button><button id="duplicateSelection">复制</button><button id="referenceSelection">放到分组</button><span id="frameStyleControls" class="frame-style-controls" hidden><span class="frame-background-control">背景 <span id="selectedFrameColor"></span></span><button id="bringFrameFront">置于顶层</button><button id="sendFrameBack">置于底层</button></span><button id="clearSelection">取消</button></div>
     <div id="searchEmpty" class="empty" hidden><strong>没有匹配的项目</strong><p>试试其他议题方向、关键词，或清除筛选。</p></div>
     <div id="mobileList" class="mobile-list">
-      <div class="project-list-toolbar" role="region" aria-label="项目列表筛选与排序">
+      <div class="project-list-toolbar" role="region" aria-label="筛选和排序项目">
         <div id="listAreaFilters" class="list-area-filters" role="group" aria-label="关注区筛选" hidden></div>
         <div class="list-filter-controls"><label><span class="sr-only">分组筛选</span><select id="listGroupFilter" aria-label="分组筛选"><option value="">全部分组</option></select></label><label><span class="sr-only">优先级筛选</span><select id="listPriorityFilter" aria-label="优先级筛选"><option value="">全部优先级</option></select></label></div>
         <div class="list-sort-controls"><span>排序</span><label><span class="sr-only">项目排序方式</span><select id="listSort" aria-label="项目排序方式"><option value="canvas">画板顺序</option><option value="manual">手动顺序</option><option value="priority">优先级</option><option value="delivery">预计完成日期</option><option value="name">项目名称</option></select></label><button id="listSortDirection" type="button" aria-label="升序，点击改为降序" hidden>↑</button></div>
@@ -251,7 +251,7 @@
     "./pipeline-editor.js": "./pipeline-editor.js?v=20261225-product-priority",
     "./stage-editor.js": "./stage-editor.js?v=20261225-product-priority",
     "./schedule-model.js": "./schedule-model.js?v=20261225-stage-cards",
-    "./schedule-view.js": "./schedule-view.js?v=20261225-stage-cards",
+    "./schedule-view.js": "./schedule-view.js?v=20261225-nav-actions",
     "./workbench-views.js?v=20261102-results": "./workbench-views.js?v=20261225-simplify",
     "./persistence.js?v=20261030-comment-interactions": "./persistence.js?v=20261223-stage-rules",
     "./direction-focus.js?v=20261030-direction2": "./direction-focus.js?v=20261112-lifecycle",
@@ -264,6 +264,6 @@
 }
   </script>
   <script type="module" src="workspace-account.js?v=20261222-recovery"></script>
-  <script type="module" src="app.js?v=20261225-stage-cards"></script>
+  <script type="module" src="app.js?v=20261225-nav-actions"></script>
 </body>
 </html>

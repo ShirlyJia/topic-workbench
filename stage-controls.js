@@ -47,7 +47,7 @@ export function stageControls(root,api){
   function rename(p){
     const name=p.name;
     editor('重命名项目',field('name','项目名称',name,'text','required maxlength="180"')+
-      '<p class="sb-explain">自由画板和项目列表会同步更名。</p>',form=>{
+      '<p class="sb-explain">所有视图都会同步显示新名称。</p>',form=>{
       const project=getState().projects.find(s=>s.id===p.id);
       if(!project||project.name!==name)throw Error('项目名称已更新，请重新打开');
       const value=form.get('name').trim();
