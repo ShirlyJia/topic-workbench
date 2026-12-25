@@ -61,7 +61,14 @@ test('全图按阶段聚合，横竖版分图均能以键盘访问全部 21 个�
       if(name==='all'||name==='foundation'){
         assert.match(svg,/确认研发计划/);
         assert.match(svg,/管理员跟踪/);
-        assert.match(svg,/无结果.*转回基模/);
+      }
+      if(name==='all')assert.match(svg,/无结果.*转回基模/);
+      if(name==='foundation'){
+        assert.doesNotMatch(svg,/场景明确|转算法|超过 1 个月|无结果转回基模|算法超 1 个月/);
+        const [forward,back]=compact?['M234 217H306','M306 250H234']:['M398 118V270','M561 270V118'];
+        for(const [path,kind] of [[forward,'main'],[back,'return']]){
+          assert.match(svg,new RegExp(`d="${path}"[^>]*marker-end="url\\(#pm-${kind}\\)"`));
+        }
       }
       keys.forEach(k=>unique.add(k));
     }

@@ -73,8 +73,6 @@ const foundation={
     branch('active','watch','M79 382V459'),branch('watch','active','M208 459V382',true)
   ],
   tags:[
-    tag(351,174,'场景明确'),tag(351,198,'转算法'),
-    tag(482,182,'超过 1 个月','warn'),tag(482,207,'无结果转回基模','warn'),
     tag(694,175,'提交'),tag(882,320,'未达标','back'),tag(490,415,'更新原计划','back'),
     tag(79,420,'逾期 / 超月','inline'),tag(208,420,'结清留原阶段','inline')]
 };
@@ -135,7 +133,7 @@ const portrait={
       wire('M122 274V349H270V392'),wire('M418 274V349H270','join'),
       wire('M270 470V530H418V578','return'),wire('M530 617H537V71H382','return'),
       branch('active','watch','M60 494V578'),branch('watch','active','M185 578V494',true)],
-    tags:[tag(270,315,'算法超 1 个月无结果，转回基模','warn'),tag(313,378,'提交'),
+    tags:[tag(313,378,'提交'),
       tag(335,517,'补验或下一轮','back'),tag(449,59,'更新计划','back'),
       tag(60,536,'逾期 / 超月','inline'),tag(185,536,'结清留原阶段','inline')]
   },
