@@ -154,10 +154,10 @@ export function createScheduleMap(root,scope,redraw){
       const n=sorted.filter(r=>columnKey(r)===k).length;
       return n?['基模','算法','待定方向','立项'][i]+' '+n:'';
     }).filter(Boolean):[];
-    const subtitle=route==='all'&&!node?projectBreakdown(sorted):secondary&&sorted.length?`<div class="pm-queue-note">${[...split,'不重复计数'].join(' · ')}</div>`:'';
+    const subtitle=route==='all'&&!node?projectBreakdown(sorted):split.length?`<div class="pm-queue-note">${split.join(' · ')}</div>`:'';
     side.dataset.focus=node;
     side.innerHTML=`<div class="pl-panel-head">${panelTitle(node?label(node):route==='all'?'全部项目':activeRoute.title,sorted.length,node?`<button type="button" data-pl-reset aria-label="取消节点选择">${icon('close')}</button>`:'')}${detail?`<p>${esc(detail)}</p>`:''}${subtitle}</div>
-      <div class="pl-results">${cards(sorted)||empty}</div>`;
+      <div class="pl-results">${cards(sorted,node?label(node):'')||empty}</div>`;
     const results=side.querySelector('.pl-results');
     if(saved){
       paper.scrollTo(saved.x,saved.y);

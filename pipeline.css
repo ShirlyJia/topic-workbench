@@ -33,7 +33,7 @@
 .pl-grid{--tracks:7;--lane-gap:8px;--lane-pad:6px;display:flex;gap:var(--lane-gap);min-height:100%;align-items:stretch}
 .pl-shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(265px,100%),1fr));gap:10px;padding:2px 2px 10px;align-items:stretch}
 .pl-lane{--tone:#51657c;--paper:#f3f5f8;min-width:0;background:var(--paper);padding:0 var(--lane-pad,6px) 12px;border-radius:10px;scroll-snap-align:start}
-.pl-grid>.pl-lane{flex:0 0 calc((100% + var(--lane-gap))/var(--tracks) - var(--lane-gap))}
+.pl-grid>.pl-lane{flex:1 0 calc((100% + var(--lane-gap))/var(--tracks) - var(--lane-gap))}
 .pl-lane.pl-base{--tone:#544ba4;--paper:#f3f2fa}
 .pl-lane:is(.pl-algo,.pl-research){--tone:#215e9b;--paper:#eff5fc}
 .pl-lane.pl-verify{--tone:#955a1e;--paper:#faf5ec}
@@ -42,13 +42,17 @@
 .pl-lane.pl-frozen{--tone:#53708c;--paper:#eef3f7}
 .pl-lane.pl-ended{--tone:#487160;--paper:#f1f5f3}
 .pl-lane.is-empty{flex:0 0 125px;--paper:#f7f8fa}
-/* A single stage keeps its header and wraps cards at the same width as adjacent lanes. */
+/* Sparse boards share the available space, wrapping cards within wide lanes. */
+.pl-grid>.pl-lane:not(:only-child){
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));
+  align-content:start;column-gap:var(--lane-gap)
+}
 .pl-grid>.pl-lane:only-child:not(:has(>.pl-shelf)){
   flex-basis:100%;display:grid;grid-template-columns:repeat(var(--tracks),minmax(0,1fr));
   align-self:flex-start;column-gap:calc(var(--lane-gap) + 2 * var(--lane-pad))
 }
-.pl-grid>.pl-lane:only-child>header{grid-column:1/-1}
-.pl-grid>.pl-lane:only-child>.pl-card{margin:0 0 8px}
+.pl-grid>.pl-lane>header{grid-column:1/-1}
+.pl-grid>.pl-lane>.pl-card{margin:0 0 8px}
 .pl-grid>.pl-lane:has(>.pl-shelf){flex:1 0 100%;--paper:white;padding:0}
 .pl-lane header{position:sticky;top:0;z-index:2;background:var(--paper);border-radius:10px 10px 0 0;padding:0 5px}
 .pl-lane header button{width:100%;gap:6px;text-align:left;color:var(--tone);min-height:43px;padding:0;cursor:pointer}
@@ -64,7 +68,7 @@
 .pl-none{text-align:center;color:#667d90;font-size:13px;padding:36px 6px}
 .pl-none button{display:block;margin:8px auto;color:#1c5a90}
 .pl-card{position:relative;container:card / inline-size;isolation:isolate;display:flex;flex-direction:column;min-width:0;border:1px solid #dce4eb;box-shadow:0 1px 2px #1a354406;border-radius:8px;background:white;scroll-margin-top:4px;padding:7px 11px 8px}
-.pl-lane>.pl-card+.pl-card,.pl-results .pl-card+.pl-card{margin-top:8px}
+.pl-results .pl-card+.pl-card{margin-top:8px}
 .pl-card:is(:hover,:focus-within,.is-active-project){border-color:#a1b8cc;box-shadow:0 2px 6px #233e5612}
 .pl-card.is-active-project,.pl-card:has(.pl-open:focus-visible){outline:2px solid #417ca7;outline-offset:-1px}
 .pl-card.pl-urgent{border-color:#e9b49b}
@@ -246,11 +250,8 @@
   .pl-card .pm-task button{min-height:30px}
   .pl-map .pl-panel-head p{font-size:12px;line-height:1.5;margin-top:3px}
 }
-/* The diagram and its project list share one flat, square-edged work surface. */
-.schedule-page:has(.pl-map) .sc-tools :is(.sc-modes,.sc-search,button,select,input),
+/* Keep the shared view switch unchanged when entering the diagram. */
 .is-stages .pl-map :is(button,.pl-rank,.pl-grip,.pl-panel-title span){border-radius:0;box-shadow:none}
-.schedule-page:has(.pl-map) .sc-modes{background:#f3f5f7;border:1px solid var(--pl-line);padding:2px}
-.schedule-page:has(.pl-map) .sc-modes button[aria-pressed=true]{outline:1px solid #cbd4de}
 .pl-map-side .pl-card{border-radius:0;border-color:#dde1e6;box-shadow:none;padding:10px 14px}
 .pl-map-side .pl-card:is(:hover,:focus-within){background:#f6f9fc;box-shadow:inset 2px 0 #245a8e}
 .pl-map-side .pl-card .pl-title{color:var(--map-ink)}

@@ -87,7 +87,6 @@ body.list-view .mobile-list {gap:22px;padding-top:28px;padding-bottom:56px;}
 .comment-compose-actions {padding-top:8px;padding-bottom:10px;gap:14px;}
 .comment-entry {padding:20px 0 14px;}
 .comment-entry .inline-field {margin:8px 0 0;}
-.detail-section-additions {gap:16px;margin:26px 0;}
 .detail-actions {gap:12px;margin-top:32px;}
 
 /* Compact priorities and a quiet, directly editable comment stream. */

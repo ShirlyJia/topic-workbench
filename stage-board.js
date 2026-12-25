@@ -207,7 +207,8 @@ export function createStageBoard(root,api,scope){
       const count=result.counts[id];
       return `<button type="button" data-pl-view="${id}" aria-pressed="${id===view}">${title}<span>${id==='all'&&count!==total?count+' / '+total:count}</span></button>`;
     }).join('');
-    const columns=result.columns?.filter(c=>c.items.length||view==='active')||[];
+    // Empty lanes remain drop targets in the spare strip during a drag.
+    const columns=result.columns?.filter(c=>c.items.length)||[];
     const selected=expanded&&columns.find(c=>c.key===expanded.key&&c.items.length);
     if(expanded&&!selected){position=expanded.position;expanded=null}
     const full=selected?[selected]:columns;

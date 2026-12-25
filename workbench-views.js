@@ -95,7 +95,7 @@ export function createWorkbenchViews(api) {
     const overdue=deliveryCases(state).filter(r=>r.state.kind==='overdue'&&!r.removed).length;
     $('deliveryCount').textContent=overdue;$('deliveryCount').hidden=!overdue;
     $('deliveryReminder').hidden=!overdue||state.display!=='boards';$('deliveryReminder').textContent=overdue+' 项计划已超过预计完成日期 · 查看延期记录 →';
-    for(const [id,selected] of [['canvasNav',['canvas','list'].includes(state.display)],['scheduleNav',state.display==='schedule'],['resultsNav',state.display==='results'],['deliveryNav',state.display==='delivery']]){
+    for(const [id,selected] of [['canvasNav',state.display==='canvas'&&!document.body.classList.contains('list-view')],['listView',document.body.classList.contains('list-view')],['scheduleNav',state.display==='schedule'],['resultsNav',state.display==='results'],['deliveryNav',state.display==='delivery']]){
       $(id).classList.toggle('active',selected);selected?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current');
     }
   }
@@ -113,7 +113,12 @@ export function createWorkbenchViews(api) {
     const state=getState(),view=$('workbenchView');
     view.hidden=!['boards','results','delivery','schedule'].includes(state.display);if(view.hidden)return;
     if(state.display==='schedule'){schedule.render();return;}
-    if(state.display==='delivery'){view.innerHTML=deliveryPageMarkup(state,{filter:state.deliveryFilter,query:state.deliveryQuery});return;}
+    if(state.display==='delivery'){
+      const focused=view.querySelector('[data-delivery-filter]:focus')?.dataset.deliveryFilter;
+      view.innerHTML=deliveryPageMarkup(state,{filter:state.deliveryFilter,query:state.deliveryQuery,editable:canMaintain()});
+      if(focused)view.querySelector('[data-delivery-filter="'+focused+'"]')?.focus({preventScroll:true});
+      return;
+    }
     if(state.display==='results'){renderResults(view);return;}
     const board=boardById(state.activeBoard);
     if(!board){view.hidden=true;return;}
@@ -129,19 +134,21 @@ export function createWorkbenchViews(api) {
       : title;
     const count=(rows.length===all.length?rows.length:rows.length+' / '+all.length)+' 个项目';
     const today=todayDate();
+    const showNotes=editable||rows.some(p=>board.contexts?.[p.id]?.trim());
+    const linkLabel=frame&&frame.name===board.name?'随分组同步':frame?'关联分组 '+esc(frame.name):'';
     view.innerHTML='<section class="action-board"><header class="action-board-bar"><div class="action-board-meta">'+
-      (editable?colorControl(board.color,'data-board-color',board.id,'调整看板颜色'):'<span class="nav-color" style="background:'+esc(board.color)+'"></span>')+
+      '<span class="nav-color" style="background:'+esc(board.color)+'"></span>'+
       '<span class="action-board-count">'+count+'</span>'+
-      (frame?'<span class="action-board-link" title="随分组自动更新">关联分组 <strong>'+esc(frame.name)+'</strong></span>':'')+
+      (frame?'<span class="action-board-link" title="随分组「'+esc(frame.name)+'」自动更新">'+linkLabel+'</span>':'')+
       '</div>'+(editable?'<div class="action-board-tools"><button type="button" data-board-edit="'+id+'">设置</button><button type="button" class="primary" data-board-members="'+id+'">加入项目</button></div>':'')+'</header>'+
       (note&&editable?'<textarea class="inline-text action-board-note" data-board-note="'+id+'" aria-label="看板说明" placeholder="添加看板说明…" rows="1">'+esc(board.notes)+'</textarea>':
         note?'<p class="action-board-note">'+esc(note)+'</p>':'')+
-      (rows.length?'<div class="board-ledger" role="table" aria-label="'+title+'的项目"><div class="board-ledger-head" role="row"><div role="columnheader">项目</div><div role="columnheader">优先级</div><div role="columnheader">交付</div><div role="columnheader">本板备注</div>'+(editable?'<div role="columnheader"><span class="sr-only">操作</span></div>':'')+'</div>'+
-        rows.map(project=>boardRowMarkup(project,board,state,editable,today)).join('')+'</div>':
-        '<div class="view-empty action-board-empty"><strong>'+(!board.projectIds.length?'尚未加入项目':all.length?'没有匹配的项目':'本板项目已全部结束')+'</strong><p>'+(!board.projectIds.length?'同一项目可以加入多个行动看板。':all.length?'清除筛选后查看全部。':'结项记录可在成果与历史中查看。')+'</p>'+
-        (!board.projectIds.length&&editable?'<button type="button" data-board-members="'+id+'">＋ 选择项目</button>':'')+'</div>')+'</section>';
+      (rows.length?'<div class="board-ledger'+(showNotes?'':' no-notes')+'" role="table" aria-label="'+title+'的项目"><div class="board-ledger-head" role="row"><div role="columnheader">项目</div><div role="columnheader">优先级</div><div role="columnheader">交付</div>'+(showNotes?'<div role="columnheader">本板备注</div>':'')+(editable?'<div role="columnheader"><span class="sr-only">操作</span></div>':'')+'</div>'+
+        rows.map(project=>boardRowMarkup(project,board,state,editable,today,showNotes)).join('')+'</div>':
+        '<div class="view-empty action-board-empty"><strong>'+(!board.projectIds.length?'尚未加入项目':all.length?'没有匹配的项目':'本板项目已全部结束')+'</strong>'+
+        (board.projectIds.length?'<p>'+(all.length?'清除筛选后查看全部。':'结项记录可在成果与历史中查看。')+'</p>':'')+'</div>')+'</section>';
   }
-  function boardRowMarkup(project,board,state,editable,today){
+  function boardRowMarkup(project,board,state,editable,today,showNotes){
     const id=esc(board.id),pid=esc(project.id),name=esc(project.name),priority=displayPriority(project);
     const frozen=projectLifecycle(project)==='frozen',emphasized=board.emphasisIds.includes(project.id);
     const nodes=visibleNodes(project),owner=nodes.find(node=>node.focus&&node.owner)?.owner||nodes.find(node=>node.owner)?.owner;
@@ -159,7 +166,7 @@ export function createWorkbenchViews(api) {
       (frozen?'<span class="lifecycle-badge frozen">'+lifecycleLabels.frozen+'</span>':'')+(emphasized?'<span class="board-ledger-pin" role="img" aria-label="本板重点" title="本板重点">★</span>':'')+'</div></div>'+
       '<div class="board-ledger-priority" role="cell">'+(editable?priorityControl(project,true,'—'):priority?'<span class="priority" data-priority="'+esc(priority)+'">'+esc(priority)+'</span>':'')+'</div>'+
       '<div class="board-ledger-plan" role="cell">'+plan+'</div>'+
-      '<div class="board-ledger-context" role="cell">'+(editable?noteEditor:noteReader)+'</div>'+
+      (showNotes?'<div class="board-ledger-context" role="cell">'+(editable?noteEditor:noteReader)+'</div>':'')+
       (editable?'<div class="board-ledger-actions" role="cell"><div class="detail-menu board-row-menu"><button class="menu-trigger" type="button" aria-expanded="false" aria-label="'+name+'：更多操作" title="更多操作"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="16" cy="10" r=".9"/></svg></button>'+
         '<div class="detail-menu-content"><button type="button" class="text-action" data-focus-board-context>编辑备注</button>'+
         '<button type="button" class="text-action" data-board-star="'+id+'" data-pid="'+pid+'" aria-pressed="'+emphasized+'">'+(emphasized?'取消重点':'标为重点')+'</button>'+
@@ -167,7 +174,7 @@ export function createWorkbenchViews(api) {
   }
   function renderResults(view){
     view.innerHTML=resultsTimelineMarkup(getState(),matches,historyFilter,{editable:canMaintain()});
-    mountRichEditors(view,{onCommit:api.commitInline,onError:api.notify});
+    if(canMaintain())mountRichEditors(view,{onCommit:api.commitInline,onError:api.notify});
   }
 
   function renameBoard(id,trigger){
@@ -270,7 +277,15 @@ export function createWorkbenchViews(api) {
   }
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-board-open],[data-board-members],[data-board-edit],[data-board-rename],[data-create-board],[data-import-frames],[data-board-create-mode],[data-project-open],[data-focus-board-context],[data-board-remove],[data-board-star],[data-delete-board],[data-reopen-project],[data-history-filter]');if(!b)return;
-    if(b.hasAttribute('data-history-filter')){if(!flush())return;historyFilter=b.dataset.historyFilter;render();$('workbenchView').querySelector('[data-history-filter="'+historyFilter+'"]')?.focus({preventScroll:true});return;}
+    if(b.hasAttribute('data-history-filter')){
+      if(!flush())return;
+      const filter=b.dataset.historyFilter;
+      historyFilter=historyFilter===filter?'all':filter;
+      render();
+      $('workbenchView').scrollTop=0;
+      $('workbenchView').querySelector('[data-history-filter="'+filter+'"]')?.focus({preventScroll:true});
+      return;
+    }
     if(b.hasAttribute('data-board-open')){navigate('boards',b.dataset.boardOpen);return;}
     if(b.hasAttribute('data-project-open')){
       if(openProject(b.dataset.projectOpen)&&b.hasAttribute('data-edit-teams')){
@@ -310,7 +325,6 @@ export function createWorkbenchViews(api) {
   });
   document.addEventListener('change',e=>{
     const el=e.target;
-    if(el.matches('[data-board-color]'))update(()=>boardById(el.dataset.boardColor).color=el.value);
     if(textIdentity(el))saveText(el);
   });
   document.addEventListener('input',e=>{

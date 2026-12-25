@@ -1,6 +1,4 @@
 /* Action boards: shared project details in a compact reading list. */
-.action-board-screen .filter-controls .segment {display:none;}
-.action-board-screen .filter-controls:not(:has(:is(button,select):not([hidden]):not(.segment button))) {display:none;}
 .action-board-screen #deliveryReminder {margin:5px clamp(14px,2.1vw,34px) 2px;padding:5px 9px;}
 .workbench-view:has(.action-board) {padding:12px clamp(14px,2.1vw,34px) 40px;}
 #pageTitle .board-title {display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;margin:0;padding:2px 3px;color:inherit;}
@@ -12,8 +10,7 @@
 .action-board-meta {flex:1;color:#635f57;font-size:12px;}
 .action-board-meta>.nav-color {width:9px;height:9px;}
 .action-board-count {flex:none;font-weight:600;font-variant-numeric:tabular-nums;}
-.action-board-link {border-left:1px solid #e9e7e3;padding-left:10px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#76716a;}
-.action-board-link strong {color:#59554e;font-weight:500;}
+.action-board-link {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#76716a;}
 .action-board-tools {gap:6px;}
 .action-board-tools button {border-radius:5px;font-size:12px;padding:4px 10px;min-height:30px;white-space:nowrap;}
 .action-board-tools button:not(.primary):hover {background:#f3f2ef;}
@@ -30,6 +27,7 @@
 .board-reader .board-ledger {
   --ledger-columns:minmax(0,1.75fr) 64px minmax(138px,192px) minmax(120px,1fr);
 }
+.board-ledger.no-notes {--ledger-columns:minmax(0,1fr) 64px minmax(138px,192px);}
 .board-ledger-head,.board-ledger-row {
   display:grid;
   grid-template-columns:var(--ledger-columns);

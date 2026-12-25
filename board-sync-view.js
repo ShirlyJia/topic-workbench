@@ -34,6 +34,7 @@ export function mountBoardSyncStatus(button) {
   panel.setAttribute('aria-labelledby','boardSyncTitle');
   panel.innerHTML=`<h2 id="boardSyncTitle">正在载入</h2>
     <p data-sync-description>正在读取线上画板。</p>
+    <span id="workspaceSyncTime" class="workspace-sync-time" hidden>最近同步 <time></time>（北京时间）</span>
     <p class="sync-blocked-reason" data-sync-reason hidden></p>
     <div data-sync-actions class="sync-status-actions" hidden>
       <button type="button" data-sync-resume hidden>用线上版继续</button>

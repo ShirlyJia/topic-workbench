@@ -35,35 +35,41 @@ function monthMarkup(rows,month,period,today){
   </section>`;
 }
 
-function rowMarkup(row,today) {
+function rowMarkup(row,today,undated) {
   const priority=pipelinePriority(row);
   const rank=priority?`<span class="pl-rank ${priorityKey(priority)}" title="${priorityHint(priority)}">${priority}</span>`:'';
   const owner=row.stageOwner||row.owner;
   const items=row.events.map(item=>{
     const tag=item.current?'节点':item.label;
     const title=item.current?'':item.title;
-    const name=item.kind==='start'||item.owner!==owner?item.owner:'';
+    const name=item.owner!==owner?item.owner:'';
     const dot=item.kind==='start'?'sc-start':item.kind==='plan'?'sc-estimate':'';
     return `<span class="sc-item${item.late?' late':''}"><b class="${dot}"></b>
       <time datetime="${item.date}">${item.date===today?'今天':short(item.date,today)}</time>
       <span>${tag}${title?' · '+esc(title):''}${name?' · '+esc(name):''}</span></span>`;
   }).join('');
-  return `<button type="button" class="sc-row" data-project-open="${esc(row.id)}" data-project-highlight="${esc(row.id)}">
+  const stage=(row.stage||'').split(' · ');
+  const label=stage.length===2&&stage[0]===stage[1]?stage[0]:row.stage;
+  return `<button type="button" class="sc-row${undated?' sc-undated':''}" data-project-open="${esc(row.id)}" data-project-highlight="${esc(row.id)}">
     <span class="sc-project">${rank}${esc(row.name)}</span>
-    <span class="sc-stage"><strong>${esc(row.stage)}</strong>${owner?`<small title="${row.stageOwner?'节点负责人':'项目负责人'}">${esc(owner)}</small>`:''}</span>
-    <span class="sc-items">${items||'<span class="sc-placeholder">未排期</span>'}</span>
+    <span class="sc-stage"><strong>${esc(label)}</strong>${owner?`<small title="${row.stageOwner?'节点负责人':'项目负责人'}">${esc(owner)}</small>`:''}</span>
+    ${undated?'':`<span class="sc-items">${items||'<span class="sc-placeholder">未排期</span>'}</span>`}
   </button>`;
 }
-function listMarkup(rows,period,today){
+function listMarkup(rows,period,today,filtered){
   const visible=selectPeriod(rows,period,today);
   const label=period.length===10?md(period)+' · 周'+weekdays[new Date(period+'T00:00:00Z').getUTCDay()]:period.length===7?monthLabel(period):'';
   const tabs=[['all','全部日程'],['week','近 7 天'],['undated','未排期']];
   const filters=tabs.map(([key,name])=>`<button type="button" data-sc="${key}" aria-pressed="${period===key}">${name}<small>${selectPeriod(rows,key,today).length}</small></button>`).join('');
-  return `<div class="sc-tabs">${filters}</div>
-    ${label?`<div class="sc-context">${label} · ${visible.length} 个项目 <button type="button" data-sc="clear">清除日期 ×</button></div>`:''}
-    ${visible.length?`<div class="sc-head" aria-hidden="true"><span>项目</span><span>节点或阶段 / 负责人</span><span>日程</span></div>
-    ${visible.map(row=>rowMarkup(row,today)).join('')}`:
-    `<div class="sc-empty">${!rows.length?'没有匹配的项目':label?label+' 没有安排':period==='week'?'近 7 天没有安排':'所有项目都已排期'}<button type="button" data-sc="reset">查看全部项目</button></div>`}`;
+  const undated=period==='undated';
+  const selected=label?`<button type="button" class="sc-context" data-sc="clear" title="清除日期" aria-label="${label}，${visible.length} 个项目，清除日期">${label}<small>${visible.length} 项</small>${icon('close',14)}</button>`:'';
+  const header=`<div class="sc-tabs">${filters}${selected}</div>`;
+  if(!visible.length){
+    const message=!rows.length?(filtered?'没有匹配的项目':'暂无日程'):label?'没有安排':period==='week'?'近 7 天没有安排':'所有项目都已排期';
+    return header+`<div class="sc-empty">${message}${filtered?'<button type="button" data-sc="reset">清除筛选</button>':''}</div>`;
+  }
+  return header+`<div class="sc-head${undated?' sc-undated':''}" aria-hidden="true"><span>项目</span><span>当前进度 / 负责人</span>${undated?'':'<span>日程</span>'}</div>
+    ${visible.map(row=>rowMarkup(row,today,undated)).join('')}`;
 }
 
 // One search and one owner selection across the board, diagram and calendar.
@@ -87,12 +93,12 @@ export function createScheduleView(root,api){
   function paint(){
     const common=searchProjects(projects,scope,calendar);
     const clear=root.querySelector('[data-sc-clear]');
-    clear.hidden=!hasFilter(scope);
+    clear.hidden=!scope.query;
     if(mode==='calendar'){
       const ids=new Set(common.map(row=>row.p.id));
       const rows=calendar.filter(r=>ids.has(r.id));
       root.querySelector('.sc-dates').innerHTML=monthMarkup(rows,month,period,lastDay);
-      root.querySelector('.sc-list').innerHTML=listMarkup(rows,period,lastDay);
+      root.querySelector('.sc-list').innerHTML=listMarkup(rows,period,lastDay,hasFilter(scope));
     }else board.paint(common,lastDay,mode,projects.length);
     afterRender?.();
     if(returnTo&&!getState().detail){
@@ -112,7 +118,7 @@ export function createScheduleView(root,api){
       root.innerHTML=`<section class="schedule-page ${mode!=='calendar'?'is-stages':''}" aria-label="项目日程">
         <div class="sc-tools">
           <div class="sc-modes" role="group" aria-label="日程视图">${[['board','项目看板'],['map','流程图'],['calendar','日历']].map(([id,label])=>`<button type="button" data-mode="${id}" aria-pressed="${id===mode}">${icon(id)}${label}</button>`).join('')}</div>
-          <div class="sc-search"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg><input type="search" aria-label="搜索项目、节点或负责人" placeholder="搜索项目、节点、负责人" value="${esc(scope.query)}"><button type="button" data-sc-clear aria-label="清除搜索和负责人筛选" title="清除全部筛选" hidden>${icon('close')}</button></div>
+          <div class="sc-search"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg><input type="search" aria-label="搜索项目、节点或负责人" placeholder="搜索项目、节点、负责人" value="${esc(scope.query)}"><button type="button" data-sc-clear aria-label="清除搜索" title="清除搜索" hidden>${icon('close')}</button></div>
           <select data-pl-owner aria-label="筛选负责人"></select>
           <a class="sc-chat" target="_blank" rel="noopener noreferrer" href="${chat}" title="在飞书私聊小研，告诉它要记的事情和时间">找小研记一条 <span aria-hidden="true">↗</span></a>
           ${edit?`<button type="button" data-pl-new>${icon('add',16)}新建卡片</button>`: ''}
@@ -145,7 +151,7 @@ export function createScheduleView(root,api){
     paint();
   }
   root.addEventListener('input',e=>{
-    if(active()&&e.target.matches('.sc-search input'))filter(e.target.value,scope.owner);
+    if(active()&&e.target.matches('.sc-search input'))filter(e.target.value,scope.owner,!!e.target.value.trim());
   });
   root.addEventListener('change',e=>{
     if(active()&&e.target.matches('[data-pl-owner]'))filter(scope.query,e.target.value,false);
@@ -179,8 +185,10 @@ export function createScheduleView(root,api){
         (card.querySelector('.pl-more')||card).focus({preventScroll:true});
       });
     });
-    if(event.target.closest('[data-sc-clear],[data-pl-clear]')){
-      filter('','');
+    const clearSearch=event.target.closest('[data-sc-clear]');
+    if(clearSearch||event.target.closest('[data-pl-clear]')){
+      if(clearSearch)filter('',scope.owner,false);
+      else filter('','');
       root.querySelector('.sc-search input').focus({preventScroll:true});
       return;
     }
@@ -194,7 +202,11 @@ export function createScheduleView(root,api){
     else if(key==='month')period=month;
     else if(key==='reset'||key==='clear'||period===key){
       period='all';
-      if(key==='reset')return filter('','');
+      if(key==='reset'){
+        filter('','');
+        root.querySelector('[data-sc="all"]')?.focus({preventScroll:true});
+        return;
+      }
     }else{
       period=key;
       if(key.length===10)month=key.slice(0,7);

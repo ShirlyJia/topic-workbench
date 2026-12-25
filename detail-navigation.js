@@ -19,8 +19,7 @@ export function detailNavigationMarkup({children,maintainer,sectionKeys,planCoun
   }).join('');
   const childMenu=count||maintainer?menu('detailChildrenMenu',count?'小项目（'+count+'）':'添加小项目',
     tree+'<span>小项目</span>'+(count?'<small>'+count+'</small>'+chevron:'<span aria-hidden="true">＋</span>'),
-    '<div class="detail-nav-label">'+(count?'关联项目 · '+count:'关联项目')+'</div>'+
-    (count?'<div class="detail-nav-projects">'+childRows+'</div>':'<p class="detail-nav-empty">还没有小项目</p>')+
+    (count?'<div class="detail-nav-projects">'+childRows+'</div>':'')+
     (count&&sectionKeys.includes('children')?'<div class="detail-nav-group">'+jump('查看关联说明','children','<small aria-hidden="true">↓</small>')+'</div>':'')+
     (maintainer?'<div class="detail-nav-group">'+action('新建小项目','child-create')+action('关联已有项目','relation-add-main')+'</div>':'')):'';
   const countEnd=n=>'<small>'+n+' 项 ↓</small>';

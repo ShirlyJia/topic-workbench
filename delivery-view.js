@@ -124,27 +124,34 @@ function timeline(events) {
     (event.reason?'<p class="delivery-event-reason">'+esc(event.reason)+'</p>':'')+
     '<div class="delivery-event-author">'+esc(event.actor||'未署名')+(event.owner?' · 当时跟进人 '+esc(event.owner):'')+'</div></li>').join('')+'</ol>';
 }
-function caseMarkup(row,today) {
+function caseMarkup(row,today,editable) {
   const state=row.state,projectExists=!!row.project,nodeExists=!!row.node;
   const events=row.events||[],changes=events.filter(event=>event.kind==='rescheduled').length;
-  const reasonEvent=events.find(event=>event.reason&&event.kind!=='overdue')||events.find(event=>event.reason),latestReason=reasonEvent?.reason;
+  const latestReason=events.find(event=>event.reason&&event.kind!=='overdue')?.reason;
   const title=projectExists?'<button type="button" data-delivery-open="'+esc(row.projectId)+'" data-node-id="'+esc(row.nodeId)+'">'+esc(row.projectName)+'</button>':'<strong>'+esc(row.projectName)+'</strong>';
   const status=row.removed?'已移除':label(state,today,row.node);
   const currentDateLabel=row.removed?'最后记录日期':row.node&&!row.node.dateConfirmed?'预计完成日期 · 未确认':'预计完成日期';
   return '<article class="delivery-case delivery-tone-'+tone(state,today)+'" data-delivery-case="'+esc(row.key)+'" data-project-highlight="'+esc(row.projectId)+'">'+
     '<header><div class="delivery-case-title">'+title+'<p>'+esc(row.nodeTitle||'未命名计划')+(row.owner?' · '+esc(row.owner):'')+'</p></div><span class="delivery-state">'+esc(status)+'</span></header>'+
-    '<div class="delivery-case-dates">'+(state.baselineDate?'<div><span>首次预计完成日期</span>'+dateHTML(state.baselineDate)+'</div>':'')+(state.date?'<div><span>'+currentDateLabel+'</span>'+dateHTML(state.date)+'</div>':'')+(state.completedAt?'<div><span>实际交付</span>'+dateHTML(state.completedAt)+'</div>':'')+'</div>'+
+    '<div class="delivery-case-dates">'+(state.baselineDate&&state.baselineDate!==state.date?'<div><span>首次预计完成日期</span>'+dateHTML(state.baselineDate)+'</div>':'')+(state.date?'<div><span>'+currentDateLabel+'</span>'+dateHTML(state.date)+'</div>':'')+(state.completedAt?'<div><span>实际交付</span>'+dateHTML(state.completedAt)+'</div>':'')+'</div>'+
     (latestReason?'<div class="delivery-latest-reason"><span>最近说明</span><p>'+esc(latestReason)+'</p></div>':'')+
-    '<footer><details class="delivery-case-history"><summary>查看 '+events.length+' 条记录'+(changes?' · 延期 '+changes+' 次':'')+'</summary>'+timeline(events)+'</details>'+
-    (projectExists&&nodeExists?'<div class="delivery-case-actions">'+action(row.nodeId,row.projectId,'edit','调整预计完成日期')+(state.kind==='overdue'||state.kind==='due'||state.kind==='scheduled'?action(row.nodeId,row.projectId,'complete','标记已交付'):'')+'</div>':'')+'</footer></article>';
+    '<footer>'+(events.length?'<details class="delivery-case-history"><summary>'+events.length+' 条记录'+(changes?' · 延期 '+changes+' 次':'')+'</summary>'+timeline(events)+'</details>':'')+
+    (editable&&projectExists&&nodeExists?'<div class="delivery-case-actions">'+action(row.nodeId,row.projectId,'edit','调整预计完成日期')+(state.kind==='overdue'||state.kind==='due'||state.kind==='scheduled'?action(row.nodeId,row.projectId,'complete','标记已交付'):'')+'</div>':'')+'</footer></article>';
 }
 
 /** Only exception cases are exposed here; ordinary project schedules remain in their own cards. */
-export function deliveryPageMarkup(data,{filter='active',query='',today=todayDate()}={}) {
-  const cases=deliveryCases(data,{today}),active=cases.filter(row=>row.state.kind==='overdue'&&!row.removed);
-  const q=query.trim().toLocaleLowerCase(),rows=(filter==='active'?active:cases).filter(row=>!q||[row.projectName,row.nodeTitle,row.owner,...row.events.map(event=>event.reason||'')].join(' ').toLocaleLowerCase().includes(q));
-  const totalChanges=cases.reduce((total,row)=>total+row.events.filter(event=>event.kind==='rescheduled').length,0);
-  return '<div class="delivery-page"><header class="delivery-page-head"><div class="delivery-summary"><span'+(active.length?' class="has-delays"':'')+'><strong>'+active.length+'</strong> 项正在延期</span><span><strong>'+totalChanges+'</strong> 次延期调整</span></div></header>'+
-    '<div class="delivery-page-controls"><div role="tablist" aria-label="延期记录范围"><button type="button" role="tab" data-delivery-filter="active" aria-selected="'+(filter==='active')+'">当前延期 <span>'+active.length+'</span></button><button type="button" role="tab" data-delivery-filter="history" aria-selected="'+(filter==='history')+'">历史记录 <span>'+cases.length+'</span></button></div><label class="delivery-search"><span class="sr-only">搜索延期记录</span><input type="search" data-delivery-search placeholder="搜索项目、计划或理由" aria-label="搜索延期记录" value="'+esc(query)+'"></label></div>'+
-    '<div class="delivery-case-list">'+(rows.length?rows.map(row=>caseMarkup(row,today)).join(''):'<div class="delivery-empty"><strong>'+(q?'没有匹配的记录':filter==='active'?'当前没有延期项目':'暂无延期历史')+'</strong><p>'+(q?'换一个关键词试试。':filter==='active'?'从预计完成日期后的首个工作日起，未交付的计划会显示在这里。':'发生延期或调整后，日期与原因会留存在这里。')+'</p></div>')+'</div></div>';
+export function deliveryPageMarkup(data,{filter='active',query='',today=todayDate(),editable=false}={}) {
+  const cases=deliveryCases(data,{today});
+  if(!cases.length&&!query)return '<div class="delivery-empty"><strong>暂无延期记录</strong></div>';
+  const q=query.trim().toLocaleLowerCase();
+  const history=cases.filter(row=>!q||[row.projectName,row.nodeTitle,row.owner,...row.events.map(event=>event.reason||'')].join(' ').toLocaleLowerCase().includes(q));
+  const active=history.filter(row=>row.state.kind==='overdue'&&!row.removed);
+  const rows=filter==='active'?active:history;
+  const totalChanges=history.reduce((total,row)=>total+row.events.filter(event=>event.kind==='rescheduled').length,0);
+  const filters=[['active','当前延期',active.length],['history','全部记录',history.length]];
+  const controls=filters.map(([key,name,count])=>'<button type="button" data-delivery-filter="'+key+'" aria-pressed="'+(filter===key)+'">'+name+' <span>'+count+'</span></button>').join('');
+  return '<div class="delivery-page"><div class="delivery-page-controls"><div role="group" aria-label="延期记录范围">'+controls+'</div>'+
+    (filter==='history'&&totalChanges?'<span class="delivery-summary">延期调整 '+totalChanges+' 次</span>':'')+
+    '<label class="delivery-search"><input type="search" data-delivery-search placeholder="搜索项目、计划或理由" aria-label="搜索延期记录" value="'+esc(query)+'"></label></div>'+
+    '<div class="delivery-case-list">'+(rows.length?rows.map(row=>caseMarkup(row,today,editable)).join(''):'<div class="delivery-empty"><strong>'+(q?'没有匹配的记录':'当前没有延期项目')+'</strong></div>')+'</div></div>';
 }

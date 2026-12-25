@@ -18,7 +18,6 @@
 #detail .detail-nav-row .detail-nav-status{padding:1px 4px;border-radius:4px;background:#f0efeb}
 #detail .detail-nav-status.completed{color:#536b5a;background:#ebf1eb}
 #detail .detail-nav-status.frozen{color:#496b7d;background:#e4f0f6}
-#detail .detail-nav-empty{margin:0;padding:6px 8px;color:#77746b;font-size:12px}
 #detail .detail-nav-danger .detail-nav-row{color:#995849}
 #detail .detail-nav-danger .detail-nav-row:hover{background:#fbf0eb}
 #detail .detail-top #detailBack{display:flex;align-items:center;gap:5px;min-width:0;width:auto;height:auto;max-width:58%;padding:4px 6px;font-size:11px;color:#5f6259;line-height:1.5}

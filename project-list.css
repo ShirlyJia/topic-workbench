@@ -16,8 +16,7 @@ body.list-view #mobileList{display:block;padding:0 24px 48px;background:#fff;con
 .list-sort-controls>span{font-size:11px;color:#8e8b82}
 #listSortDirection{width:28px;min-height:30px;border:1px solid #e9e8e3;border-radius:4px;color:#73726b;background:#fafaf8}
 #listProjectCount{font-size:11px;color:#77776e;line-height:1.6;white-space:nowrap;font-variant-numeric:tabular-nums}
-body.list-view .topic-direction-bar{flex:1 1 0;border-bottom:0}
-body.list-view .filterbar :is(#toggleTags,#tagPanel,#logic,.segment,.filter-controls:has(#clear[hidden])){display:none}
+body.list-view .filterbar :is(#toggleTags,#tagPanel,#logic,.filter-controls:has(#clear[hidden])){display:none}
 .mobile-list .direction-card-label{display:inline-flex;align-items:center;gap:5px}
 .mobile-list .direction-card-label svg{width:12px;height:12px}
 .project-list-area{display:flex;flex-direction:column;gap:10px;--list-area-ink:#827e70;margin-bottom:22px}
@@ -76,9 +75,10 @@ body.list-view .filterbar :is(#toggleTags,#tagPanel,#logic,.segment,.filter-cont
 @container(max-width:330px){
   .list-area-filters{gap:2px}
   .list-area-filters button{padding-inline:2px}
-  .list-filter-controls{flex-basis:100%}
-  .list-sort-controls{margin-left:0}
-  .list-sort-controls>span{position:static;width:auto;height:auto;clip-path:none}
+  .list-filter-controls,.list-sort-controls{gap:3px}
+  .project-list-toolbar select{font-size:11px;padding-inline:2px}
+  #listSort{width:76px}
+  .list-area-filters[hidden]~#listProjectCount{flex-basis:100%}
 }
 @media(max-width:760px){
   body.list-view #mobileList{padding:0 14px 36px}
