@@ -10,7 +10,7 @@ import {priorityLabel,priorityHint} from './project-priorities.js';
 import {icon} from './schedule-icons.js';
 import {createScheduleMap} from './schedule-map.js';
 import {scheduleFields,openScheduleField} from './schedule-fields.js';
-import {shelves,shelf,boardRows,nodeName,hasFilter,dropColumns} from './schedule-scope.js';
+import {shelves,shelf,boardRows,hasFilter,dropColumns} from './schedule-scope.js';
 
 const time=(date,today)=>!date?'':date.slice(0,4)===today.slice(0,4)?date.slice(5).replace('-','/') :date.slice(2).replaceAll('-','/');
 const nameOf=r=>r.p.name||'未命名项目';
@@ -106,13 +106,14 @@ export function actionsFor(row){
   return actions;
 }
 
-function column({id,title,key,items},cards,dropOnly=false){
+function column({id,title,key,items},cards,expanded=false){
   const dest=id==='research'?'continue':id;
+  const content=cards(items,title);
   return `<section data-pl-drop="${dest}" class="pl-lane pl-${id}${['base','algo'].includes(id)?' pl-branch':''}${items.length?'':' is-empty'}" aria-label="${title}">
-    <header><button type="button" ${dropOnly?'tabindex="-1"':`data-pl-focus="${key}" title="只看${title}"`}>
-      ${icon(id,17)}<strong>${title}</strong><span>${items.length}</span>
+    <header><button type="button" ${!items.length?'disabled':`data-pl-focus="${key}" aria-pressed="${expanded}" title="${expanded?'返回多列看板':'只看'+title}"`}>
+      ${icon(expanded?'prev':id,17)}<strong>${title}</strong><span>${items.length}</span>
     </button></header>
-    ${cards(items,title)}
+    ${expanded?`<div class="pl-shelf">${content}</div>`:content}
   </section>`;
 }
 
@@ -157,40 +158,37 @@ export function createStageBoard(root,api,scope){
   const scroll=()=>root.querySelector('.pl-scroll');
   const positionOf=el=>[el.scrollLeft,el.scrollTop];
   let syncPager=()=>{};
-  let mode='board',rows=[],position=[0,0],restore=null,previous=null,reset=false;
+  let mode='board',rows=[],position=[0,0],restore=null,expanded=null,reset=false;
   const leave=()=>{
     closeMenu();
     observer?.disconnect();
     if(mode==='map')diagram.leave();
+    else if(expanded){position=expanded.position;expanded=null}
     else if(scroll())position=positionOf(scroll());
   };
   function scrollToStart(){
-    restore=null;position=[0,0];reset=true;
+    expanded=null;restore=null;position=[0,0];reset=true;
     root.querySelector('.pl-results')?.scrollTo(0,0);
   }
   function resetFilters(){
-    scope.view='all';previous=null;
+    scope.view='all';
     scrollToStart();
     diagram.reset();
   }
-  function changeFocus(key){
-    const old=scope.node;
-    if(!old&&key)previous=scroll()?positionOf(scroll()):position;
-    diagram.select(key);
-    position=key?[0,0]:previous||[0,0];
+  function toggleColumn(key){
+    if(expanded){position=expanded.position;expanded=null}
+    else{expanded={key,position:positionOf(scroll())};position=[0,0]}
     restore=null;reset=true;
     api.redraw();
-    if(mode==='board'){
-      const trigger=key?'[data-pl-reset]':'[data-pl-focus="'+CSS.escape(old)+'"]';
-      root.querySelector(trigger)?.focus({preventScroll:true});
-    }
+    root.querySelector('[data-pl-focus="'+CSS.escape(key)+'"]')?.focus({preventScroll:true});
   }
   function paint(common,today,nextMode,total){
     cancelDrag();
     const body=root.querySelector('.sb-body');
     if(!body)return;
     rows=common;mode=nextMode;
-    const edit=api.canMaintain(),{node,view}=scope;
+    const edit=api.canMaintain(),{view,query,owner}=scope;
+    const node=mode==='map'?scope.node:'';
     const menu=edit?'<div id="pl-actions" class="sb-popup pl-menu" popover="auto"></div>':'';
     const state=api.getState();
     const cards=(items,name='')=>items.map(r=>card(r,today,edit,node,name,state)).join('');
@@ -203,19 +201,22 @@ export function createStageBoard(root,api,scope){
     if(old&&!reset)position=positionOf(old);
     if(restore&&!api.getState().detail){position=restore;restore=null}
     reset=false;
-    const result=boardRows(common,scope);
+    // A diagram selection belongs to its side panel, never to the board.
+    const result=boardRows(common,{view,query,owner});
     const tabs=shelves.map(([id,title])=>{
       const count=result.counts[id];
-      return `<button type="button" data-pl-view="${id}" aria-pressed="${!node&&id===view}">${title}<span>${id==='all'&&count!==total?count+' / '+total:count}</span></button>`;
+      return `<button type="button" data-pl-view="${id}" aria-pressed="${id===view}">${title}<span>${id==='all'&&count!==total?count+' / '+total:count}</span></button>`;
     }).join('');
-    const crumb=node?`<button type="button" class="pl-crumb" data-pl-reset aria-label="取消阶段筛选">${esc(nodeName(node))} · ${result.rows.length} ${icon('close')}</button>`:'';
-    const full=result.columns?.filter(c=>c.items.length||view==='active')||[];
+    const columns=result.columns?.filter(c=>c.items.length||view==='active')||[];
+    const selected=expanded&&columns.find(c=>c.key===expanded.key&&c.items.length);
+    if(expanded&&!selected){position=expanded.position;expanded=null}
+    const full=selected?[selected]:columns;
     const missing=edit&&result.rows.length?dropColumns.filter(c=>!full.some(v=>v.id===c.id)):[];
     // During a drag the unused search toolbar can hold destinations with no visible lane.
-    const spare=missing.length?`<div class="pl-spare" aria-hidden="true">${missing.map(c=>column(c,cards,true)).join('')}</div>`:'';
-    const content=full.length?`<div class="pl-grid">${full.map(c=>column(c,cards)).join('')}</div>`:
+    const spare=missing.length?`<div class="pl-spare" aria-hidden="true">${missing.map(c=>column(c,cards)).join('')}</div>`:'';
+    const content=full.length?`<div class="pl-grid">${full.map(c=>column(c,cards,!!selected)).join('')}</div>`:
       result.rows.length?`<div class="pl-shelf">${cards(result.rows)}</div>`:noMatch;
-    body.innerHTML=`${spare}<div class="pl-nav"><div class="pl-views" role="group" aria-label="项目范围">${tabs}</div>${crumb}
+    body.innerHTML=`${spare}<div class="pl-nav"><div class="pl-views" role="group" aria-label="项目范围">${tabs}</div>
       ${result.columns?`<div class="pl-pager" hidden><button type="button" data-shift-lane="-1" aria-label="向左浏览阶段">${icon('prev')}</button><button type="button" data-shift-lane="1" aria-label="向右浏览阶段">${icon('next')}</button></div>`:''}</div>
       <div class="sb-scroll pl-scroll">${content}</div>${menu}`;
     const pane=scroll();
@@ -243,8 +244,9 @@ export function createStageBoard(root,api,scope){
       requestMove(pid,{zone:priorityKey(priority),inline:true});
   });
   root.addEventListener('keydown',e=>{
-    if(e.key==='Escape'&&scope.node&&!e.target.closest('input,select,.pl-menu')&&!root.querySelector('.pl-menu:popover-open')){
-      e.preventDefault();changeFocus('');return;
+    if(e.key==='Escape'&&e.target.closest('.is-stages')&&!e.target.closest('input,select,.pl-menu')&&!root.querySelector('.pl-menu:popover-open')){
+      if(mode==='board'&&expanded){e.preventDefault();toggleColumn(expanded.key);return}
+      if(mode==='map'&&scope.node){e.preventDefault();diagram.select('');api.redraw();return}
     }
     const target=e.target.closest('[data-pl-node],[data-pl-jump]');
     if(target&&['Enter',' '].includes(e.key)){e.preventDefault();target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}
@@ -264,17 +266,17 @@ export function createStageBoard(root,api,scope){
       return;
     }
     if(diagram.handle(d))return;
-    if(d.plNode||d.plFocus){
-      const key=d.focusKey||d.plNode||d.plFocus;
-      return changeFocus(scope.node===key?'':key);
+    if(d.plFocus)return toggleColumn(d.plFocus);
+    if(d.plNode||'plReset' in d){
+      const key=d.focusKey||d.plNode||'';
+      diagram.select(scope.node===key?'':key);
+      api.redraw();return;
     }
     if(d.plView){
-      diagram.select('');scope.view=d.plView;restore=previous=null;
-      position=[0,0];reset=true;api.redraw();
+      scope.view=d.plView;scrollToStart();api.redraw();
       root.querySelector('[data-pl-view][aria-pressed=true]')?.focus({preventScroll:true});
       return;
     }
-    if('plReset' in d)return changeFocus('');
     if(d.shiftLane){
       const pane=scroll();
       const width=pane.querySelector('.pl-lane')?.offsetWidth||pane.clientWidth;
@@ -306,9 +308,8 @@ export function createStageBoard(root,api,scope){
           diagram.follow(next,intent.zone);
           api.redraw();
         }else if(!moved&&!hasFilter(scope)){
-          diagram.select('');
           if(scope.view!=='all')scope.view=shelf(next);
-          reset=true;position=[0,0];api.redraw();
+          scrollToStart();api.redraw();
         }
         moved=root.querySelector(selector);
       }

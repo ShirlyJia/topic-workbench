@@ -1,4 +1,5 @@
 import {createScheduleMap,diagramKey,inRoute} from '../schedule-map.js';
+import {createStageBoard} from '../stage-board.js';
 import {mapRoutes,queueKeys} from '../pipeline-map.js';
 import {inScope} from '../schedule-scope.js';
 import test from 'node:test';
@@ -40,6 +41,27 @@ test('分图跳转沿用同名节点和搜索条件，常规切页清除节点�
   assert.deepEqual(filters,{...scope,query:'验证',owner:'甲',node:'continue'});
   map.handle({plRoute:'all'});
   assert.equal(filters.node,'');
+});
+
+test('流程图选中算法交付后，看板仍按原范围显示，不附加阶段筛选',t=>{
+  const events={addEventListener(){}};
+  for(const [key,value] of Object.entries({window:events,document:events,cancelAnimationFrame(){}})){
+    const old=globalThis[key];
+    globalThis[key]=value;
+    t.after(()=>{if(old===undefined)delete globalThis[key];else globalThis[key]=old});
+  }
+  const body={querySelector:()=>null},pane={...events,scrollTo(){}};
+  const root={...events,querySelector:s=>s==='.sb-body'?body:s==='.pl-scroll'?pane:null};
+  const filters={...scope,node:'package'},rows=fixture();
+  const board=createStageBoard(root,{canMaintain:()=>false,getState:()=>({scheduleStages:stages})},filters);
+  for(const [view,count] of [['all',10],['active',7],['frozen',1]]){
+    filters.view=view;
+    board.paint(rows,day,'board',rows.length);
+    assert.match(body.innerHTML,new RegExp(`data-pl-view="${view}" aria-pressed="true"`));
+    assert.doesNotMatch(body.innerHTML,/pl-crumb|data-pl-reset/);
+    assert.equal((body.innerHTML.match(/data-stage-card=/g)||[]).length,count);
+    assert.equal(filters.node,'package');
+  }
 });
 
 test('默认全部和四个分组都按项目计数，跨列不产生第二份记录',()=>{

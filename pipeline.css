@@ -24,7 +24,6 @@
 .pl-views span,.pl-panel-title span{font-size:12px;font-weight:520;border-radius:6px;background:#eef2f5;color:#486176;padding:0 6px;line-height:19px}
 .pl-views button[aria-pressed=true]{font-weight:620;color:#153f65;border-color:#1a598f}
 .pl-views button[aria-pressed=true] span{background:#204e77;color:white}
-.pl-nav .pl-crumb{padding:3px 7px;margin:0 0 6px;border-radius:6px;background:#e9f2fa;color:#174d7d;font-size:12px}
 .pl-pager{margin:0 0 6px auto;gap:4px}
 .pl-pager button{padding:5px;border:1px solid #dfe6ec;border-radius:6px}
 .pl-pager button:hover:enabled{background:#edf3f8}
@@ -41,9 +40,11 @@
 .pl-lane.pl-frozen{--tone:#53708c;--paper:#eef3f7}
 .pl-lane.pl-ended{--tone:#487160;--paper:#f1f5f3}
 .pl-lane.is-empty{flex:0 0 125px;--paper:#f7f8fa}
+.pl-grid>.pl-lane:has(>.pl-shelf){flex:1 0 100%;--paper:white;padding:0}
 .pl-lane header{position:sticky;top:0;z-index:2;background:var(--paper);border-radius:10px 10px 0 0;padding:0 5px}
 .pl-lane header button{width:100%;gap:6px;text-align:left;color:var(--tone);min-height:43px;padding:0;cursor:pointer}
-.pl-lane header button:hover strong{text-decoration:underline;text-underline-offset:4px}
+.pl-lane header button:enabled:hover strong{text-decoration:underline;text-underline-offset:4px}
+.pl-lane header button:disabled{pointer-events:none;opacity:1}
 .pl-lane header strong{font-size:14px;font-weight:620;white-space:nowrap}
 .pl-lane header span{font-size:12px;font-weight:600;margin-left:auto;padding:0 6px;line-height:19px;background:color-mix(in srgb,var(--tone) 8%,white);border-radius:6px}
 .pl-lane header svg{flex:none}
@@ -54,7 +55,7 @@
 .pl-none{text-align:center;color:#667d90;font-size:13px;padding:36px 6px}
 .pl-none button{display:block;margin:8px auto;color:#1c5a90}
 .pl-card{position:relative;container:card / inline-size;isolation:isolate;display:flex;flex-direction:column;min-width:0;border:1px solid #dce4eb;box-shadow:0 1px 2px #1a354406;border-radius:8px;background:white;scroll-margin-top:4px;padding:7px 11px 8px}
-.pl-lane .pl-card+.pl-card,.pl-results .pl-card+.pl-card{margin-top:8px}
+.pl-lane>.pl-card+.pl-card,.pl-results .pl-card+.pl-card{margin-top:8px}
 .pl-card:is(:hover,:focus-within,.is-active-project){border-color:#a1b8cc;box-shadow:0 2px 6px #233e5612}
 .pl-card.is-active-project,.pl-card:has(.pl-open:focus-visible){outline:2px solid #417ca7;outline-offset:-1px}
 .pl-card.pl-urgent{border-color:#e9b49b}
