@@ -50,7 +50,7 @@ import {mountProjectTagPicker,projectTagTriggerMarkup,projectTagNameKey} from '.
 import {assignmentPeople,projectAssignees,assigneeListMarkup,assigneeFieldMarkup,lookupFeishuAssignees,lookupFeishuAvatars,mountAssigneePicker} from './project-assignee.js?v=20261202-assignee-retry';
 import {referenceLinesMarkup, clonePlacement, removePlacement} from './canvas-references.js?v=20261102-remove-reference';
 import {fitCardPreviews} from './card-preview.js?v=20261030-two-line-previews';
-import {createProjectList} from './project-list.js?v=20261210-attention-areas';
+import {createProjectList} from './project-list.js?v=20261225-flat-list';
 import {directionFocusModel,directionIcon} from './direction-focus.js?v=20261030-direction2';
 import {topicDirections,topicDirectionLabel} from './topic-directions.js?v=20261127-topic-directions';
 import {createSignedComments} from './signed-comments.js';
@@ -717,8 +717,6 @@ function locateDetailProject(pid){
     };
     card=find();
     if(!card&&projectList?.clearFilters()!==false){renderMobile();card=find();}
-    const group=card?.closest('.project-list-group');
-    if(card?.closest('[hidden]')&&group){group.querySelector('[data-list-collapse]')?.click();card=find();}
     if(card)card.scrollIntoView({block:'center'});
   }
   if(card){card.focus({preventScroll:true});card.classList.add('detail-location-target');setTimeout(()=>card.classList.remove('detail-location-target'),2400);}

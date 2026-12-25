@@ -7,13 +7,14 @@ import {enclosedFrameIds} from './canvas-gesture.js';
 export const UNGROUPED = '__ungrouped__';
 export const NO_PRIORITY = '__no_priority__';
 const ids = value => Array.isArray(value) ? [...new Set(value.filter(id=>typeof id==='string'))] : [];
+const orders = value => Object.fromEntries(Object.entries(value||{}).map(([id,order])=>[id,ids(order)]));
 const position = (a,b) => (a.y||0)-(b.y||0)||(a.x||0)-(b.x||0);
 const rankBy = order => new Map(order.map((id,index)=>[id,index]));
 export function listPreferences(value={}) {
   const input=value&&typeof value==='object'?value:{};
   return {areaId:typeof input.areaId==='string'?input.areaId:'',groupId:typeof input.groupId==='string'?input.groupId:'',priority:typeof input.priority==='string'?input.priority:'',
     sort:['canvas','manual','priority','delivery','name'].includes(input.sort)?input.sort:'canvas',descending:input.descending===true,
-    groupOrder:ids(input.groupOrder),projectOrder:Object.fromEntries(Object.entries(input.projectOrder||{}).map(([id,order])=>[id,ids(order)])),collapsed:ids(input.collapsed)};
+    groupOrder:ids(input.groupOrder),projectOrder:orders(input.projectOrder),areaOrder:orders(input.areaOrder)};
 }
 export function priorityRank(value) {
   const priority=displayPriority({priority:value});
@@ -42,15 +43,10 @@ export function projectListGroups(data,options={}) {
   if(prefs.sort==='manual'){
     const ranks=rankBy(prefs.groupOrder);
     groups.sort((a,b)=>a.id===UNGROUPED?1:b.id===UNGROUPED?-1:(ranks.get(a.id)??Infinity)-(ranks.get(b.id)??Infinity));
-  }
-  for(const group of groups){
-    if(prefs.sort==='manual'){
-      const ranks=rankBy(prefs.projectOrder[group.id]||[]);
-      group.rows.sort((a,b)=>(ranks.get(a.project.id)??Infinity)-(ranks.get(b.project.id)??Infinity));
-    }else if(['priority','delivery','name'].includes(prefs.sort)){
-      const value=p=>prefs.sort==='priority'?priorityRank(p.priority):prefs.sort==='delivery'?committedDate(p):p.name||null;
-      const values=new Map(group.rows.map(row=>[row.project.id,value(row.project)]));
-      group.rows.sort((a,b)=>compareOptional(values.get(a.project.id),values.get(b.project.id),prefs.descending));
+    // Preserve saved group and project ordering as the initial flat order.
+    for(const group of groups){
+      const order=rankBy(prefs.projectOrder[group.id]||[]);
+      group.rows.sort((a,b)=>(order.get(a.project.id)??Infinity)-(order.get(b.project.id)??Infinity));
     }
   }
   return groups;
@@ -82,10 +78,37 @@ export function projectListAreas(data,options,groups=projectListGroups(data,opti
     const areaGroups=options?.groupId?frameChoices:projectListGroups({...scope,frames:listFramesWithDirectMembers(frames)},options).filter(group=>group.rows.length);
     return {id,name:attentionAreaNames[id],groups:areaGroups,frameChoices};
   });
-  // An empty but explicitly selected frame can still be opened from canvas navigation.
-  const selectedEmpty=groups.find(group=>group.id===options?.groupId&&!group.rows.length);
-  if(selectedEmpty)sections.at(-1).groups.push(selectedEmpty);
   return sections.filter(area=>area.id!=='other'||area.groups.length);
+}
+
+// Frames remain filter choices. Each project has one visible row per area,
+// linked to the placement inside the selected frame when one is specified.
+export function projectListRows(area,prefs){
+  const byId=new Map();
+  for(const group of area.groups){
+    if(prefs.groupId&&group.id!==prefs.groupId)continue;
+    for(const row of group.rows)if(!byId.has(row.project.id))byId.set(row.project.id,row);
+  }
+  const rows=[...byId.values()];
+  if(prefs.sort==='manual'){
+    const order=rankBy(prefs.areaOrder?.[area.id]||[]);
+    rows.sort((a,b)=>(order.get(a.project.id)??Infinity)-(order.get(b.project.id)??Infinity));
+  }else if(['priority','delivery','name'].includes(prefs.sort)){
+    const value=p=>prefs.sort==='priority'?priorityRank(p.priority):prefs.sort==='delivery'?committedDate(p):p.name||null;
+    const values=new Map(rows.map(({project})=>[project.id,value(project)]));
+    rows.sort((a,b)=>compareOptional(values.get(a.project.id),values.get(b.project.id),prefs.descending));
+  }
+  return rows;
+}
+
+export function reorderProjectList(data,prefs,areaId,id,target,side){
+  // Include filtered-out projects when switching from the current sort to manual.
+  const all={...prefs,groupId:''},areaOrder={...prefs.areaOrder};
+  for(const area of projectListAreas(data,all)){
+    const order=projectListRows(area,all).map(row=>row.project.id);
+    areaOrder[area.id]=area.id===areaId?moveListId(order,id,target,side):order;
+  }
+  return {sort:'manual',descending:false,areaOrder};
 }
 
 export function matchesListFilters(project,data,prefs) {

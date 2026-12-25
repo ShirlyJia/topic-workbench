@@ -9,32 +9,20 @@ body.list-view #mobileList{display:block;padding:0 32px 48px;background:#fff;con
 .list-sort-controls{margin-left:auto}
 .project-list-toolbar select{max-width:240px;min-height:30px;padding:4px 23px 4px 8px;border:1px solid #e9e8e3;border-radius:5px;background:#fafaf8;color:#64625b;font:inherit;font-size:12px;cursor:pointer;text-overflow:ellipsis}
 .project-list-toolbar select:hover{background:#f3f3ef;border-color:#d9d8d1}
-.project-list-toolbar :is(select,button):focus-visible,.list-sort-grip:focus-visible,.list-group-toggle:focus-visible{outline:2px solid #9cacb5;outline-offset:2px}
+.project-list-toolbar :is(select,button):focus-visible,.list-sort-grip:focus-visible{outline:2px solid #9cacb5;outline-offset:2px}
 .list-sort-controls>span{font-size:11px;color:#8e8b82}
 #listSortDirection{width:28px;min-height:30px;border:1px solid #e9e8e3;border-radius:4px;color:#73726b;background:#fafaf8}
 #listProjectCount{font-size:11px;color:#918d84;line-height:1.6;white-space:nowrap}
 body.list-view .filter-controls .segment{display:none}
-.project-list-area{--list-area-ink:#827e70;margin-bottom:28px}
+.project-list-area{display:flex;flex-direction:column;gap:10px;--list-area-ink:#827e70;margin-bottom:28px}
 .project-list-area[data-list-area=product]{--list-area-ink:#8c6750}
 .project-list-area[data-list-area=algorithm]{--list-area-ink:#486d80}
 .project-list-area[data-list-area=foundation]{--list-area-ink:#557459}
-.list-area-heading{display:flex;align-items:center;gap:10px;border-bottom:1px solid #eae9e4;margin:0 0 5px;padding:9px 0 10px;color:#363730;font-size:16px;font-weight:650;line-height:1.35}
+.list-area-heading{display:flex;align-items:center;gap:10px;border-bottom:1px solid #eae9e4;margin:0;padding:9px 0 10px;color:#363730;font-size:16px;font-weight:650;line-height:1.35}
 .list-area-heading::before{content:"";height:14px;width:3px;border-radius:1px;background:var(--list-area-ink)}
 .list-area-heading span{color:#77746a;font-size:11px;font-weight:400;font-variant-numeric:tabular-nums}
-.project-list-area .project-list-group{margin-bottom:16px}
-.project-list-area .list-group-toggle strong{font-size:13px}
-.project-list-group{margin:0 0 24px;position:relative}
-.list-group-header{display:flex;align-items:center;gap:4px;padding:4px 0 8px;min-height:38px}
-.list-group-toggle{display:flex;align-items:center;gap:9px;min-width:0;max-width:100%;padding:4px 6px 4px 0;background:transparent;text-align:left;color:#55534e;border-radius:4px}
-.list-group-toggle:hover{color:#292824}
-.list-group-toggle strong{font-size:14px;font-weight:600;overflow-wrap:anywhere}
-.list-group-chevron{color:#a09b91;flex:none;font-size:12px;width:10px}
-.list-group-dot{width:7px;height:7px;flex:none;border-radius:2px;background:var(--list-group-color)}
-.list-group-count{font-size:11px;color:#9a968c;font-variant-numeric:tabular-nums}
-.list-group-projects{display:flex;flex-direction:column;gap:10px}
 .list-project-row{position:relative;display:grid;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:4px}
-.list-sort-grip,.list-grip-spacer{display:grid;place-items:center;flex:0 0 20px;width:20px;height:27px;padding:3px 2px;border-radius:4px;background:transparent;color:#b9b5ac}
-.list-sort-grip{cursor:grab;touch-action:none}
+.list-sort-grip{display:grid;place-items:center;flex:0 0 20px;width:20px;height:27px;padding:3px 2px;border-radius:4px;background:transparent;color:#b9b5ac;cursor:grab;touch-action:none}
 .list-sort-grip svg{width:12px;height:17px;fill:currentColor}
 .list-project-row>.list-sort-grip{margin-top:11px;opacity:.45}
 .list-project-row:hover>.list-sort-grip,.list-sort-grip:focus-visible{opacity:1}
@@ -48,7 +36,6 @@ body.list-view .filter-controls .segment{display:none}
 #mobileList .list-project-row .card-eyebrow{margin-bottom:4px}
 #mobileList .list-project-row .card-reference{display:none}
 #mobileList .list-project-row .delivery-card-date{margin-top:10px;padding-top:8px}
-.list-group-empty{margin:2px 0 12px 44px;color:#a29c92;font-size:12px}
 .project-list-empty{padding:45px 20px;text-align:center;color:#8f8a80;font-size:13px;line-height:1.9}
 .project-list-empty strong{color:#68645c;font-weight:500}
 .project-list-empty p{margin:7px 0;font-size:12px}
@@ -70,7 +57,7 @@ body.list-view .filter-controls .segment{display:none}
   .list-sort-controls{margin-left:0}.project-list-toolbar select{font-size:12px;min-height:34px}
   #listProjectCount{flex-basis:auto;margin-left:auto;font-size:10px}
   .list-project-row{grid-template-columns:16px minmax(0,1fr);gap:2px}
-  .list-sort-grip,.list-grip-spacer{width:16px;flex-basis:16px}
+  .list-sort-grip{width:16px;flex-basis:16px}
   #mobileList .list-project-row .project-card{padding:13px 12px}
   #mobileList .list-project-row .card-note{font-size:13px;line-height:1.7}
 }
