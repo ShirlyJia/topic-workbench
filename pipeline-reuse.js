@@ -112,6 +112,10 @@ export function planDefaults(r,action,plan=r.plan){
     !fresh&&(!plan||plan.title===info.current?.title)?info.current?.title:'',
     !fresh&&!plan?p.scheduleDraft?.note:'');
   let round=m.round||plannedRound;
+  // A new P1 plan begins at round one. Never guess the round on imported work.
+  if(!round&&!plan&&!p.planNodes?.length&&!p.researchCycle?.startDate&&!r.draft&&
+    r.phase==='inbox'&&!m.step&&!p.scheduleStage&&!p.scheduleHistory?.length&&!r.info.current?.estimatedDate&&
+    !meaningful(r.info.current?.title)&&['grade','plan'].includes(action))round='1';
   if(action==='next'&&m.round){
     round=plannedRound||String(+m.round+1);
     if(+round<=+m.round)round='';
@@ -124,6 +128,21 @@ export function planDefaults(r,action,plan=r.plan){
     expect:action==='retry'&&info.expect?info.expect:goal,
     round,fromFlow
   };
+}
+
+// One editable start day by default. An existing research date is only a
+// suggestion for the first algorithm leg, never evidence it has started.
+export function planDates(r,action,today){
+  const research=r.p.researchCycle?.startDate;
+  const existing=isDeliveryDate(research)?research:'';
+  const fresh=action==='next'||action==='retry';
+  const start=existing||(!r.draft&&r.phase==='inbox'?today:'');
+  const askAlgorithm=!fresh&&!r.algorithmStart;
+  return {existing,start,askAlgorithm};
+}
+
+export function savedStandard(m,action){
+  return action==='next'&&m.standard===m.expect?'':meaningful(m.standard);
 }
 
 // Suggestions require an explicit choice. A document has no authority to sign

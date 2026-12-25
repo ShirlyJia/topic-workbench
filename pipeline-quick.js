@@ -1,7 +1,7 @@
 // A drop supplies a destination, never a result, an approval or a receipt.
 // Derive the smallest set of questions from the same card used for transition().
 import {priorities,targets,tracks,stageFields,actionNames,launchLabel,waitingBefore,canRetry,reviewerOf} from './pipeline-model.js';
-import {planDefaults,meaningful,oneName,references} from './pipeline-reuse.js';
+import {planDefaults,planDates,savedStandard,meaningful,oneName,references} from './pipeline-reuse.js';
 import {todayDate,isDeliveryDate} from './delivery-model.js';
 import {validWorkLink} from './schedule-stages.js';
 import {planPeople} from './plan-follow-up.js';
@@ -121,35 +121,37 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
     const owner=person('owner',ownerFor(f,plan),'负责人',distinct([...uniqueNames(plan?planPeople(plan):[]),...team]));
     if(rank==='P1')need('round',/^[1-9]\d{0,3}$/.test(f.round)?f.round:'','当前轮次','round');
     const planningDay=action==='grade'?'':p.researchCycle?.startDate||(!r.draft&&r.phase==='inbox'?today:'');
-    const ddl=date('ddl',staleDate(f.ddl,planningDay),rank==='P2'?'阶段日期':'DDL');
+    const ddl=date('ddl',staleDate(f.ddl,planningDay),'预计完成日期');
     if(!ddl||selected('ddl'))fields.at(-1).picks=datePicks(p,plan,planningDay);
     if(ddl&&ddl===f.ddl&&(!plan?.dateConfirmed||f.fromFlow)){
-      confirmations.push((f.fromFlow?'节点日期':'预计日期')+' '+ddl+' 将确认为'+(rank==='P2'?'阶段日期':'本轮交期'));
+      confirmations.push('确认后，'+(f.fromFlow?'节点日期':'预计日期')+' '+ddl+' 将作为本轮交期。');
     }
-    const goal=need('expect',meaningful(f.expect),rank==='P1'?'本轮目标':rank==='P2'?'阶段成果':'预期结果');
+    const goal=need('expect',meaningful(f.expect),'本轮目标');
     if(!goal&&meaningful(p.name))fields.at(-1).picks=[[p.name,'采用项目名称']];
     if(plan?.dateConfirmed&&ddl&&ddl!==plan.estimatedDate)need('reason','','改期原因');
     if(owner&&!selected('owner'))summary.push(owner);
     if(rank&&!selected('priority'))summary.push(rank+(values.round&&!selected('round')?' 第 '+values.round+' 轮':''));
+    else if(values.round&&!selected('round'))summary.push('第 '+values.round+' 轮');
     if(ddl&&!selected('ddl')&&!confirmations.length)summary.push(ddl);
     if(action!=='grade'){
       const track=r.confirmedTrack||intent.track||(!intent.fromIntake&&(r.draft||m.track)?r.track:'');
-      need('track',track,'研发路径','select',{options:tracks});
+      need('track',track,'研发方向','select',{options:tracks});
       if(track&&intent.fromIntake)summary.push(tracks[track]);
-      const current=day(p.researchCycle?.startDate);
-      const starting=!r.draft&&r.phase==='inbox'&&!current;
-      if(values.track==='algorithm'&&!r.algorithmStart&&!fresh){
-        // The total R&D date is not proof of the algorithm start.
-        date('algorithmStart',starting?today:'',current?'算法实际开始日':'研发及算法开始日');
-        if(current&&current<=today)fields.at(-1).picks=[[current,'同研发开始日 '+current.slice(5).replace('-','/')]];
-      }
-      if(!current){
-        if(values.track==='algorithm'&&!fresh&&!r.algorithmStart)values.start=values.algorithmStart;
-        else date('start',starting?today:'','实际研发开始日');
+      const {existing,start,askAlgorithm}=planDates(r,action,today);
+      if(values.track==='algorithm'&&askAlgorithm){
+        set('algorithmStart',selected('start')&&!existing?edits.start:start);
+        // A suggested historical day must remain visible and require a click
+        // on the confirm button, even when all other facts are available.
+        if(existing||!start||selected('algorithmStart')||selected('start')){
+          field('algorithmStart','开始日期','date',{min:existing,max:today});
+        }
+        if(!existing)values.start=values.algorithmStart;
+      }else if(!existing){
+        need('start',start,'开始日期','date',{max:r.algorithmStart||today});
       }
       if(fresh&&!m.algorithmStart)values.algorithmStart=today;
       values.reviewer=reviewerOf(m);
-      values.standard=action==='next'&&m.standard===m.expect?goal:meaningful(m.standard)||goal;
+      values.standard=savedStandard(m,action)||goal;
       values.limit=String(m.limit??'').trim();
       values.dest=choice(targets,edits.dest)||choice(targets,m.dest)||'transfer';
       values.stopRule=m.stopRule||'';
@@ -187,7 +189,7 @@ export function quickTransfer(state,r,intent,edits={},today=todayDate()){
     if(prior)picks.unshift([prior,(backwards?'上次基模 · ':'上次算法 · ')+prior]);
     need('newOwner','',backwards?'基模接手人':'算法验证人','person',{picks});
     date('ddl',r.delivery?.kind!=='delivered'?staleDate(r.delivery?.date,today):'','下次交付日');
-    if(!p.researchCycle?.startDate)date('start','','实际研发开始日');
+    if(!p.researchCycle?.startDate)date('start','','开始日期');
     const text=meaningful(r.plan?.note);
     note('移交内容与未决问题','',text?[[text,'本轮计划备注']]:[]);
   }else if(action==='retest'){

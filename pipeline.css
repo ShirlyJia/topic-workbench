@@ -91,6 +91,18 @@
 .pl-owner svg,.pl-warning svg{flex:none}
 .pl-owner span,.pl-status,.pl-warning span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .pl-status{font-size:12px;color:#5e7286;margin-left:auto;text-align:right}
+.pl-card .pl-next{position:relative;z-index:1;display:inline-flex;align-items:center;gap:1px;flex:none;margin-left:auto;margin-right:-3px;padding:2px 1px 2px 4px;min-height:24px;color:#315f86;background:transparent;font-size:12px;line-height:18px;white-space:nowrap;cursor:pointer}
+.pl-card .pl-next:is(:hover,:focus-visible){color:#154d7b;background:#ecf4fa}
+.pl-status+.pl-next{margin-left:0}
+@media (hover:hover) and (pointer:fine){
+  .pl-card:not(:hover,:focus-within) .pl-status+.pl-next{position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%);padding:0}
+  .pl-card:is(:hover,:focus-within) .pl-status:has(+.pl-next){display:none}
+  .pl-card .pl-status+.pl-next{margin-left:auto}
+}
+@media (hover:none),(pointer:coarse){
+  .pl-card .pl-people:has(.pl-status+.pl-next){flex-wrap:wrap}
+  .pl-card .pl-next{min-height:30px;margin-left:auto}
+}
 .pl-warning{margin-top:5px;gap:5px;color:#94601b;font-size:12px;line-height:18px}
 .pl-urgent .pl-warning,.pl-urgent .pl-date{color:#b64223}
 .pl-frozen .pl-card{background:#f9fbfd;border-color:#d6e1eb}
@@ -141,8 +153,12 @@
 .pl-menu .pl-menu-label{padding:6px 10px 4px;font-size:12px;color:#5d7186}
 .pl-menu{width:min(252px,calc(100vw - 16px))}
 .pl-menu .pl-destinations,.pl-menu .pl-other{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
-.pl-menu .pl-move-label{display:flex;justify-content:space-between;border-top:1px solid var(--pl-line);padding-top:8px;margin-top:4px}
-.pl-menu .pl-move-label span{color:#687c90}
+.pl-menu .pl-move-label{display:flex;align-items:center;gap:7px;border-top:1px solid var(--pl-line);padding:9px 12px;margin-top:4px;cursor:pointer;color:#354d62;font-size:13px}
+.pl-menu .pl-move-label span{margin-left:auto;color:#687c90;font-size:12px}
+.pl-menu .pl-move-label::-webkit-details-marker{display:none}
+.pl-menu .pl-move-label::after{content:'';width:5px;height:5px;border-right:1px solid;border-bottom:1px solid;transform:rotate(45deg) translateY(-2px)}
+.pl-menu .pl-move[open] summary::after{transform:rotate(225deg)}
+.pl-menu .pl-move-label:hover{background:#f5f7f9}
 .pl-menu>button[data-pl-act]{background:#e6f2fc;color:#124c80;font-weight:600;margin:2px 0}
 .pl-menu>button[data-pl-act]::after{content:'→';float:right}
 .pl-menu>button[data-pl-act]:is(:hover,:focus-visible){background:#d4e9fa}

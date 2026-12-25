@@ -143,7 +143,7 @@ export function inspect(p,config,today=todayDate()){
     needed(owner,'负责人');needed(priorities.includes(priority),'优先级');
     if(priority==='P0')needed(info.expect,'预期结果');
     if(priority==='P1')needed(m.round,'轮次');
-    needed(date&&plan?.dateConfirmed,info.plans.broken?'关联计划':priority==='P2'?'阶段日期':'DDL');
+    needed(date&&plan?.dateConfirmed,info.plans.broken?'关联计划':'预计完成日期');
     needed(m.standard&&m.dest,'验收约定');
     needed(start,'研发开始日');
     if(track==='algorithm')needed(algorithmStart,'算法开始日');
@@ -238,8 +238,8 @@ export function waitingBefore(projects,p){
 }
 
 export const stageFields={
-  owner:'研发负责人',priority:'优先级',track:'研发路径',start:'实际研发开始日',algorithmStart:'算法研发开始日',expect:'预期结果',
-  ddl:'交付日期',round:'轮次',standard:'验收标准',reviewer:'验收人',dest:'达标去向',stopRule:'停止条件',limit:'最多补验次数',
+  owner:'研发负责人',priority:'优先级',track:'研发方向',start:'开始日期',algorithmStart:'算法开始日期',expect:'本轮目标',
+  ddl:'预计完成日期',round:'轮次',standard:'验收标准',reviewer:'验收人',dest:'达标去向',stopRule:'停止条件',limit:'最多补验次数',
   note:'说明',reason:'变更原因',evidence:'证据或报告',finding:'研究结论',verdict:'验收依据',restart:'重启条件',
   algorithmOwner:'算法交付人',contact:'工程对接人',kit:'交接材料链接',replyBy:'答复日',receipt:'交接凭据链接',
   work:'工程工作项链接',startDate:'开工日',newOwner:'接手人',lead:'管理者',writer:'主笔或产品负责人',writerDate:'提交日',
@@ -379,8 +379,8 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     const priority=oneOf(values.priority,priorities,'优先级'),owner=person('owner');
     const round=priority==='P1'?read('round'):'';
     if(round&&!/^[1-9]\d{0,3}$/.test(round))throw Error('轮次请填写正整数');
-    const ddl=day('ddl',priority==='P2'?'阶段日期':'DDL');
-    const expect=read('expect',priority==='P0'?'预期结果':'可验证目标');
+    const ddl=day('ddl');
+    const expect=read('expect');
     if(!meaningful(expect))throw Error('请填写可验证的目标');
     const planId=selectedPlan();
     Object.assign(m,{round,step:'plan'});
@@ -404,7 +404,7 @@ export function transition(state,project,action,values={},actor='',now=new Date(
       else if(!project.pipeline?.step&&originalFinding(project,a,date))m.hasFinding=true;
     }
     const ddl=day('ddl');
-    if(ddl<start)throw Error('交付日不能早于实际研发开始日');
+    if(ddl<start)throw Error('预计完成日期不能早于开始日期');
     const round=priority==='P1'?read('round'):'';
     if(round&&!/^[1-9]\d{0,3}$/.test(round))throw Error('轮次请填写正整数');
     if(action==='next'&&round&&m.round&&+round<=+m.round)throw Error('下一轮的轮次应大于上一轮');
@@ -416,7 +416,7 @@ export function transition(state,project,action,values={},actor='',now=new Date(
     if(action==='retry'&&hasRetryLimit(m)&&m.used>m.limit)throw Error('本轮补验已到上限');
     if(action!=='next'&&m.used&&hasRetryLimit(m)&&limit!==Number(m.limit))throw Error('本轮已开始补验，请遵守原上限');
     if(action!=='next'&&limit!=null&&limit<(m.used||0))throw Error('上限不能低于已补验次数');
-    const expect=read('expect',priority==='P0'?'预期结果':priority==='P1'?'本轮改进目标':'下次阶段成果');
+    const expect=read('expect');
     if(!meaningful(expect))throw Error('请填写可验证的目标');
     const dest=oneOf(values.dest,Object.keys(targets),'达标去向');
     if(action==='retry'&&m.standard&&m.standard!==read('standard'))throw Error('补验沿用原验收标准');

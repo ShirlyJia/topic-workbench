@@ -17,7 +17,7 @@
 .pq-context .pq-links{display:flex;flex-wrap:wrap;gap:6px 16px}
 .pq-context a{color:#205d94;text-underline-offset:3px}
 .pq-context a:hover{text-decoration:underline}
-.pq-form .pq-confirm{font-size:12px;color:#84511d;margin:7px 0 1px;line-height:1.6}
+.pl-form .pq-confirm{font-size:12px;color:#84511d;margin:7px 0 1px;line-height:1.6}
 .pq-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin-top:14px;align-items:start}
 .pq-grid .pq-field{min-width:0}
 .pq-grid .pq-wide,.pq-grid .pq-field:has([name=kit]):has(+.pq-check),.pq-grid .pq-field:only-child,.pq-grid .pq-field:nth-child(odd):last-child{grid-column:1/-1}
@@ -30,7 +30,7 @@
 .pq-picks{display:flex;gap:4px;flex-wrap:wrap;padding-top:5px}
 .pq-form .pq-picks button{min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#225a87;background:#edf5fb;cursor:pointer;padding:3px 7px;border-radius:5px;font-size:12px}
 .pq-form .pq-picks button:hover{background:#daeaf9}
-.pq-form .pq-bottom{display:flex;align-items:center;justify-content:space-between;color:#718498;font-size:12px;margin:12px 0 0}
+.pq-form .pq-bottom{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between;color:#718498;font-size:12px;margin:12px 0 0}
 .pq-bottom button{background:none;border:none;cursor:pointer;color:#205d94;font-size:12px;padding:3px 0}
 .pq-bottom button:hover{text-decoration:underline}
 @media(max-width:490px){
@@ -46,4 +46,10 @@
 }
 
 .pq-form .pq-dest{display:inline-flex;align-items:center;gap:5px;color:#49647e}
+.pq-form .pq-field:has([name=algorithmStart]){grid-column:1/-1}
+.pq-form .pq-field:has([name=algorithmStart]) label.form-field{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px}
+.pq-form .pq-field label.form-field input[name=algorithmStart]{width:auto;max-width:70%;border-color:transparent;background:#f4f6f8;padding:4px 8px;cursor:pointer}
+.pq-form .pq-field label.form-field input[name=algorithmStart]:is(:hover,:focus-visible){border-color:#9ab5cc;background:white}
+.pq-form .pq-field:has([name=algorithmStart]):not(:only-child){margin-top:2px}
+@media(max-width:480px){.pl-form .pl-entry-fields,.pl-form .form-grid{grid-template-columns:minmax(0,1fr)}}
 .pq-form .pq-dest select{font:inherit;color:#205d94;border:1px solid #dae6ef;border-radius:5px;background:white;min-height:28px;padding:3px 6px}

@@ -1,10 +1,10 @@
 import {moveOnBoard} from './board-move.js';
 import {cardFlow} from './card-flow.js';
-import {quickEditor} from './pipeline-quick-form.js';
+import {quickEditor,checkStart,startWarning} from './pipeline-quick-form.js';
 import {inspect,targets,tracks,priorities,priorityForZone,canRetry,hasRetryLimit,reviewerOf,actionNames,launchLabel,laneNames,groupOf,stageFields,waitingBefore,transition} from './pipeline-model.js';
 import {esc} from './stage-settings.js';
 import {mapLabels} from './pipeline-map.js';
-import {planDefaults,meaningful,references} from './pipeline-reuse.js';
+import {planDefaults,planDates,savedStandard,meaningful,references} from './pipeline-reuse.js';
 import {todayDate} from './delivery-model.js';
 import {stageOwners,transferred,validWorkLink} from './schedule-stages.js';
 import {projectAssignees} from './project-assignee.js';
@@ -46,7 +46,8 @@ function content(api,action,r,intent={}){
   const links=k=>choices(k,references(p,k).map(x=>[x.url,x.title]));
   const conclusions=()=>choices('finding',[[meaningful(p.result),'卡片结论'],[meaningful(r.plan?.note),'本轮计划备注']]);
   const priority=()=>select('priority','优先级',{'':empty,...priorityOptions},r.priority);
-  const start=p.researchCycle?.startDate?'':day('start','实际研发开始日',r.phase==='inbox'&&!r.draft?today:'');
+  const dates=planDates(r,action,today);
+  const start=dates.existing?'':api.field('start','开始日期',dates.start,'date','max="'+esc(dates.askAlgorithm?today:r.algorithmStart||today)+'"');
   const contacts=()=>grid(person('algorithmOwner','算法交付人',info.algorithmOwner||(r.track==='algorithm'?m.owner||'':'')),person('contact','工程对接人',info.contact));
   const proof=()=>note('finding','可复核结论')+conclusions()+text('evidence','证据或报告链接')+links('evidence');
   const materials=()=>text('kit','交接材料链接',m.kit,'https://…')+links('kit')+day('replyBy','工程答复日',m.replyBy)+
@@ -58,40 +59,39 @@ function content(api,action,r,intent={}){
   }
   if(planned.includes(action)){
     const {plans}=info,grade=action==='grade',retry=action==='retry';
-    const plan=r.plan,canChoose=!plans.linked&&plans.open.length>0;
+    const choosePlan=plans.choose||plans.broken;
+    const plan=r.plan,canChoose=!plans.linked&&(choosePlan||plans.open.length>0);
     const getLabel=n=>[meaningful(n.title)||'未命名计划',n.estimatedDate||'未定日期',n.focus?'重点':''].filter(Boolean).join(' · ');
     const selector=canChoose?select('planId','原卡交付计划',Object.fromEntries([
-      ...(plans.choose?[['@choose','请选择本轮计划']]:[]),...plans.open.map(n=>[n.id,getLabel(n)]),['','另建一条计划']
+      ...(choosePlan?[['@choose','请选择本轮计划']]:[]),...plans.open.map(n=>[n.id,getLabel(n)]),['','另建一条计划']
     ]),plan?.id||'@choose'):'<input type="hidden" name="planId" value="'+esc(plan?.id)+'">';
     const values=planDefaults(r,action);
     const caseFields='<div class="pl-reused" hidden><div><strong>沿用原卡</strong><button type="button" data-change-card>修改</button></div><div data-reused></div><div data-goal></div></div>'+
       '<div class="pl-entry-fields">'+person('owner',grade?'牵头人':'研发负责人',values.owner)+priority()+
-      text('round','当前轮次',values.round,'例如 2')+day('ddl','本轮 DDL',values.ddl)+
-      text('expect','预期结果',values.expect,'要交付的可核验结果')+'</div>'+
+      text('round','当前轮次',values.round,'例如 2')+day('ddl','预计完成日期',values.ddl)+
+      text('expect','本轮目标',values.expect,'希望交付什么结果')+'</div>'+
       '<div data-date-source hidden></div>'+
       text('reason',action==='amend'?'变更原因':'改期原因');
     const switcher=canChoose?
-      '<details class="pl-switch" data-plan-picker '+(plans.choose?'open':'')+'><summary>'+(plans.choose?'选择本轮计划':'更换交付计划')+'</summary>'+selector+'</details>':selector;
+      '<details class="pl-switch" data-plan-picker '+(choosePlan?'open':'')+'><summary>'+(choosePlan?'选择本轮计划':'更换交付计划')+'</summary>'+selector+'</details>':selector;
     const entry=(plans.broken?hint('原计划已移除，请重新关联。'):'')+switcher+caseFields;
     if(grade)return entry;
     const fixedTrack=r.confirmedTrack||(r.phase==='research'&&m.track)||'';
     const preferred=intent.track||(action!=='plan'||r.draft||m.track?r.track:'');
     const route=fixedTrack?'<input name="track" type="hidden" value="'+esc(fixedTrack)+'">':
-      select('track','研发路径',preferred?tracks:{'':empty,...tracks},preferred);
-    const newStart=r.phase==='inbox'&&!r.draft&&!p.researchCycle?.startDate;
-    const algo=!m.algorithmStart?'<div data-algo>'+
-      (newStart?'<details class="pl-switch"><summary>算法与总研发起始日不同</summary>':'')+
-      (r.algorithmStart?hint('沿用算法实际开始日 · '+r.algorithmStart):day('algorithmStart','算法实际开始日',newStart?today:''))+(newStart?'</details>':'')+'</div>':'';
-    const startFields=(route||start?'<div class="pl-entry-fields">'+route+start+'</div>':'')+algo+
-      (!m.algorithmStart&&(r.draft||r.phase==='research')?'<details class="pl-switch" data-algo><summary>已有可复核结论</summary>'+text('historicalFinding','历史结论（无结果留空）')+'</details>':'');
+      select('track','研发方向',preferred?tracks:{'':empty,...tracks},preferred);
+    const algorithmDay=dates.askAlgorithm?api.field('algorithmStart',dates.existing?'算法开始日期':'算法开始日期（选填）',
+      dates.existing,'date','max="'+today+'" min="'+esc(dates.start)+'"'):'';
+    const startFields='<div class="pl-entry-fields">'+route+start+
+      (dates.existing&&algorithmDay?'<div data-algo>'+algorithmDay+'</div>':'')+'</div>'+
+      (!dates.existing&&algorithmDay?'<details class="pl-switch" data-algo data-separate-start><summary>算法启动得更晚</summary>'+algorithmDay+'</details>':'')+
+      (dates.askAlgorithm&&action==='plan'?startWarning+'<details class="pl-switch" data-algo><summary>已有研究结论</summary>'+text('historicalFinding','可复核的结论')+'</details>':'');
     const terms=grid(person('reviewer',intent.then==='submit'?'验收人':'验收人（可后补）',reviewer),select('dest','达标去向',targets,m.dest))+
-      (retry&&m.standard?'<input name="standard" type="hidden" value="'+esc(m.standard)+'">'+hint('沿用原标准 · '+m.standard):text('standard','验收标准',m.standard,'用什么数据、指标和基线判断达标')+'<button class="pl-use-expect" type="button" data-use-expect>沿用预期结果</button>')+
+      (retry&&m.standard?'<input name="standard" type="hidden" value="'+esc(m.standard)+'">'+hint('沿用原标准 · '+m.standard):text('standard','验收标准',savedStandard(m,action),'留空则按本轮目标验收'))+
       '<details class="pl-switch"><summary>补验与停止条件（选填）</summary>'+
       grid(api.field('limit','最多补验次数',String(m.limit??''),'number','min="0" max="999" step="1" placeholder="不限"'),text('stopRule','停止条件',m.stopRule||''))+'</details>';
-    const reuse=reviewer&&m.dest&&m.standard;
-    return entry+startFields+(reuse?
-      '<details class="pl-terms"><summary>沿用验收约定 · '+esc(m.reviewer)+' → '+esc(targets[m.dest])+'</summary>'+terms+'</details>':
-      '<h4>确认研发计划</h4>'+terms)+(intent.then==='submit'?'<h4>本次提交验收</h4>'+proof()+hint('一并确认开研和提交验收，按今天记录实际交付。'):'' );
+    return entry+startFields+'<details class="pl-terms" '+(intent.then==='submit'&&!reviewer?'open':'')+'><summary>验收设置 · <span data-destination></span></summary>'+terms+'</details>'+
+      (intent.then==='submit'?'<h4>提交验收</h4>'+proof()+hint('今天记为实际交付日。'):'' );
   }
   switch(action){
     case 'withdraw':return hint('撤回拟定去向，原项目信息和暂存记录保留。')+note('note','撤回原因');
@@ -194,11 +194,6 @@ function setupFields(root,state,api,r,action){
   form.querySelector('[data-change-card]')?.addEventListener('click',()=>{
     expanded=true;refresh();
   });
-  form.querySelector('[data-use-expect]')?.addEventListener('click',()=>{
-    const target=el('standard');
-    if(!el('expect').value.trim()){el('expect').focus();return}
-    target.value=el('expect').value;target.focus();
-  });
   form.addEventListener('click',e=>{
     const ref=e.target.closest('[data-borrow]');
     if(!ref)return;
@@ -217,14 +212,13 @@ function setupFields(root,state,api,r,action){
   form.addEventListener('input',e=>{
     const error=document.getElementById('editorError');if(error)error.hidden=true;
     if(e.target.name&&e.target.name!=='planId')edited.add(e.target.name);
+    if(['start','algorithmStart'].includes(e.target.name))checkStart(form);
   });
   form.addEventListener('change',e=>{
     if(e.target===el('planId')){
       chosen=r.info.plans.open.find(n=>n.id===el('planId').value)||null;
       projectFields(true);
     }
-    if(e.target===el('start')&&el('algorithmStart')&&!edited.has('algorithmStart')&&r.phase==='inbox'&&!r.draft)
-      el('algorithmStart').value=el('start').value;
   });
   function refresh(){
     projectFields();
@@ -232,8 +226,14 @@ function setupFields(root,state,api,r,action){
     const bind=(attr,value)=>form.querySelectorAll('[data-'+attr+']').forEach(n=>n.hidden=!value);
     bind('unresolved',el('response')?.value==='pending');
     bind('paused',decision==='freeze');bind('conversion',decision==='pass');bind('algo',el('track')?.value==='algorithm');
-    if(el('expect')?.type==='text')el('expect').previousElementSibling.textContent=level==='P1'?'本轮改进目标':level==='P2'?'下次阶段成果':'预期结果';
-    if(el('ddl')?.type==='date'&&el('priority'))el('ddl').previousElementSibling.textContent=level==='P2'?'阶段日期规划':'本轮 DDL';
+    const algo=el('algorithmStart');
+    if(algo){
+      algo.disabled=el('track').value!=='algorithm';
+      if(el('start'))algo.min=el('start').value;
+      checkStart(form);
+    }
+    const destination=form.querySelector('[data-destination]');
+    if(destination)destination.textContent=targets[el('dest').value]||'';
     const path=form.querySelector('.pl-path');
     if(path){
       const {action}=path.dataset;
@@ -243,6 +243,7 @@ function setupFields(root,state,api,r,action){
         verify:el('decision')?.selectedOptions[0]?.textContent.split(' → ').pop(),long:'长期跟踪'};
       const next=action==='retest'&&!(r.p.pipeline?.standard&&r.p.pipeline?.finding&&r.p.pipeline?.evidence)?'继续研发 · 安排补验':
         dest[path.dataset.then||(action==='resolve'?'verify':action)];
+      path.hidden=next===path.dataset.current;
       path.textContent=next?path.dataset.current+'　 → 　'+next:path.dataset.current;
     }
   }
@@ -306,7 +307,8 @@ export function createPipelineEditor(api){
     const creating=['register','split','extend'].includes(action);
     const signature=(board,item)=>JSON.stringify([board.scheduleStages,item]);
     const before=signature(state,p);
-    const title=intent.then?intent.label:action==='plan'?(intent.fromIntake?launchLabel:'确认开研'):r.main===action&&action!=='prepare'?r.action:actionNames[action];
+    const launchTitle=p.pipeline?.step==='work'?'补充研发计划':intent.fromIntake?launchLabel:'确认开研';
+    const title=intent.then?intent.label:action==='plan'?launchTitle:r.main===action&&action!=='prepare'?r.action:actionNames[action];
     const heading=pid?'<div class="pl-source">'+esc(p.name)+'</div><div class="pl-path" data-current="'+esc(mapLabels[r.node])+'" data-action="'+action+'" data-then="'+esc(intent.then)+'"></div>':'';
     const previous=p.scheduleDraft;
     const history=previous?[previous.note,previous.reason,previous.link].filter(Boolean).join(' · '):'';
@@ -349,6 +351,10 @@ export function createPipelineEditor(api){
           document.querySelector('#editorFields [data-plan-picker]')?.setAttribute('open','');
           throw Error('请选择本轮交付计划或明确另建');
         }
+        if(planned.includes(action)&&action!=='grade'){
+          if(!values.standard)values.standard=values.expect;
+          if(values.track==='algorithm'&&values.start&&!values.algorithmStart)values.algorithmStart=values.start;
+        }
         if(creating){
           if(values.priority==='长期'&&!values.owner)throw Error('请指定方向负责人');
           if(!values.name)throw Error('请填写科学问题');
@@ -374,6 +380,9 @@ export function createPipelineEditor(api){
         for(const key of ['planId',...Object.keys(prefill).filter(k=>k!=='planId')]){
           const control=form.querySelector('[name="'+key+'"]');
           if(!control||control.type==='hidden'||prefill[key]===undefined)continue;
+          if(key==='standard'&&planned.includes(action))continue;
+          if(key==='algorithmStart'&&prefill.start&&prefill.algorithmStart===prefill.start)continue;
+          if(key==='algorithmStart'&&prefill.algorithmStart)control.closest('[data-separate-start]')?.setAttribute('open','');
           if(control.type==='checkbox')control.checked=prefill[key]===true;
           else control.value=key==='planId'&&prefill[key]==='@new'?'':String(prefill[key]);
           control.dispatchEvent(new Event('change',{bubbles:true}));

@@ -13,8 +13,6 @@
 .pl-moving .pl-paper [data-pl-node].pl-over{opacity:1}
 .pl-moving .pl-paper [data-pl-node].pl-over>rect{stroke:#175ca4;fill:#e5f1ff;stroke-width:4px;stroke-dasharray:none}
 .pl-drag-ghost{position:fixed;top:0;left:0;max-width:195px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none;background:#163e62;color:white;padding:7px 9px;font-size:13px;z-index:10005}
-.pl-form button.pl-use-expect{color:#205f99;cursor:pointer;font:inherit;font-size:13px;justify-self:start}
-.pl-form button.pl-use-expect:hover{text-decoration:underline}
 .pl-spare{display:none}
 .is-stages{position:relative}
 .pl-moving .is-stages:has(.pl-spare) .sc-tools{visibility:hidden}

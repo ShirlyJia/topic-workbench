@@ -18,9 +18,9 @@ export function confirmationFields(row,state,today){
   const r=workflow(row.p,state.scheduleStages,today),{key}=primaryAction(row);
   if(!['plan','next','retry'].includes(key))return [];
   const intent=key==='plan'?planIntent(r,state.scheduleStages,{action:key},row):{action:key};
-  const {fields}=quickTransfer(state,r,intent,{},today);
-  const names={owner:'负责人',track:'研发方向',algorithmStart:'算法开始日',start:'研发开始日',ddl:'交付日',round:'轮次',planId:'本轮计划'};
-  return fields.map(f=>names[f.key]||f.label);
+  const {fields,values}=quickTransfer(state,r,intent,{},today);
+  const names={owner:'负责人',track:'研发方向',algorithmStart:'算法开始日',start:'研发开始日',ddl:'预计完成日期',round:'轮次',planId:'本轮计划'};
+  return fields.filter(f=>!values[f.key]).map(f=>names[f.key]||f.label);
 }
 function managementTask(row,focus,edit,state,today){
   if(focus!=='plan-rd'&&focus!=='watch')return '';
@@ -72,7 +72,9 @@ function card(r,today,edit,focus,column,state){
   const owner=owners||!archived?field('owner',icon('person',13)+'<span>'+esc(owners||'待定负责人')+'</span>',owners||'待定负责人'):'';
   const detail=[priority==='P1'&&round?'第'+round+'轮':'',!same?status:'',draft&&node==='accept'?'暂存':''].filter(Boolean).join(' · ');
   const danger=r.forced||r.late||node==='exception';
-  const handle=edit?'<span class="pl-grip" aria-hidden="true" title="拖动卡片流转"><svg height="16" width="12" viewBox="0 0 12 16" fill="currentColor"><path d="M1 1h3v3H1zM7 1h3v3H7zM1 6h3v3H1zM7 6h3v3H7zM1 11h3v3H1zM7 11h3v3H7z"/></svg></span>':'';
+  const handle=edit?'<span class="pl-grip" aria-hidden="true" title="拖动调整位置"><svg height="16" width="12" viewBox="0 0 12 16" fill="currentColor"><path d="M1 1h3v3H1zM7 1h3v3H7zM1 6h3v3H1zM7 6h3v3H7zM1 11h3v3H1zM7 11h3v3H7z"/></svg></span>':'';
+  const next=edit&&!archived&&!['plan-rd','watch'].includes(focus)&&primaryAction(r);
+  const shortcut=next?.key&&next.key!=='archive'?`<button type="button" class="pl-next" data-pl-task="${esc(next.key)}" aria-label="${esc(next.title)} · ${title}">${esc(next.title)}${icon('next',12)}</button>`:'';
   return `<article class="pl-card${danger?' pl-urgent':''}${draft?' pl-draft':''}" data-stage-card="${id}" ${edit?'draggable="true"':''} data-project-highlight="${id}" data-node-key="${node}">
     <button type="button" data-project-open="${id}" class="pl-open" aria-label="打开原卡 · ${title} · ${value} · ${esc(status)}${draft?' · 暂存':''}">
       <span class="pl-title" title="${title}">${title}</span>
@@ -81,7 +83,7 @@ function card(r,today,edit,focus,column,state){
     <div class="pl-meta">${handle}${rank}${stamp}
       ${edit?`<button type="button" class="pl-more" data-pl-more="${id}" aria-label="推进或移动 · ${title}" title="推进、退回或移动" popovertarget="pl-actions">${icon('more',18)}</button>`:''}
     </div>
-    ${owner||detail?`<div class="pl-people">${owner}${detail?`<span class="pl-status" title="${esc(detail)}">${esc(detail)}</span>`:''}</div>`:''}
+    ${owner||detail||shortcut?`<div class="pl-people">${owner}${detail?`<span class="pl-status" title="${esc(detail)}">${esc(detail)}</span>`:''}${shortcut}</div>`:''}
     ${managementTask(r,focus,edit,state,today)}
     ${warning&&focus!=='watch'?`<span class="pl-warning">${icon('alert',13)}<span>${esc(warning)}</span></span>`:''}
   </article>`;
@@ -130,14 +132,20 @@ function showMenu(trigger,r,config){
   menu.innerHTML=`<div class="pl-menu-label">${r.manual?'原卡 · ':''}${esc(state)}</div>
     ${next.length?actionButton(next[0]):''}
     <div class="pl-other">${next.slice(1).map(actionButton).join('')}${follow}</div>
-    <div class="pl-menu-label pl-move-label">移动卡片<span>仅调整位置</span></div>
+    <details class="pl-move"><summary class="pl-menu-label pl-move-label">移动卡片<span>仅调整位置</span></summary>
     <div class="pl-destinations">${boardDestinations.map(([key,title])=>
-      `<button type="button" data-pl-move="${key}" ${key===current?'aria-current="step" disabled':''}>${title}</button>`).join('')}</div>`;
-  requestAnimationFrame(()=>{
+      `<button type="button" data-pl-move="${key}" ${key===current?'aria-current="step" disabled':''}>${title}</button>`).join('')}</div></details>`;
+  const place=()=>{
     if(!menu.matches(':popover-open'))return;
     const rect=trigger.getBoundingClientRect();
     menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-6,rect.right-menu.offsetWidth))+'px';
     menu.style.top=Math.max(6,Math.min(innerHeight-menu.offsetHeight-6,rect.bottom+menu.offsetHeight+12>innerHeight?rect.top-menu.offsetHeight-4:rect.bottom+4))+'px';
+  };
+  menu.querySelector('.pl-move').addEventListener('toggle',place);
+  requestAnimationFrame(()=>{
+    if(!menu.matches(':popover-open'))return;
+    place();
+    menu.scrollTop=0;
     menu.querySelector('button:enabled')?.focus({preventScroll:true});
   });
 }
