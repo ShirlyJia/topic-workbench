@@ -27,7 +27,8 @@ function panelTitle(name,n,extra=''){
 }
 
 export function createScheduleMap(root,scope,redraw){
-  let zoom=1,fit=false,route='all',pendingFocus=false;
+  let zoom=null,fit=false,route='all',pendingFocus=false;
+  const currentZoom=paper=>zoom??(paper.dataset.compact==='true' ? .95 : .9);
   let saved=null;
   function locateRoute(paper){
     paper.scrollTo({left:0,top:0});
@@ -53,14 +54,14 @@ export function createScheduleMap(root,scope,redraw){
 
   function useRoute(key,node=''){
     if(!Object.hasOwn(mapRoutes,key))return;
-    scope.node=node;route=key;zoom=1;fit=false;saved=null;
+    scope.node=node;route=key;zoom=null;fit=false;saved=null;
     pendingFocus=true;
   }
   function select(key){
     const target=displayKey(key);
     if(key&&!mapRoutes[route].nodes.includes(target)){
       const match=Object.keys(mapRoutes).find(k=>mapRoutes[k].nodes.includes(target));
-      if(match){route=match;zoom=1;fit=false}
+      if(match){route=match;zoom=null;fit=false}
     }
     scope.node=key;pendingFocus=true;saved=null;
   }
@@ -80,10 +81,10 @@ export function createScheduleMap(root,scope,redraw){
     }
     if(d.plRoute)useRoute(d.plRoute);
     else if(d.plZoom){
-      if(d.plZoom==='fit'){fit=true;zoom=1}
-      else zoom=Math.max(.5,Math.min(3,(Math.round(zoom*10)+(d.plZoom==='in'?2:-2))/10));
-      redraw();
       const paper=root.querySelector('.pl-paper');
+      if(d.plZoom==='fit'){fit=true;zoom=1}
+      else zoom=Math.max(.5,Math.min(3,(Math.round(currentZoom(paper)*100)+(d.plZoom==='in'?20:-20))/100));
+      redraw();
       if(scope.node)centerNode(paper);else locateRoute(paper);
       return true;
     }else return false;
@@ -125,7 +126,7 @@ export function createScheduleMap(root,scope,redraw){
       paper.style.setProperty('--fit-height',100*vb.width/vb.height+'cqh');
     }
     paper.firstElementChild.classList.toggle('pl-fit',fit);
-    paper.style.setProperty('--diagram-zoom',zoom);
+    paper.style.setProperty('--diagram-zoom',currentZoom(paper));
     paper.querySelectorAll('[data-pl-node]').forEach(el=>{
       const key=diagramKey(route,el.dataset.plNode),n=common.filter(r=>inNode(r,key)).length;
       el.dataset.focusKey=key;
