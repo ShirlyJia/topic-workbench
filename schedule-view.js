@@ -1,6 +1,6 @@
 import {esc} from './stage-settings.js';
 import {icon} from './schedule-icons.js';
-import {searchProjects,schedulePeople,hasFilter} from './schedule-scope.js';
+import {searchProjects,schedulePeople,hasFilter,onBoard} from './schedule-scope.js';
 import {createStageBoard} from './stage-board.js';
 import {cardFlow} from './card-flow.js';
 import {pipelinePriority,priorityKey} from './pipeline-model.js';
@@ -114,6 +114,7 @@ export function createScheduleView(root,api){
     lastDay=day;
     const state=getState(),edit=api.canMaintain();
     projects=state.projects.map(p=>cardFlow(p,state.scheduleStages,day));
+    if(mode==='board')projects=projects.filter(onBoard);
     calendar=calendarForRows(projects,day,state.scheduleStages);
     const page=root.querySelector('.schedule-page');
     if(!page||Boolean(page.querySelector('[data-pl-new]'))!==edit){

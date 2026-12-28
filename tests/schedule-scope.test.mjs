@@ -55,9 +55,11 @@ test('流程图选中算法交付后，看板仍按原范围显示，不附加�
   const root={...events,querySelector:s=>s==='.sb-body'?body:s==='.pl-scroll'?pane:null};
   const filters={...scope,node:'package'},rows=fixture();
   const board=createStageBoard(root,{canMaintain:()=>false,getState:()=>({scheduleStages:stages})},filters);
-  for(const [view,count] of [['all',10],['active',7],['long',1],['frozen',1],['ended',1]]){
+  for(const [view,count] of [['all',9],['active',7],['long',1],['frozen',1]]){
     filters.view=view;
-    board.paint(rows,day,'board',rows.length);
+    board.paint(rows,day,'board',9);
+    assert.match(body.innerHTML,/全部<span>9<\/span>/);
+    assert.doesNotMatch(body.innerHTML,/已结束|data-pl-view="ended"|data-pl-drop="ended"|data-stage-card="done"/);
     assert.match(body.innerHTML,new RegExp(`data-pl-view="${view}" aria-pressed="true"`));
     assert.match(body.innerHTML,/class="pl-grid"/);
     assert.match(body.innerHTML,/data-pl-focus=/);
@@ -66,7 +68,7 @@ test('流程图选中算法交付后，看板仍按原范围显示，不附加�
     assert.equal((body.innerHTML.match(/data-stage-card=/g)||[]).length,count);
     assert.equal(filters.node,'package');
   }
-  for(const view of ['all','active','long','frozen','ended']){
+  for(const view of ['all','active','long','frozen']){
     filters.view=view;
     board.paint([placed('交付','package')],day,'board',1);
     const active=['all','active'].includes(view);
@@ -82,10 +84,10 @@ test('流程图选中算法交付后，看板仍按原范围显示，不附加�
   assert.match(body.innerHTML,/原卡未签收/);
 });
 
-test('长期、冻结、已结束保留全部看板上的阶段标题、卡片顺序和拖放目标',()=>{
+test('长期和冻结保留全部看板上的阶段标题、卡片顺序和拖放目标',()=>{
   const rows=[...fixture(),placed('长期方向','long'),placed('已暂停','pause'),placed('已交付','done')];
   const all=visible(rows);
-  for(const view of ['long','frozen','ended']){
+  for(const view of ['long','frozen']){
     const result=visible(rows,{view});
     const lane=all.columns.find(c=>c.id===view);
     assert.deepEqual(result.columns,[lane]);
@@ -95,17 +97,18 @@ test('长期、冻结、已结束保留全部看板上的阶段标题、卡片�
   }
 });
 
-test('默认全部和四个分组都按项目计数，跨列不产生第二份记录',()=>{
+test('看板只统计推进中、长期和冻结，跨列不产生第二份记录',()=>{
   const rows=fixture();
   const {columns,counts}=visible(rows);
-  assert.deepEqual(counts,{all:10,active:7,long:1,frozen:1,ended:1});
-  assert.deepEqual(ids(columns.flatMap(c=>c.items)),ids(rows));
+  assert.deepEqual(counts,{all:9,active:7,long:1,frozen:1});
+  assert.ok(!columns.some(c=>c.id==='ended'));
+  assert.deepEqual(ids(columns.flatMap(c=>c.items)),ids(rows).filter(id=>id!=='done'));
   for(const [view,count] of Object.entries(counts))assert.equal(visible(rows,{view}).rows.length,count);
   const source=rows.find(r=>r.p.id==='algo');
   moveOnBoard(source,'frozen','',day);
   const after=visible(rows.map(r=>inspect(r.p)));
-  assert.deepEqual(after.counts,{all:10,active:6,long:1,frozen:2,ended:1});
-  assert.equal(new Set(ids(after.columns.flatMap(c=>c.items))).size,10);
+  assert.deepEqual(after.counts,{all:9,active:6,long:1,frozen:2});
+  assert.equal(new Set(ids(after.columns.flatMap(c=>c.items))).size,9);
 });
 
 test('全局搜索跨状态，结果紧凑且按优先级排列，选定列与负责人可叠加',()=>{
@@ -118,10 +121,11 @@ test('全局搜索跨状态，结果紧凑且按优先级排列，选定列与�
   };
   const all=search({query:'p2'});
   assert.equal(all.columns,null);
-  assert.equal(all.rows.length,10);
+  assert.equal(all.rows.length,9);
   assert.deepEqual(ids(search({query:'P2',view:'frozen'}).rows),['pause']);
   assert.deepEqual(ids(search({node:'algo',owner:'甲'}).rows),['重点','次要','algo']);
-  assert.equal(search({owner:'乙',view:'ended'}).rows.length,0);
+  assert.equal(search({query:'done'}).rows.length,0);
+  assert.equal(search({owner:'甲'}).counts.all,11);
   assert.equal(search({query:'重点 甲'}).rows.length,1);
   assert.deepEqual(cards,original);
 });
@@ -147,7 +151,7 @@ test('同一份节点和计划日期可从三种视图搜到，不把后续日�
   assert.equal(cards[0].date,'2027-01-01');
 });
 
-test('三视图共用原卡中的冻结原因、结论和长期进展，修改后立即按新摘要检索',()=>{
+test('共用检索保留历史结论，修改后立即按新摘要检索',()=>{
   const items=[
     {...project('冻结项目'),lifecycle:'frozen',freezeReason:'等待样本授权',frozenAt:day},
     {...project('完成项目'),lifecycle:'completed',result:'误差下降',closedAt:day},
@@ -227,7 +231,7 @@ test('计划确认和管理员跟踪常驻全图，二者可同时列出同一�
   assert.deepEqual(filtered('unassigned'),['custom']);
   assert.deepEqual(filtered('watch'),['draft']);
   assert.deepEqual(filtered('algo'),['draft']);
-  assert.deepEqual(visible(cases).counts,{all:3,active:2,long:0,frozen:1,ended:0});
+  assert.deepEqual(visible(cases).counts,{all:3,active:2,long:0,frozen:1});
 });
 
 test('工程三步可跳转、原路退回、暂停后恢复，同列不重复落记录，不生成工程签收和开工日',()=>{
@@ -277,6 +281,23 @@ test('旧版工程暂存按结构化阶段展示，名称和备注不触发流�
   assert.deepEqual(buckets.package,['delivery']);
   assert.deepEqual(visible(rows,{query:'测试'}).columns,null);
   assert.deepEqual(visible([], {view:'active'}).columns.slice(-3).map(c=>c.id),['accept','handoff','engineering']);
+});
+
+test('研究完成、终止和工程结束移出看板，流程图保留原卡，工程恢复排期后重新出现',()=>{
+  const archived=['completed','terminated'].map(lifecycle=>({...project(lifecycle),lifecycle,closedAt:day}));
+  const p={...project('交接'),lifecycle:'completed',scheduleOutcome:'handedOff',pipeline:{received:day,receiver:'工程甲'}};
+  for(const id of ['handoff','engineering','ended','handoff']){
+    p.scheduleStage={id,since:day,...(id==='ended'?{outcome:'delivered'}:{})};
+    const rows=[...archived,p].map(inspect);
+    const before=structuredClone(rows);
+    const board=visible(rows);
+    const ended=id==='ended';
+    assert.deepEqual(ids(board.rows),ended?[]:[p.id]);
+    assert.equal(board.counts.all,ended?0:1);
+    assert.equal(board.counts.active,board.counts.all);
+    assert.equal(rows.filter(r=>inScope(r,'done')).length,ended?3:2);
+    assert.deepEqual(rows,before);
+  }
 });
 
 test('已签收项目手动移动不覆盖正式排期，取消排期或交付后按原卡更新',()=>{

@@ -132,7 +132,7 @@ test('优先级为长期的冻结项目保留原级别，不能混入长期跟�
   const cards=[ongoing,frozen,unset].map(read);
   const before=structuredClone(frozen);
   const {counts}=boardRows(cards,scope);
-  assert.deepEqual(counts,{all:3,active:1,long:1,frozen:1,ended:0});
+  assert.deepEqual(counts,{all:3,active:1,long:1,frozen:1});
   assert.deepEqual(cards.map(pipelinePriority),['长期','长期','']);
   assert.deepEqual(searchProjects(cards,{...scope,query:'未定级'}).map(row=>row.p.id),[unset.id]);
   assert.deepEqual(frozen,before);

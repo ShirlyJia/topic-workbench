@@ -12,7 +12,7 @@ import {createScheduleMap} from './schedule-map.js';
 import {scheduleCardContent} from './schedule-card-content.js';
 import {transferred} from './schedule-stages.js';
 import {scheduleFields,openScheduleField} from './schedule-fields.js';
-import {shelves,shelf,boardRows,hasFilter,dropColumns,engineeringSteps} from './schedule-scope.js';
+import {boardShelves,shelf,onBoard,boardRows,hasFilter,dropColumns,engineeringSteps} from './schedule-scope.js';
 
 const time=(date,today)=>!date?'':date.slice(0,4)===today.slice(0,4)?date.slice(5).replace('-','/') :date.slice(2).replaceAll('-','/');
 const nameOf=r=>r.p.name||'未命名项目';
@@ -139,7 +139,7 @@ function boardGrid(columns,cards,expanded){
   }).join('');
 }
 
-function showMenu(trigger,r,config){
+function showMenu(trigger,r,config,mode){
   const menu=document.getElementById('pl-actions');
   if(!menu||menu.matches(':popover-open')&&menu.dataset.pid===r.p.id)return;
   if(menu.matches(':popover-open'))menu.hidePopover();
@@ -151,13 +151,14 @@ function showMenu(trigger,r,config){
   const actual=r.manual?workflow(r.p,config):r;
   const state=actual.draft?'暂存 · '+actual.label:actual.label;
   const current=r.lane==='ended'?'done':r.node;
+  const destinations=mode==='board'?boardDestinations.filter(([key])=>key!=='done'):boardDestinations;
   const follow=r.watched?'<button type="button" data-pl-move="unwatch">取消跟踪</button>':
     '<button type="button" data-pl-move="watch">加入跟踪</button>';
   menu.innerHTML=`<div class="pl-menu-label">${r.manual?'原卡 · ':''}${esc(state)}</div>
     ${next.length?actionButton(next[0]):''}
     <div class="pl-other">${next.slice(1).map(actionButton).join('')}${follow}</div>
     <details class="pl-move"><summary class="pl-menu-label pl-move-label">移动卡片<span>仅调整位置</span></summary>
-    <div class="pl-destinations">${boardDestinations.map(([key,title])=>
+    <div class="pl-destinations">${destinations.map(([key,title])=>
       `<button type="button" data-pl-move="${key}" ${key===current?'aria-current="step" disabled':''}>${title}</button>`).join('')}</div></details>`;
   const place=()=>{
     if(!menu.matches(':popover-open'))return;
@@ -225,7 +226,7 @@ export function createStageBoard(root,api,scope){
     reset=false;
     // A diagram selection belongs to its side panel, never to the board.
     const result=boardRows(common,{view,query,owner});
-    const tabs=shelves.map(([id,title])=>{
+    const tabs=boardShelves.map(([id,title])=>{
       const count=result.counts[id];
       return `<button type="button" data-pl-view="${id}" aria-pressed="${id===view}">${title}<span>${id==='all'&&count!==total?count+' / '+total:count}</span></button>`;
     }).join('');
@@ -319,7 +320,7 @@ export function createStageBoard(root,api,scope){
     }
     if(d.plMore){
       const r=rows.find(row=>row.p.id===d.plMore);
-      if(r&&api.canMaintain())showMenu(target,r,api.getState().scheduleStages);else e.preventDefault();
+      if(r&&api.canMaintain())showMenu(target,r,api.getState().scheduleStages,mode);else e.preventDefault();
       return;
     }
     const pid=target.closest('.pl-menu')?.dataset.pid;
@@ -337,7 +338,7 @@ export function createStageBoard(root,api,scope){
         if(mode==='map'){
           diagram.follow(next,intent.zone);
           api.redraw();
-        }else if(!moved&&!hasFilter(scope)){
+        }else if(onBoard(next)&&!moved&&!hasFilter(scope)){
           if(scope.view!=='all')scope.view=shelf(next);
           scrollToStart();api.redraw();
         }

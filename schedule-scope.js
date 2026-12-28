@@ -4,7 +4,10 @@ import {mapLabels,stepLabels} from './pipeline-map.js';
 import {scheduleCardContent} from './schedule-card-content.js';
 
 // Shelves partition the projects. Map nodes (e.g. priority and handoff) may overlap.
-export const shelves=[['all','全部'],['active','推进中'],['long','长期'],['frozen','冻结'],['ended','已结束']];
+export const boardShelves=[['all','全部'],['active','推进中'],['long','长期'],['frozen','冻结']];
+export const shelves=[...boardShelves,['ended','已结束']];
+// A completed research project can still be waiting for engineering or in development.
+export const onBoard=row=>row.lane!=='ended';
 const inactive=new Set(shelves.slice(2).map(([key])=>key));
 export const shelf=row=>inactive.has(row.lane)?row.lane:'active';
 export const columnKey=row=>groupOf(row)==='research'?researchBranch(row):groupOf(row);
@@ -17,7 +20,7 @@ const columns=lanes.flatMap(([key,name,,node])=>{
   if(key==='engineering')return ['handoff','engineering'].map(id=>[id,stepLabels[id],id]);
   return [[key,name,['inbox','verify'].includes(key)?'group-'+key:node]];
 });
-const otherColumns=[['long','长期跟踪','long'],['frozen','冻结','pause'],['ended','已结束','done']];
+const otherColumns=[['long','长期跟踪','long'],['frozen','冻结','pause']];
 const allColumns=[...columns,...otherColumns];
 export const dropColumns=columns.filter(([id])=>id!=='research')
   .map(([id,title,key])=>({id,title,key,items:[]}));
@@ -65,11 +68,13 @@ export function searchProjects(rows,{query,owner},calendar=[],today){
 
 export function boardRows(common,scope){
   const {view,node}=scope;
-  const counts={all:common.length,active:0,long:0,frozen:0,ended:0};
+  const counts={all:0,active:0,long:0,frozen:0};
   const rows=[];
   const buckets=new Map();
   for(const r of common){
+    if(!onBoard(r))continue;
     const kind=shelf(r);
+    counts.all++;
     counts[kind]++;
     if(node?!inScope(r,node):view!=='all'&&kind!==view)continue;
     rows.push(r);
