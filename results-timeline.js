@@ -39,6 +39,8 @@ function entryMarkup(project, date, data, editable, showStatus) {
     ? `<button type="button" class="result-teams${teams?'':' is-empty'}" data-project-open="${pid}" data-edit-teams title="修改${projectTeamCaption}" aria-label="修改${projectTeamCaption}，${teams||'未标记'}">${teams||'＋ '+projectTeamCaption}</button>`
     : teams ? `<span class="result-teams" title="${projectTeamCaption}">${teams}</span>` : '';
   const materials = project.materials?.length || 0;
+  const parent=parentCardMarkup(project.id,data);
+  const record=conclusion?`<div class="result-conclusion"><span class="result-label">${label}</span>${conclusion}</div>`:'';
   const context=richHasContent({text:description,html:formatted.description})?
     '<details class="result-context"><summary>问题陈述</summary><div class="rich-content">'+richHTML(formatted.description,description)+'</div></details>':'';
   const reopen=editable?`<button type="button" data-reopen-project="${pid}">${transferred(project)?'重启研究':'恢复跟进'}</button>`:'';
@@ -46,8 +48,7 @@ function entryMarkup(project, date, data, editable, showStatus) {
     <div class="result-stamp">${stamp}</div>
     <article class="result-record" data-project-highlight="${pid}">
       <header><h3><button type="button" data-project-open="${pid}" title="打开项目详情">${esc(project.name)} <span class="result-open" aria-hidden="true">↗</span></button></h3>${participation}${status}</header>
-      ${parentCardMarkup(project.id,data)}
-      ${conclusion?`<div class="result-conclusion"><span class="result-label">${label}</span>${conclusion}</div>`:''}
+      ${kind==='frozen'?record+parent:parent+record}
       ${kind==='frozen'?'':facts(kind==='completed'?'影响与证据':'已有进展与可复用信息',project.impact,formatted.impact)}
       ${context||materials||reopen?`<footer>${context}${materials?`<button type="button" data-project-open="${pid}">${materials} 份资料 ↗</button>`:''}${reopen}</footer>`:''}
     </article></li>`;

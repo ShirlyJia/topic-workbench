@@ -73,12 +73,15 @@ function card(r,today,edit,focus,column,state){
   const detail=[round&&!archived?'第'+round+'轮':'',!same?status:'',timing].filter(Boolean).join(' · ');
   const caption=[summary,supplement].filter(Boolean).join(' · ');
   const preview=caption?`<span class="pl-caption" title="${esc(caption)}">${esc(summary)}${supplement?`<span>${esc(supplement)}</span>`:''}</span>`:'';
+  const reasonFirst=r.lane==='frozen'&&r.phase==='frozen';
+  const heading=`<span class="pl-title" title="${title}">${title}</span>`;
+  const cardLabel=name=>esc((reasonFirst?[caption,name]:[name,caption]).filter(Boolean).join(' · '));
+  const identity=[nameOf(r),value,status,draft?'暂存':''].filter(Boolean).join(' · ');
   const danger=r.forced||r.late||node==='exception';
   const handle=edit?'<span class="pl-grip" aria-hidden="true" title="拖动调整位置"><svg height="16" width="12" viewBox="0 0 12 16" fill="currentColor"><path d="M1 1h3v3H1zM7 1h3v3H7zM1 6h3v3H1zM7 6h3v3H7zM1 11h3v3H1zM7 11h3v3H7z"/></svg></span>':'';
   return `<article class="pl-card${danger?' pl-urgent':''}${draft?' pl-draft':''}" data-stage-card="${id}" ${edit?'draggable="true"':''} data-project-highlight="${id}" data-node-key="${node}">
-    <button type="button" data-project-open="${id}" class="pl-open" title="${esc([nameOf(r),caption].filter(Boolean).join(' · '))}" aria-label="打开原卡 · ${title} · ${value} · ${esc(status)}${draft?' · 暂存':''}${caption?' · '+esc(caption):''}">
-      <span class="pl-title" title="${title}">${title}</span>
-      ${preview}
+    <button type="button" data-project-open="${id}" class="pl-open" title="${cardLabel(nameOf(r))}" aria-label="打开原卡 · ${cardLabel(identity)}">
+      ${reasonFirst?preview+heading:heading+preview}
     </button>
     <div class="pl-meta">${handle}${rank}${stamp}
       ${edit?`<button type="button" class="pl-more" data-pl-more="${id}" aria-label="推进或移动 · ${title}" title="推进、退回或移动" popovertarget="pl-actions">${icon('more',18)}</button>`:''}

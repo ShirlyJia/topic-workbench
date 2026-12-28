@@ -1,3 +1,5 @@
+import {projectLifecycle} from './project-lifecycle.js';
+
 /** Project-owned presentation only: hiding a section never removes its content. */
 export const DETAIL_SECTION_TITLES = Object.freeze({
   description:'问题陈述', result:'成果记录', disposition:'状态记录', comments:'评论池',
@@ -22,21 +24,29 @@ export function detailSectionTitle(project,key) {
   return detailLayout(project).titles[key]?.trim()||DETAIL_SECTION_TITLES[key]||'栏目';
 }
 
+// Pin the existing record only for the duration of a freeze. Never persist
+// this override in the user's section order or hidden-section preferences.
+export const pinnedDetailSection=project=>projectLifecycle(project)==='frozen'?'disposition':null;
+
 export function visibleDetailSections(project,availableKeys) {
-  const layout=detailLayout(project),available=new Set(availableKeys);
-  return layout.order.filter(key=>available.has(key)&&!layout.hidden.includes(key));
+  const layout=detailLayout(project),available=new Set(availableKeys),pin=pinnedDetailSection(project);
+  const keys=layout.order.filter(key=>key!==pin&&available.has(key)&&!layout.hidden.includes(key));
+  if(pin&&available.has(pin))keys.unshift(pin);
+  return keys;
 }
 
 export function moveDetailSection(project,key,step,availableKeys) {
   const layout=detailLayout(project),visible=visibleDetailSections(project,availableKeys),index=visible.indexOf(key),next=index+step;
   if(![-1,1].includes(step)||index<0||next<0||next>=visible.length)return false;
+  const pin=pinnedDetailSection(project);
+  if(key===pin||visible[next]===pin)return false;
   const from=layout.order.indexOf(key),to=layout.order.indexOf(visible[next]);
   [layout.order[from],layout.order[to]]=[layout.order[to],layout.order[from]];
   project.detailLayout=layout;return true;
 }
 
 export function setDetailSectionHidden(project,key,hidden) {
-  if(key==='description'||!Object.hasOwn(DETAIL_SECTION_TITLES,key))return false;
+  if(key==='description'||key===pinnedDetailSection(project)||!Object.hasOwn(DETAIL_SECTION_TITLES,key))return false;
   const layout=detailLayout(project);
   layout.hidden=layout.hidden.filter(value=>value!==key);
   if(hidden)layout.hidden.push(key);

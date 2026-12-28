@@ -3,6 +3,36 @@ import assert from 'node:assert/strict';
 import {detailNavigationMarkup} from '../detail-navigation.js';
 import {deliveryPageMarkup} from '../delivery-view.js';
 import {resultsTimelineMarkup} from '../results-timeline.js';
+import {visibleDetailSections,moveDetailSection,setDetailSectionHidden} from '../project-detail-layout.js';
+
+test('冻结只临时置顶状态记录，保留自定义栏目、隐藏设置和其他状态下的顺序',()=>{
+  const order=['comments','custom:one','description','disposition','materials'];
+  const p={lifecycle:'frozen',customSections:[{id:'one'}],detailLayout:{order,hidden:['materials']}};
+  const saved=structuredClone(p);
+  assert.deepEqual(visibleDetailSections(p,order),['disposition','comments','custom:one','description']);
+  assert.equal(moveDetailSection(p,'comments',-1,order),false);
+  assert.equal(moveDetailSection(p,'disposition',1,order),false);
+  assert.equal(setDetailSectionHidden(p,'disposition',true),false);
+  assert.deepEqual(p,saved);
+  assert.deepEqual(visibleDetailSections({...p,lifecycle:'terminated'},order),order.slice(0,-1));
+  p.detailLayout.hidden.push('disposition');
+  assert.deepEqual(visibleDetailSections(p,order),['disposition','comments','custom:one','description']);
+  assert.equal(moveDetailSection(p,'description',-1,order),true);
+  assert.deepEqual(visibleDetailSections(p,order),['disposition','comments','description','custom:one']);
+  p.lifecycle='active';
+  assert.deepEqual(visibleDetailSections(p,order),['comments','description','custom:one']);
+  assert.deepEqual(p.detailLayout.hidden,['materials','disposition']);
+});
+
+test('冻结时间线把原卡原因放在所属主项目和问题陈述前，只提供一处编辑',()=>{
+  const child={id:'c',name:'子课题',lifecycle:'frozen',freezeReason:'缺少有效反馈',description:'问题背景'};
+  const board={projects:[{id:'p',name:'主课题'},child],relations:[{main:'p',child:'c'}]};
+  for(const editable of [false,true]){
+    const html=resultsTimelineMarkup(board,()=>true,'frozen',{editable});
+    assert.match(html,/缺少有效反馈[\s\S]*card-parent-marker[\s\S]*问题背景/);
+    assert.equal(html.split('data-inline="freezeReason"').length,editable?2:1);
+  }
+});
 
 test('空栏目仍能从项目顶部添加，有内容时才提供跳转',()=>{
   const detail={children:[],sectionKeys:['description','comments'],planCount:0,materialCount:0};

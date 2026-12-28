@@ -82,6 +82,11 @@ test('流程图选中算法交付后，看板仍按原范围显示，不附加�
   assert.equal((body.innerHTML.match(/data-stage-card=/g)||[]).length,3);
   assert.equal((body.innerHTML.match(/data-pl-step=/g)||[]).length,3);
   assert.match(body.innerHTML,/原卡未签收/);
+  const frozen=inspect({...project('冻结课题'),lifecycle:'frozen',freezeReason:'等待样本授权',frozenAt:day});
+  const moved=placed('仅移动位置','pause');
+  board.paint([frozen,moved],day,'board',2);
+  assert.match(body.innerHTML,/class="pl-caption"[^>]*>等待样本授权<\/span><span class="pl-title"[^>]*>冻结课题/);
+  assert.match(body.innerHTML,/class="pl-title"[^>]*>仅移动位置<\/span>[\s\S]*未冻结/);
 });
 
 test('长期和冻结保留全部看板上的阶段标题、卡片顺序和拖放目标',()=>{

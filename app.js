@@ -11,7 +11,7 @@ import {createCanvasEditor} from './canvas-editor.js?v=20261030-detail';
 import {CANVAS_ITEM_LABELS, canvasItemBounds, translateCanvasItem, restoreYellowNotes} from './canvas-items.js?v=20261030-detail';
 import {enrichProjectContent} from './project-content.js';
 import {orderedComments,moveComment,setCommentPinned,mountCommentSorting} from './comment-order.js';
-import {DETAIL_SECTION_TITLES, detailLayout, detailSectionTitle, visibleDetailSections, moveDetailSection, setDetailSectionHidden, renameDetailSection, removeCustomSection} from './project-detail-layout.js';
+import {DETAIL_SECTION_TITLES, detailLayout, detailSectionTitle, pinnedDetailSection, visibleDetailSections, moveDetailSection, setDetailSectionHidden, renameDetailSection, removeCustomSection} from './project-detail-layout.js';
 import {applyDomainTags} from './category-tags.js';
 import {currentWorkbenchAccount,openWorkbenchAccount,requestWorkbenchWorkspace,showWorkbench,workbenchAccountReady,workbenchViewScope,offlineBoard,cacheConfirmedBoard,restoreBoardCopy} from './workspace-account.js?v=20261127-login-entry';
 import {canEditWorkspace,createWorkspaceSync,readWorkspace,watchWorkspace} from './workspace-sync.js?v=20261127-durable-sync';
@@ -209,13 +209,17 @@ function cardMarkup(p,{instance,showCategoryTags}){
     : '';
   const nodes=visibleNodes(p),node=nodes.find(n=>n.focus)||nodes.find(n=>n.owner||n.targetDate||n.estimatedDate),children=childProjectRows(p.id,state);
   const expandable=p.kind==='direction',expanded=expandable&&(instance?instance.childrenExpanded===true:expandedDirectionTrees.has(p.id));
-  const eyebrow=[expandable?directionCardLabel(p,instance):'',projectLifecycle(p)==='frozen'?'<span class="lifecycle-badge frozen">'+lifecycleLabels.frozen+'</span>':''].filter(Boolean).join(' · ');
+  const frozen=projectLifecycle(p)==='frozen';
+  const note=frozen?displayDescription(frozenNote(p).text)||(p.stageRestart?'重启条件 · '+p.stageRestart:''):'';
+  const eyebrow=[expandable?directionCardLabel(p,instance):'',frozen?'<span class="lifecycle-badge frozen">'+lifecycleLabels.frozen+'</span>':''].filter(Boolean).join(' · ');
   const actions=instance?'<div class="card-placement-actions" role="group" aria-label="此处卡片操作">'+
     '<button type="button" class="card-copy" data-copy-instance="'+esc(instance.id)+'" data-hint="复制到画板" aria-keyshortcuts="Control+D Meta+D" aria-label="复制'+esc(p.name)+'到画板"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M13 5V3H3v10h2"/></svg></button>'+
     '<button type="button" class="card-remove-reference" data-remove-instance="'+esc(instance.id)+'" data-hint="移除此处引用" aria-label="移除此处引用"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><path d="M6.5 10h7" stroke-linecap="round"/></svg></button></div>':'';
-  return childBadgeMarkup(children.length,p.id,{expandable,expanded})+(eyebrow||instance?.focus?'<div class="card-eyebrow">'+eyebrow+(instance?.focus?'<span class="focus-mark">★ 本处重点</span>':'')+'</div>':'')+'<div class="card-heading">'+pageIcon+'<h3 class="card-title">'+esc(p.name)+'</h3>'+actions+'<button class="detail-arrow" data-open="'+esc(p.id)+'" aria-label="查看'+esc(p.name)+'详情">↗</button></div>'+
+  return childBadgeMarkup(children.length,p.id,{expandable,expanded})+(eyebrow||instance?.focus?'<div class="card-eyebrow">'+eyebrow+(instance?.focus?'<span class="focus-mark">★ 本处重点</span>':'')+'</div>':'')+
+  (note?'<p class="card-note freeze-preview">'+esc(note)+'</p>':'')+
+  '<div class="card-heading">'+pageIcon+'<h3 class="card-title">'+esc(p.name)+'</h3>'+actions+'<button class="detail-arrow" data-open="'+esc(p.id)+'" aria-label="查看'+esc(p.name)+'详情">↗</button></div>'+
   parentCardMarkup(p.id,state,{preferredParent:focusedDirection?.rows.find(row=>row.project.id===p.id)?.parent.id})+'<div class="card-tags">'+priorityControl(p,true)+(instance||mobile()?cardTopicDirection(p):'')+assigneeListMarkup(projectAssignees(p))+categoryTags+'</div>'+
-  (p.description?'<p class="card-note">'+esc(displayDescription(p.description))+'</p>':'')+
+  (!note&&p.description?'<p class="card-note">'+esc(displayDescription(p.description))+'</p>':'')+
   boardDateMarkup(p)+(node?.owner&&!node.targetDate&&!node.estimatedDate?'<div class="card-footer">'+esc(node.owner)+'</div>':'')+
   ((projectInstances(p.id).length>1||instance?.context)?'<div class="card-reference">'+(projectInstances(p.id).length>1?'<span>'+projectInstances(p.id).length+' 处引用</span>':'')+(instance?.context?'<span title="'+esc(instance.context)+'">有本处备注</span>':'')+'</div>':'')+(expanded?childTreeMarkup(children):'');
 }
@@ -587,7 +591,8 @@ function projectSectionMarkup(p,block,keys){
   const index=keys.indexOf(block.key),custom=block.key.startsWith('custom:'),title=detailSectionTitle(p,block.key);
   const input=custom?'data-inline="title" data-section-id="'+esc(block.key.slice(7))+'"':'data-inline="layoutTitle" data-layout-key="'+esc(block.key)+'"';
   const remove=custom?'<button type="button" data-delete-section="'+esc(block.key.slice(7))+'" aria-label="删除栏目 '+esc(title)+'" title="删除栏目，可撤销">×</button>':block.key!=='description'?'<button type="button" data-hide-section="'+esc(block.key)+'" aria-label="隐藏栏目 '+esc(title)+'，保留内容" title="隐藏栏目，内容保留">×</button>':'';
-  return '<section class="project-content-section '+(block.className||'')+'" data-detail-section="'+esc(block.key)+'"><header class="project-section-head"><input class="inline-input section-title-input" '+input+' aria-label="'+esc(title)+'栏目名称" placeholder="'+esc(custom?'栏目名称':DETAIL_SECTION_TITLES[block.key])+'" value="'+esc(custom?p.customSections.find(section=>'custom:'+section.id===block.key).title:title)+'"><div class="section-tools"><button type="button" data-move-section="'+esc(block.key)+'" data-step="-1" aria-label="上移栏目 '+esc(title)+'" title="上移"'+(index===0?' disabled':'')+'>↑</button><button type="button" data-move-section="'+esc(block.key)+'" data-step="1" aria-label="下移栏目 '+esc(title)+'" title="下移"'+(index===keys.length-1?' disabled':'')+'>↓</button>'+remove+'</div>'+(block.action||'')+'</header>'+block.body+'</section>';
+  const tools=index<0?'':'<div class="section-tools"><button type="button" data-move-section="'+esc(block.key)+'" data-step="-1" aria-label="上移栏目 '+esc(title)+'" title="上移"'+(index===0?' disabled':'')+'>↑</button><button type="button" data-move-section="'+esc(block.key)+'" data-step="1" aria-label="下移栏目 '+esc(title)+'" title="下移"'+(index===keys.length-1?' disabled':'')+'>↓</button>'+remove+'</div>';
+  return '<section class="project-content-section '+(block.className||'')+'" data-detail-section="'+esc(block.key)+'"><header class="project-section-head"><input class="inline-input section-title-input" '+input+' aria-label="'+esc(title)+'栏目名称" placeholder="'+esc(custom?'栏目名称':DETAIL_SECTION_TITLES[block.key])+'" value="'+esc(custom?p.customSections.find(section=>'custom:'+section.id===block.key).title:title)+'">'+tools+(block.action||'')+'</header>'+block.body+'</section>';
 }
 function projectDetailSections(p,nodes){
   const blocks=[],description=displayDescription(p.description);
@@ -602,7 +607,7 @@ function projectDetailSections(p,nodes){
   return blocks;
 }
 function detailRestoreMenu(p,available){
-  const hidden=detailLayout(p).hidden.filter(key=>available.includes(key));
+  const hidden=detailLayout(p).hidden.filter(key=>available.includes(key)&&key!==pinnedDetailSection(p));
   return hidden.length?'<div class="hidden-section-menu"><span>已隐藏的栏目</span>'+hidden.map(key=>'<button type="button" class="text-action" data-restore-section="'+esc(key)+'">＋ '+esc(detailSectionTitle(p,key))+'</button>').join('')+'</div>':'';
 }
 function commentPoolMarkup(p){
@@ -792,13 +797,16 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
   const scroll=$('detailBody').scrollTop,instance=state.instances.find(i=>i.id===instanceId&&i.pid===pid),nodes=visibleNodes(p);
   state.detail=pid;state.detailInstance=instance?.id||null;$('detail').dataset.lifecycle=projectLifecycle(p);
   const detailBlocks=projectDetailSections(p,nodes),availableSections=detailBlocks.map(block=>block.key);
-  const sectionKeys=visibleDetailSections(p,availableSections),maintainer=canMaintain();
+  const pin=pinnedDetailSection(p),sectionKeys=visibleDetailSections(p,availableSections),maintainer=canMaintain();
+  const movable=sectionKeys.filter(key=>key!==pin);
+  const renderSection=key=>projectSectionMarkup(p,detailBlocks.find(block=>block.key===key),movable);
   const navigation=detailNavigationMarkup({children:childProjectRows(pid,state),maintainer,sectionKeys,planCount:nodes.length,materialCount:p.materials.length,
     canLocate:!isClosedProject(p)&&(mobile()||projectInstances(pid).length>0),locationLabel:mobile()?'在「查找项目」中定位':'在画板定位',placement:instance,
     restoreMarkup:maintainer?detailRestoreMenu(p,availableSections):''});
   const parentHint=parentProjectHintMarkup(p.id,state);
   let html='<div class="detail-title-tools"><div class="detail-kind-row"><label class="kind-select"><select data-inline="kind" aria-label="项目类型"><option value="project"'+(p.kind!=='direction'?' selected':'')+'>项目</option><option value="direction"'+(p.kind==='direction'?' selected':'')+'>长期方向</option></select></label>'+(parentHint?'<span class="detail-child-label">子项目</span>':'')+projectCreatedAtMarkup(p.createdAt,maintainer)+researchStartMarkup(p,maintainer)+'</div>'+navigation+'</div>';
   html+=parentHint+'<div class="project-title-editor">'+inlineText('name','项目标题',p.name,{title:true,rows:1,autogrow:true})+'</div>';
+  if(sectionKeys.includes(pin))html+=renderSection(pin);
   const statuses=Object.entries(lifecycleLabels).filter(([value])=>!transferred(p)||['active','completed'].includes(value)).map(([value,label])=>{
     const text=transferred(p)?(value==='active'?'重启研究':'落地完成'):label;
     return '<option value="'+value+'"'+(projectLifecycle(p)===value?' selected':'')+'>'+text+'</option>';
@@ -813,7 +821,7 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
   const canJumpToPlan=sectionKeys.includes('plans')||maintainer&&nodes.length;
   if(deliverySummary)html+='<div class="detail-delivery-summary">'+deliverySummary+(canJumpToPlan?'<button type="button" data-delivery-plan-jump>查看交付计划 ↓</button>':'')+'</div>';
   $('jumpComments').hidden=!maintainer&&!sectionKeys.includes('comments');
-  html+=sectionKeys.map(key=>projectSectionMarkup(p,detailBlocks.find(block=>block.key===key),sectionKeys)).join('');
+  html+=movable.map(renderSection).join('');
   if(instance&&(instance.focus||instance.context))html+=section('本处备注',(instance.focus?'<p>★ 本处重点</p>':'')+(instance.context?'<div class="rich-content">'+richHTML(instance.richText?.context,instance.context)+'</div>':''),actionButton('编辑','placement',instance.id));
   projectTagPicker?.close();
   signedComments.detach();
