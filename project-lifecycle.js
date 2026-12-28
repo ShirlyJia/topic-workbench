@@ -13,6 +13,13 @@ export const isHistoryProject = project => projectLifecycle(project) !== 'active
 export const lifecycleField = project => ({completed:'result',terminated:'terminationReason',frozen:'freezeReason'}[projectLifecycle(project)] || 'result');
 export const lifecycleConclusionLabel = project => ({completed:'结项结论',terminated:'终止原因与结论',frozen:'冻结原因'}[projectLifecycle(project)] || '结项结论');
 export const lifecycleDate = project => projectLifecycle(project)==='frozen' ? project.frozenAt : project.closedAt;
+// Old terminations stored the reason in result. Read text and formatting from
+// the same field, including when the new reason was deliberately cleared.
+export function terminationNote(project) {
+  const legacy=projectLifecycle(project)==='terminated'&&project.terminationReason==null&&!project.richText?.terminationReason;
+  const key=legacy?'result':'terminationReason';
+  return {text:project[key]??'',html:project.richText?.[key]??''};
+}
 const validDay = value => typeof value==='string' && /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value+'T00:00:00Z')) && new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
 export function lifecycleToday() {
   return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());

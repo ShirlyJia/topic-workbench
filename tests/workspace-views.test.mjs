@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {detailNavigationMarkup} from '../detail-navigation.js';
 import {deliveryPageMarkup} from '../delivery-view.js';
 import {resultsTimelineMarkup} from '../results-timeline.js';
-import {visibleDetailSections,moveDetailSection,setDetailSectionHidden} from '../project-detail-layout.js';
+import {detailSectionTitle,visibleDetailSections,moveDetailSection,setDetailSectionHidden} from '../project-detail-layout.js';
+import {terminationNote} from '../project-lifecycle.js';
 
 test('冻结只临时置顶状态记录，保留自定义栏目、隐藏设置和其他状态下的顺序',()=>{
   const order=['comments','custom:one','description','disposition','materials'];
@@ -14,7 +15,7 @@ test('冻结只临时置顶状态记录，保留自定义栏目、隐藏设置�
   assert.equal(moveDetailSection(p,'disposition',1,order),false);
   assert.equal(setDetailSectionHidden(p,'disposition',true),false);
   assert.deepEqual(p,saved);
-  assert.deepEqual(visibleDetailSections({...p,lifecycle:'terminated'},order),order.slice(0,-1));
+  assert.deepEqual(visibleDetailSections({...p,lifecycle:'active'},order),order.slice(0,-1));
   p.detailLayout.hidden.push('disposition');
   assert.deepEqual(visibleDetailSections(p,order),['disposition','comments','custom:one','description']);
   assert.equal(moveDetailSection(p,'description',-1,order),true);
@@ -24,14 +25,50 @@ test('冻结只临时置顶状态记录，保留自定义栏目、隐藏设置�
   assert.deepEqual(p.detailLayout.hidden,['materials','disposition']);
 });
 
-test('冻结时间线把原卡原因放在所属主项目和问题陈述前，只提供一处编辑',()=>{
-  const child={id:'c',name:'子课题',lifecycle:'frozen',freezeReason:'缺少有效反馈',description:'问题背景'};
-  const board={projects:[{id:'p',name:'主课题'},child],relations:[{main:'p',child:'c'}]};
-  for(const editable of [false,true]){
-    const html=resultsTimelineMarkup(board,()=>true,'frozen',{editable});
-    assert.match(html,/缺少有效反馈[\s\S]*card-parent-marker[\s\S]*问题背景/);
-    assert.equal(html.split('data-inline="freezeReason"').length,editable?2:1);
+test('完成、终止和旧版结束项目按实际状态置顶，恢复跟进后沿用原布局',()=>{
+  for(const [state,key,title] of [
+    [{lifecycle:'completed'},'result','成果记录'],[{closed:true},'result','成果记录'],
+    [{lifecycle:'terminated'},'disposition','终止原因'],[{outcome:'停止推进'},'disposition','终止原因']
+  ]){
+    const order=['comments','description',key],p={...state,detailLayout:{order,hidden:[key]}};
+    const saved=structuredClone(p);
+    assert.equal(detailSectionTitle(p,key),title);
+    assert.deepEqual(visibleDetailSections(p,order),[key,'comments','description']);
+    assert.equal(setDetailSectionHidden(p,key,true),false);
+    assert.equal(moveDetailSection(p,key,1,order),false);
+    assert.equal(moveDetailSection(p,'comments',-1,order),false);
+    assert.deepEqual(p,saved);
+    p.lifecycle='active';
+    assert.deepEqual(visibleDetailSections(p,order),['comments','description']);
   }
+  assert.equal(detailSectionTitle({lifecycle:'terminated',detailLayout:{titles:{disposition:'复盘'}}},'disposition'),'复盘');
+});
+
+test('历史各状态的原卡记录排在关联和问题陈述前，仅维护者可编辑一次',()=>{
+  for(const [lifecycle,field,label] of [['frozen','freezeReason','冻结原因'],['completed','result','成果记录'],['terminated','terminationReason','终止原因']]){
+    const child={id:'c',name:'子课题',lifecycle,result:'上次结论',[field]:'本次决定',description:'问题背景'};
+    const board={projects:[{id:'p',name:'主课题'},child],relations:[{main:'p',child:'c'}]};
+    for(const editable of [false,true]){
+      const html=resultsTimelineMarkup(board,()=>true,lifecycle,{editable});
+      assert.match(html,new RegExp('</header>\\s*<div class="result-conclusion"><span class="result-label">'+label+'</span>'));
+      assert.match(html,/本次决定[\s\S]*card-parent-marker[\s\S]*问题背景/);
+      assert.doesNotMatch(html,/上次结论/);
+      assert.equal(html.split('data-inline="'+field+'"').length,editable?2:1);
+    }
+  }
+});
+
+test('旧终止记录兼容原成果富文本，原因一旦单独记录或清空就不显示旧成果',()=>{
+  const p={id:'x',name:'旧课题',outcome:'停止推进',result:'旧结论',richText:{result:'<p>旧结论</p>'}};
+  const history=()=>resultsTimelineMarkup({projects:[p],relations:[]});
+  assert.deepEqual(terminationNote(p),{text:p.result,html:p.richText.result});
+  assert.match(history(),/旧结论/);
+  p.terminationReason='缺少数据';
+  assert.deepEqual(terminationNote(p),{text:'缺少数据',html:''});
+  assert.match(history(),/缺少数据/);
+  assert.doesNotMatch(history(),/旧结论/);
+  p.terminationReason='';
+  assert.doesNotMatch(history(),/旧结论|缺少数据/);
 });
 
 test('空栏目仍能从项目顶部添加，有内容时才提供跳转',()=>{

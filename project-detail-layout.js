@@ -19,14 +19,25 @@ export function detailLayout(project) {
   return {order,hidden,titles};
 }
 
-export function detailSectionTitle(project,key) {
-  if(key.startsWith('custom:'))return project.customSections?.find(section=>'custom:'+section.id===key)?.title||'未命名栏目';
-  return detailLayout(project).titles[key]?.trim()||DETAIL_SECTION_TITLES[key]||'栏目';
+export function defaultDetailSectionTitle(project,key) {
+  if(key==='disposition'&&projectLifecycle(project)==='terminated')return '终止原因';
+  return DETAIL_SECTION_TITLES[key]||'栏目';
 }
 
-// Pin the existing record only for the duration of a freeze. Never persist
-// this override in the user's section order or hidden-section preferences.
-export const pinnedDetailSection=project=>projectLifecycle(project)==='frozen'?'disposition':null;
+export function detailSectionTitle(project,key) {
+  if(key.startsWith('custom:'))return project.customSections?.find(section=>'custom:'+section.id===key)?.title||'未命名栏目';
+  return detailLayout(project).titles[key]?.trim()||defaultDetailSectionTitle(project,key);
+}
+
+// Pin the current record without rewriting the saved order or hidden sections.
+export function pinnedDetailSection(project) {
+  switch(projectLifecycle(project)){
+    case 'completed':return 'result';
+    case 'terminated':
+    case 'frozen':return 'disposition';
+    default:return null;
+  }
+}
 
 export function visibleDetailSections(project,availableKeys) {
   const layout=detailLayout(project),available=new Set(availableKeys),pin=pinnedDetailSection(project);
@@ -56,7 +67,7 @@ export function setDetailSectionHidden(project,key,hidden) {
 export function renameDetailSection(project,key,title) {
   if(!Object.hasOwn(DETAIL_SECTION_TITLES,key))return false;
   const layout=detailLayout(project),value=title.trim();
-  if(value&&value!==DETAIL_SECTION_TITLES[key])layout.titles[key]=value;else delete layout.titles[key];
+  if(value&&value!==defaultDetailSectionTitle(project,key))layout.titles[key]=value;else delete layout.titles[key];
   project.detailLayout=layout;return true;
 }
 

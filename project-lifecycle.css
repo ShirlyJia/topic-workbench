@@ -7,6 +7,12 @@
 .lifecycle-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:4px;font-size:10px;line-height:1.5;white-space:nowrap;font-weight:500;color:#64748b;background:#f1f4f8}
 .lifecycle-badge:before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor}
 .lifecycle-badge.completed{color:#338353;background:#edf6ef}.lifecycle-badge.terminated{color:#85613c;background:#f7f1e9}
+.project-card .card-note.result-preview{margin:0 0 8px}
+#detail .project-title-editor+:is(.result-editor,.disposition-editor){margin:10px 0 16px;padding:12px 14px;border:1px solid #d3e3ec;border-radius:9px;background:#eaf3f8}
+#detail[data-lifecycle="completed"] .result-editor{border-color:#dce8df;background:#f3f8f4}
+#detail[data-lifecycle="terminated"] .disposition-editor{border-color:#ece1d2;background:#fbf7f1}
+#detail .record-empty{margin:8px 6px;color:#77766d;font-size:13px}
+#detail .detail-body :is(.result-editor,.disposition-editor)>.inline-field:last-child{margin-bottom:0}
 .result-record>header{flex-wrap:wrap}.result-record>header h3{flex:1 1 220px}
 .result-event.lifecycle-terminated:before{background:#b48b63}.result-event.lifecycle-frozen:before{background:#8a9eb9}
 .detail-edit-properties .lifecycle-control{flex:0 0 auto;min-width:86px}
@@ -55,7 +61,6 @@
 #detail[data-lifecycle="frozen"] :is(.project-content-section,.detail-section,.detail-tags){border-color:#d9e6ed}
 #detail[data-lifecycle="frozen"] .rich-collapsible:not(.is-editing):hover{background:#e7f0f6}
 #detail[data-lifecycle="frozen"] .rich-collapsible.is-editing{background:#fff;border-color:#93b2c4;box-shadow:0 0 0 2px #93b2c412}
-#detail[data-lifecycle="frozen"] .disposition-editor{margin:10px 0 16px;padding:12px 14px;border:1px solid #d3e3ec;border-radius:9px;background:#eaf3f8}
 #detail[data-lifecycle="frozen"] .comment-entry{border-color:#d9e6ee;background:#fafdff;box-shadow:0 1px 3px #284b5d04}
 #detail[data-lifecycle="frozen"] :is(#commentForm,.comment-composer){border-color:#d9e6ee;background:#edf5f9}
 @media(hover:hover){.project-card.lifecycle-frozen:hover{background:#e9f3f8}.project-card.lifecycle-frozen:is(.is-active-project,.selected,.match,.direction-root,.direction-match):hover{background:#e4f0f6}.project-card.lifecycle-frozen:not(.is-active-project,.selected,.match,.direction-root,.direction-match):hover{border-color:#abc8d8;box-shadow:inset 0 1px 0 #ffffffb3,0 4px 14px #284b5d0c}}

@@ -5,7 +5,7 @@ import {parentCardMarkup} from './child-projects.js';
 import {richEditorMarkup, richHTML, richHasContent} from './rich-text.js?v=20261030-card-preview';
 import {isDeliveryDate, todayDate} from './delivery-model.js';
 import {displayDescription} from './presentation.js';
-import {projectLifecycle,isHistoryProject,lifecycleLabels,lifecycleField,lifecycleConclusionLabel,lifecycleDate} from './project-lifecycle.js';
+import {projectLifecycle,isHistoryProject,lifecycleLabels,lifecycleField,terminationNote,lifecycleDate} from './project-lifecycle.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -24,10 +24,10 @@ function entryMarkup(project, date, data, editable, showStatus) {
   const formatted = project.richText || {};
   const facts = (title, value, html) => richHasContent({text:value||'', html:html||''})
     ? '<div class="result-fact"><span class="result-label">'+title+'</span><div class="rich-content">'+richHTML(html,value)+'</div></div>' : '';
-  const kind=projectLifecycle(project),field=lifecycleField(project),label=lifecycleConclusionLabel(project);
-  const freeze=frozenNote(project);
-  const value=kind==='frozen'?freeze.text:project[field]??(kind==='terminated'?project.result:'')??'';
-  const html=kind==='frozen'?freeze.html:formatted[field]??(kind==='terminated'?formatted.result:'')??'';
+  const kind=projectLifecycle(project),field=lifecycleField(project);
+  const label={completed:'成果记录',terminated:'终止原因',frozen:'冻结原因'}[kind];
+  const {text:value,html}=kind==='frozen'?frozenNote(project):kind==='terminated'?terminationNote(project):
+    {text:project.result??'',html:formatted.result??''};
   const conclusion=editable
     ? richEditorMarkup({value,html,label:project.name+'的'+label,placeholder:'点击填写',attrs:'data-inline="'+field+'" data-timeline-pid="'+pid+'"',collapsible:true})
     : richHasContent({text:value,html})?'<div class="rich-content">'+richHTML(html,value)+'</div>':'';
@@ -48,8 +48,9 @@ function entryMarkup(project, date, data, editable, showStatus) {
     <div class="result-stamp">${stamp}</div>
     <article class="result-record" data-project-highlight="${pid}">
       <header><h3><button type="button" data-project-open="${pid}" title="打开项目详情">${esc(project.name)} <span class="result-open" aria-hidden="true">↗</span></button></h3>${participation}${status}</header>
-      ${kind==='frozen'?record+parent:parent+record}
+      ${record}
       ${kind==='frozen'?'':facts(kind==='completed'?'影响与证据':'已有进展与可复用信息',project.impact,formatted.impact)}
+      ${parent}
       ${context||materials||reopen?`<footer>${context}${materials?`<button type="button" data-project-open="${pid}">${materials} 份资料 ↗</button>`:''}${reopen}</footer>`:''}
     </article></li>`;
 }

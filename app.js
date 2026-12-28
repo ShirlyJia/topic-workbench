@@ -11,7 +11,7 @@ import {createCanvasEditor} from './canvas-editor.js?v=20261030-detail';
 import {CANVAS_ITEM_LABELS, canvasItemBounds, translateCanvasItem, restoreYellowNotes} from './canvas-items.js?v=20261030-detail';
 import {enrichProjectContent} from './project-content.js';
 import {orderedComments,moveComment,setCommentPinned,mountCommentSorting} from './comment-order.js';
-import {DETAIL_SECTION_TITLES, detailLayout, detailSectionTitle, pinnedDetailSection, visibleDetailSections, moveDetailSection, setDetailSectionHidden, renameDetailSection, removeCustomSection} from './project-detail-layout.js';
+import {defaultDetailSectionTitle, detailLayout, detailSectionTitle, pinnedDetailSection, visibleDetailSections, moveDetailSection, setDetailSectionHidden, renameDetailSection, removeCustomSection} from './project-detail-layout.js';
 import {applyDomainTags} from './category-tags.js';
 import {currentWorkbenchAccount,openWorkbenchAccount,requestWorkbenchWorkspace,showWorkbench,workbenchAccountReady,workbenchViewScope,offlineBoard,cacheConfirmedBoard,restoreBoardCopy} from './workspace-account.js?v=20261127-login-entry';
 import {canEditWorkspace,createWorkspaceSync,readWorkspace,watchWorkspace} from './workspace-sync.js?v=20261127-durable-sync';
@@ -27,7 +27,7 @@ import {SYNC_ORIGIN,boardFingerprint,prepareLiveStorage,readConfirmedLiveBoard,r
 import {richEditorMarkup, mountRichEditors, readRichEditor, richHTML, richHasContent, flushRichEditors, destroyRichEditors} from './rich-text.js?v=20261030-card-preview';
 import {frozenNote,saveFrozenNote} from './frozen-note.js';
 import {freezeCommentPickerMarkup,mountFreezeCommentPickers} from './freeze-comment-picker.js';
-import {projectLifecycle,isHistoryProject,lifecycleLabels,lifecycleField,lifecycleConclusionLabel,lifecycleDate} from './project-lifecycle.js';
+import {projectLifecycle,isHistoryProject,lifecycleLabels,lifecycleField,lifecycleConclusionLabel,lifecycleDate,terminationNote} from './project-lifecycle.js';
 import {readProjectFlow, setCurrentFlowNode, setProjectLifecycle, setFlowNodeAssignees} from './project-flow.js';
 import {flowMarkup, mountProjectFlow} from './project-flow-view.js';
 import {projectTeamField, setProjectTeams} from './project-teams.js';
@@ -202,6 +202,14 @@ function directionCardLabel(p,instance){
   if(!instance&&isProjectList())return '<span class="direction-card-label">'+directionIcon+'方向</span>';
   return '<button type="button" class="direction-card-focus" data-focus-direction="'+esc(p.id)+'" aria-label="聚焦方向：'+esc(p.name)+'" aria-pressed="'+(state.focusDirection===p.id)+'" title="聚焦此方向及关联小项目">'+directionIcon+'方向</button>';
 }
+function recordPreview(p){
+  switch(projectLifecycle(p)){
+    case 'completed':return displayDescription(p.result)||displayDescription(p.impact);
+    case 'terminated':return displayDescription(terminationNote(p).text);
+    case 'frozen':return displayDescription(frozenNote(p).text)||(p.stageRestart?'重启条件 · '+p.stageRestart:'');
+    default:return '';
+  }
+}
 function cardMarkup(p,{instance,showCategoryTags}){
   const categoryTags=showCategoryTags
     ? rankedTagIds(p.tagIds).slice(0,3).map(t=>tagMarkup(t)).join('')
@@ -210,13 +218,13 @@ function cardMarkup(p,{instance,showCategoryTags}){
   const nodes=visibleNodes(p),node=nodes.find(n=>n.focus)||nodes.find(n=>n.owner||n.targetDate||n.estimatedDate),children=childProjectRows(p.id,state);
   const expandable=p.kind==='direction',expanded=expandable&&(instance?instance.childrenExpanded===true:expandedDirectionTrees.has(p.id));
   const frozen=projectLifecycle(p)==='frozen';
-  const note=frozen?displayDescription(frozenNote(p).text)||(p.stageRestart?'重启条件 · '+p.stageRestart:''):'';
+  const note=recordPreview(p);
   const eyebrow=[expandable?directionCardLabel(p,instance):'',frozen?'<span class="lifecycle-badge frozen">'+lifecycleLabels.frozen+'</span>':''].filter(Boolean).join(' · ');
   const actions=instance?'<div class="card-placement-actions" role="group" aria-label="此处卡片操作">'+
     '<button type="button" class="card-copy" data-copy-instance="'+esc(instance.id)+'" data-hint="复制到画板" aria-keyshortcuts="Control+D Meta+D" aria-label="复制'+esc(p.name)+'到画板"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M13 5V3H3v10h2"/></svg></button>'+
     '<button type="button" class="card-remove-reference" data-remove-instance="'+esc(instance.id)+'" data-hint="移除此处引用" aria-label="移除此处引用"><svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><path d="M6.5 10h7" stroke-linecap="round"/></svg></button></div>':'';
   return childBadgeMarkup(children.length,p.id,{expandable,expanded})+(eyebrow||instance?.focus?'<div class="card-eyebrow">'+eyebrow+(instance?.focus?'<span class="focus-mark">★ 本处重点</span>':'')+'</div>':'')+
-  (note?'<p class="card-note freeze-preview">'+esc(note)+'</p>':'')+
+  (note?'<p class="card-note '+(frozen?'freeze-preview':'result-preview')+'">'+esc(note)+'</p>':'')+
   '<div class="card-heading">'+pageIcon+'<h3 class="card-title">'+esc(p.name)+'</h3>'+actions+'<button class="detail-arrow" data-open="'+esc(p.id)+'" aria-label="查看'+esc(p.name)+'详情">↗</button></div>'+
   parentCardMarkup(p.id,state,{preferredParent:focusedDirection?.rows.find(row=>row.project.id===p.id)?.parent.id})+'<div class="card-tags">'+priorityControl(p,true)+(instance||mobile()?cardTopicDirection(p):'')+assigneeListMarkup(projectAssignees(p))+categoryTags+'</div>'+
   (!note&&p.description?'<p class="card-note">'+esc(displayDescription(p.description))+'</p>':'')+
@@ -357,7 +365,7 @@ function applyFilter(options={}){
   renderGather();fitCardPreviews(world,state.frames);syncActiveProject();
 }
 function renderMobile(){projectList?.render();}
-function gatheredCard(project){const el=cardElement(project,null,{showCategoryTags:false});if(isClosedProject(project)&&project.result){let note=el.querySelector('.card-note');if(!note){note=document.createElement('p');note.className='card-note';el.append(note);}note.textContent=displayDescription(project.result);}el.addEventListener('click',e=>{if(!e.target.closest('select,input,button'))openDetail(project.id);});return el;}
+function gatheredCard(project){const el=cardElement(project,null,{showCategoryTags:false});el.addEventListener('click',e=>{if(!e.target.closest('select,input,button'))openDetail(project.id);});return el;}
 function renderDirectionGather(target){
   const model=focusedDirection;
   const matchesRow=({project})=>matchesTopicDirection(project)&&matchesContent(project);
@@ -592,14 +600,28 @@ function projectSectionMarkup(p,block,keys){
   const input=custom?'data-inline="title" data-section-id="'+esc(block.key.slice(7))+'"':'data-inline="layoutTitle" data-layout-key="'+esc(block.key)+'"';
   const remove=custom?'<button type="button" data-delete-section="'+esc(block.key.slice(7))+'" aria-label="删除栏目 '+esc(title)+'" title="删除栏目，可撤销">×</button>':block.key!=='description'?'<button type="button" data-hide-section="'+esc(block.key)+'" aria-label="隐藏栏目 '+esc(title)+'，保留内容" title="隐藏栏目，内容保留">×</button>':'';
   const tools=index<0?'':'<div class="section-tools"><button type="button" data-move-section="'+esc(block.key)+'" data-step="-1" aria-label="上移栏目 '+esc(title)+'" title="上移"'+(index===0?' disabled':'')+'>↑</button><button type="button" data-move-section="'+esc(block.key)+'" data-step="1" aria-label="下移栏目 '+esc(title)+'" title="下移"'+(index===keys.length-1?' disabled':'')+'>↓</button>'+remove+'</div>';
-  return '<section class="project-content-section '+(block.className||'')+'" data-detail-section="'+esc(block.key)+'"><header class="project-section-head"><input class="inline-input section-title-input" '+input+' aria-label="'+esc(title)+'栏目名称" placeholder="'+esc(custom?'栏目名称':DETAIL_SECTION_TITLES[block.key])+'" value="'+esc(custom?p.customSections.find(section=>'custom:'+section.id===block.key).title:title)+'">'+tools+(block.action||'')+'</header>'+block.body+'</section>';
+  return '<section class="project-content-section '+(block.className||'')+'" data-detail-section="'+esc(block.key)+'"><header class="project-section-head"><input class="inline-input section-title-input" '+input+' aria-label="'+esc(title)+'栏目名称" placeholder="'+esc(custom?'栏目名称':defaultDetailSectionTitle(p,block.key))+'" value="'+esc(custom?p.customSections.find(section=>'custom:'+section.id===block.key).title:title)+'">'+tools+(block.action||'')+'</header>'+block.body+'</section>';
 }
-function projectDetailSections(p,nodes){
+function projectRecordSection(p,key){
+  const life=projectLifecycle(p),completed=life==='completed',frozen=life==='frozen',editable=canMaintain();
+  const note=frozen?frozenNote(p):completed?{text:p.result??'',html:p.richText?.result??''}:terminationNote(p);
+  const showImpact=!frozen&&(editable||richHasContent({text:p.impact||'',html:p.richText?.impact}));
+  const label=lifecycleConclusionLabel(p);
+  const content=editable||richHasContent(note)
+    ?inlineText(lifecycleField(p),label,note.text,{rows:3,autogrow:true,html:note.html,
+      hideLabel:!frozen&&detailSectionTitle(p,key)===defaultDetailSectionTitle(p,key),
+      placeholder:completed?'写下解决了什么问题，或最终作出的决定…':'记录作出这个决定的原因…'})
+    :'<p class="record-empty">暂未填写</p>';
+  return {key,className:completed?'result-editor':'disposition-editor',
+    action:frozen&&editable?'<button type="button" class="text-action" data-select-freeze-comment="'+esc(p.id)+'">选择已有评论</button>':'',
+    body:content+(showImpact?inlineText('impact',completed?'影响与证据说明':'已有进展与可复用信息',p.impact||'',
+      {rows:2,autogrow:true,placeholder:completed?'数据变化、落地影响、验证边界…':''}):'')+
+      inlineText(frozen?'frozenAt':'closedAt',frozen?'冻结日期':completed?'结束日期':'终止日期',lifecycleDate(p)||'',{type:'date'})};
+}
+function projectDetailSections(p,nodes,pin){
   const blocks=[],description=displayDescription(p.description);
   if(canMaintain()||description||p.richText?.description)blocks.push({key:'description',className:'problem-statement',body:inlineText('description',detailSectionTitle(p,'description'),description,{rows:4,autogrow:true,placeholder:'描述需要解决的问题、场景与影响…'})});
-  if(projectLifecycle(p)==='completed')blocks.push({key:'result',className:'result-editor',body:inlineText('result','结项结论',p.result,{rows:3,autogrow:true,placeholder:'写下解决了什么问题，或最终作出的决定…'})+inlineText('impact','影响与证据说明',p.impact||'',{rows:2,autogrow:true,placeholder:'数据变化、落地影响、验证边界…'})+inlineText('closedAt','结束日期',p.closedAt||'',{type:'date'})});
-  const life=projectLifecycle(p),freeze=frozenNote(p);
-  if(['terminated','frozen'].includes(life))blocks.push({key:'disposition',className:'disposition-editor',action:life==='frozen'&&canMaintain()?'<button type="button" class="text-action" data-select-freeze-comment="'+esc(p.id)+'">选择已有评论</button>':'',body:inlineText(lifecycleField(p),lifecycleConclusionLabel(p),life==='frozen'?freeze.text:p.terminationReason??p.result??'',{rows:3,autogrow:true,html:life==='frozen'?freeze.html:undefined,placeholder:'记录作出这个决定的原因…'})+(life==='frozen'?'':inlineText('impact','已有进展与可复用信息',p.impact||'',{rows:2,autogrow:true}))+inlineText(life==='frozen'?'frozenAt':'closedAt',life==='frozen'?'冻结日期':'终止日期',lifecycleDate(p)||'',{type:'date'})});
+  if(pin)blocks.push(projectRecordSection(p,pin));
   (p.customSections||[]).forEach(section=>blocks.push({key:'custom:'+section.id,className:'custom-section',body:inlineText('body','栏目内容',section.body,{section:section.id,rows:3,autogrow:true,placeholder:'记录这个栏目下的内容…'})}));
   blocks.push({key:'comments',className:'comment-pool',body:commentPoolMarkup(p)},...inlineRelations(p.id));const history=directionHistory(p);if(history)blocks.push(history);
   if(nodes.length)blocks.push({key:'plans',body:nodes.map(node=>inlinePlan(node,nodes.length)).join(''),action:actionButton('＋ 计划','inline-node-add')});
@@ -643,7 +665,7 @@ function inlineText(key,label,value='',options={}){
   if(!options.title&&['description','result','impact','freezeReason','terminationReason','resumeCondition','body','note','context','commentDraft'].includes(key)){
     const p=byId[state.detail];
     const target=options.section?p?.customSections?.find(s=>s.id===options.section):options.comment?p?.comments?.find(c=>c.id===options.comment):options.node?p?.planNodes?.find(n=>n.id===options.node):options.relation?state.relations.find(r=>r.id===options.relation):p;
-    return '<div class="inline-field"><span>'+esc(label)+'</span>'+richEditorMarkup({value,html:options.html??target?.richText?.[key]??'',label,placeholder:options.placeholder||'点击填写，支持粘贴图片',attrs,collapsible:key!=='commentDraft'})+'</div>';
+    return '<div class="inline-field">'+(options.hideLabel?'':'<span>'+esc(label)+'</span>')+richEditorMarkup({value,html:options.html??target?.richText?.[key]??'',label,placeholder:options.placeholder||'点击填写，支持粘贴图片',attrs,collapsible:key!=='commentDraft'})+'</div>';
   }
   return '<label class="inline-field'+(options.title?' inline-title':'')+'"><span'+(options.title?' class="sr-only"':'')+'>'+esc(label)+'</span><textarea'+attrs+' class="inline-text" rows="'+(options.rows||2)+'" placeholder="'+esc(options.placeholder||'点击填写')+'">'+esc(value)+'</textarea></label>';
 }
@@ -664,10 +686,12 @@ function inlineRelations(pid){
       const title = isChild
         ? '<span class="related-project-title">'+name+' <span class="lifecycle-badge child-project-status '+lifecycle+'">'+lifecycleLabels[lifecycle]+'</span></span>'
         : name;
-      const closed = isClosedProject(project);
-      const summary = closed ? project.result : displayDescription(project.description);
-      return '<div class="relation-row"><button class="related-card" data-related="'+esc(project.id)+'"><strong>'+title+'<span>↗</span></strong>'+
-        (summary ? '<small class="shared-result">'+esc(summary)+'</small>' : '')+'</button>'+
+      const note=recordPreview(project);
+      const summary=note||(!isClosedProject(project)&&displayDescription(project.description));
+      const preview=summary?'<small class="shared-result">'+esc(summary)+'</small>':'';
+      const heading='<strong>'+title+'<span>↗</span></strong>';
+      return '<div class="relation-row"><button class="related-card" data-related="'+esc(project.id)+'">'+
+        (note?preview+heading:heading+preview)+'</button>'+
         (editable||relation.context||relation.richText?.context?inlineText('context','这项关联的说明',relation.context,{relation:relation.id,rows:2,placeholder:'可选：它与本方向有什么关系'}):'')+
         (!editable?(relation.draft?'<span class="draft-badge">待确认</span>':''):
         '<div class="row-actions">'+(relation.draft ? '<button class="draft-badge" data-confirm-relation="'+esc(relation.id)+'">待确认 · 点击确认</button>' : '<span></span>')+
@@ -796,8 +820,8 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
   const p=byId[pid];if(!p)return;if(state.detail!==pid&&!keepTrail)detailTrail.length=0;
   const scroll=$('detailBody').scrollTop,instance=state.instances.find(i=>i.id===instanceId&&i.pid===pid),nodes=visibleNodes(p);
   state.detail=pid;state.detailInstance=instance?.id||null;$('detail').dataset.lifecycle=projectLifecycle(p);
-  const detailBlocks=projectDetailSections(p,nodes),availableSections=detailBlocks.map(block=>block.key);
-  const pin=pinnedDetailSection(p),sectionKeys=visibleDetailSections(p,availableSections),maintainer=canMaintain();
+  const pin=pinnedDetailSection(p),detailBlocks=projectDetailSections(p,nodes,pin),availableSections=detailBlocks.map(block=>block.key);
+  const sectionKeys=visibleDetailSections(p,availableSections),maintainer=canMaintain();
   const movable=sectionKeys.filter(key=>key!==pin);
   const renderSection=key=>projectSectionMarkup(p,detailBlocks.find(block=>block.key===key),movable);
   const navigation=detailNavigationMarkup({children:childProjectRows(pid,state),maintainer,sectionKeys,planCount:nodes.length,materialCount:p.materials.length,
@@ -893,7 +917,7 @@ function switchFlowStatus(pid,nodeId){
   return false;
 }
 function lifecycleFields(kind,p={}){
-  const freeze=frozenNote(p),options=finishOptions(p);
+  const freeze=frozenNote(p),termination=terminationNote(p),options=finishOptions(p);
   const allowed=['completed','terminated','frozen'].filter(id=>id!=='completed'||options.length);
   return selectField('recordLifecycle','记录为',kind,allowed.map(value=>[value,lifecycleLabels[value]]))+projectTeamField(p,true)+
     '<div class="lifecycle-fields" data-lifecycle-fields="completed"'+(kind!=='completed'?' hidden':'')+'>'+
@@ -901,7 +925,7 @@ function lifecycleFields(kind,p={}){
       ...(options.length===1?[]:[['','请选择结项去向']]),...options.map(id=>[id,id==='research'?'纯研究完成，无需工程':dispositions[id]])
     ])+(options.includes('research')?'<p class="sb-explain">开发完成的算法先交付，再由工程确认接手。无需工程的研究写明结论和适用范围，其他去向写明交接人和材料。</p>':'')+
     richArea('result','结项结论（必填）',p.result,p.richText?.result)+'</div>'+
-    '<div class="lifecycle-fields" data-lifecycle-fields="terminated"'+(kind!=='terminated'?' hidden':'')+'>'+richArea('terminationReason','终止原因与结论（必填）',p.terminationReason??(projectLifecycle(p)==='terminated'?p.result:''),p.richText?.terminationReason??(projectLifecycle(p)==='terminated'?p.richText?.result:''))+'</div>'+
+    '<div class="lifecycle-fields" data-lifecycle-fields="terminated"'+(kind!=='terminated'?' hidden':'')+'>'+richArea('terminationReason','终止原因与结论（必填）',termination.text,termination.html)+'</div>'+
     '<div class="lifecycle-fields" data-lifecycle-fields="frozen"'+(kind!=='frozen'?' hidden':'')+'><p class="lifecycle-form-hint">保留在画板原位置。已有排期在重启时需重新确认。</p>'+freezeCommentPickerMarkup(p.id)+richArea('freezeReason','冻结原因（必填）',freeze.text,freeze.html)+field('restart','重启条件',p.stageRestart||'')+'</div>'+
     '<div class="lifecycle-fields" data-lifecycle-fields="completed terminated"'+(kind==='frozen'?' hidden':'')+'>'+richArea('impact','影响与可复用信息',p.impact,p.richText?.impact)+'</div>'+field('recordDate','记录日期',(projectLifecycle(p)===kind?(kind==='frozen'?p.frozenAt:p.closedAt):'')||todayDate(),'date','required max="'+todayDate()+'"');
 }

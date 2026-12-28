@@ -2,7 +2,7 @@
 // assigns a role, confirms receipt or closes the original project.
 import {meaningful} from './pipeline-reuse.js';
 import {displayDescription} from './presentation.js';
-import {projectLifecycle} from './project-lifecycle.js';
+import {projectLifecycle,terminationNote} from './project-lifecycle.js';
 import {frozenNote} from './frozen-note.js';
 import {transferred} from './schedule-stages.js';
 import {isDeliveryDate,todayDate} from './delivery-model.js';
@@ -91,7 +91,7 @@ export function scheduleCardContent(row,today=todayDate()){
     if(restart&&!summary.includes(restart))supplement='重启条件 · '+restart;
   }else if(lane==='ended'&&phase==='ended'){
     const engineering=transferred(p)&&['delivered','notPlanned'].includes(stage.outcome);
-    summary=kind==='terminated'?text(p.terminationReason??p.result):first(engineering&&stage.note,p.result,p.impact);
+    summary=kind==='terminated'?text(terminationNote(p).text):first(engineering&&stage.note,p.result,p.impact);
     if(engineering)role('工程负责人',names(stage.owners)||m.receiver);
   }else if(lane==='ended'||lane==='frozen'){
     summary=current;
