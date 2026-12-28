@@ -11,32 +11,31 @@
   <link rel="stylesheet" href="editor.css">
   <link rel="stylesheet" href="rich-text.css?v=20261222-rich-edit">
   <link rel="stylesheet" href="project-flow.css?v=20261218-wrapped-flow">
-  <link rel="stylesheet" href="delivery.css?v=20261225-simplify">
-  <link rel="stylesheet" href="workbench.css?v=20261225-simplify">
+  <link rel="stylesheet" href="delivery.css?v=20261228-retire-actions">
+  <link rel="stylesheet" href="workbench.css?v=20261228-retire-actions">
   <link rel="stylesheet" href="canvas-items.css?v=20261222-outline-corners">
-  <link rel="stylesheet" href="canvas-references.css?v=20261102-pan-fit"><link rel="stylesheet" href="child-projects.css?v=20261214-child-status">
-  <link rel="stylesheet" href="workspace-polish.css?v=20261225-simplify">
+  <link rel="stylesheet" href="canvas-references.css?v=20261102-pan-fit"><link rel="stylesheet" href="child-projects.css?v=20261228-retire-actions">
+  <link rel="stylesheet" href="workspace-polish.css?v=20261228-retire-actions">
   <link rel="stylesheet" href="detail-panel.css?v=20261218-pinned-title"><link rel="stylesheet" href="canvas-selection.css">
   <link rel="stylesheet" href="color-presets.css?v=20261210-outline-colors">
   <link rel="stylesheet" href="frame-layers.css?v=20261130-frame-colors">
   <link rel="stylesheet" href="tag-editor.css?v=20261130-tag-tones">
   <link rel="stylesheet" href="direction-focus.css?v=20261030-direction2">
-  <link rel="stylesheet" href="project-assignee.css?v=20261218-directory-pickers">
+  <link rel="stylesheet" href="project-assignee.css?v=20261228-retire-actions">
   <link rel="stylesheet" href="card-surfaces.css?v=20261127-card-topics">
   <link rel="stylesheet" href="detail-density.css?v=20261225-simplify">
   <link rel="stylesheet" href="detail-navigation.css?v=20261225-simplify">
   <link rel="stylesheet" href="project-list.css?v=20261225-simplify">
   <link rel="stylesheet" href="canvas-navigation.css?v=20261102-pan-fit">
   <link rel="stylesheet" href="date-styles.css?v=20261214-board-only">
-  <link rel="stylesheet" href="workspace-header.css?v=20261225-simplify">
+  <link rel="stylesheet" href="workspace-header.css?v=20261228-retire-actions">
   <link rel="stylesheet" href="workspace-account.css?v=20261126-account">
   <link rel="stylesheet" href="signed-comments.css?v=20261221-replies">
   <link rel="stylesheet" href="member-links.css?v=20261218-company-mentions">
   <link rel="stylesheet" href="relation-picker.css?v=20261217-relation-search">
   <link rel="stylesheet" href="project-teams.css?v=20261217-team-marks">
   <link rel="stylesheet" href="project-lifecycle.css?v=20261113-frozen-style">
-  <link rel="stylesheet" href="viewer-mode.css?v=20261225-simplify">
-  <link rel="stylesheet" href="action-board.css?v=20261225-simplify">
+  <link rel="stylesheet" href="viewer-mode.css?v=20261228-retire-actions">
   <link rel="stylesheet" href="global-search.css?v=20261214-board-only">
   <link rel="stylesheet" href="workspace-login.css?v=20261222-recovery">
   <link rel="stylesheet" href="board-recovery.css?v=20261218-1">
@@ -60,7 +59,6 @@
         <button class="sidebar-item" id="resultsNav"><span class="nav-symbol" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h12v14H4zM7 7h6M7 10h6m-6 3h3"/></svg></span><span>成果与历史</span><small id="resultsCount">0</small></button>
         <button class="sidebar-item" id="deliveryNav"><span class="nav-symbol" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2"/></svg></span><span>延期记录</span><small id="deliveryCount" class="delivery-nav-count" hidden>0</small></button>
       </nav>
-      <nav class="sidebar-section" aria-label="行动看板"><div class="sidebar-label label-actions"><span>行动看板</span><button data-create-board title="新建看板或导入分组" aria-label="新建看板或导入分组">＋</button></div><div id="quickBoardNav"></div></nav>
     </div>
     <a class="sidebar-handbook" href="https://www.feishu.cn/docx/KC1BdMCvEoH759xjHxActqNjncg#doxcntt2wMXk8hGHxNBkvxvhUKd"
        target="_blank" rel="noopener noreferrer nofollow" aria-label="科研项目管理机制手册，在新标签页打开">
@@ -92,7 +90,6 @@
     </div>
   </header>
   <p id="loadCaption" class="load-caption" role="status">正在载入项目…</p>
-  <button id="deliveryReminder" class="delivery-reminder" hidden></button>
   <nav class="filterbar" aria-label="项目筛选">
     <div class="topic-direction-bar">
       <span id="topicDirectionLabel">议题方向</span>
@@ -189,10 +186,10 @@
     "./board-publication.js": "./board-publication.js?v=20261214-draft-recovery",
     "./board-publication.js?v=20261127-sync-draft": "./board-publication.js?v=20261214-draft-recovery",
     "./child-projects.js": "./child-projects.js?v=20261218-retire-outcome",
-    "./global-search.js": "./global-search.js?v=20261218-retire-outcome",
-    "./workbench-model.js": "./workbench-model.js?v=20261225-product-priority",
-    "./color-presets.js": "./color-presets.js?v=20261210-outline-colors",
-    "./color-presets.js?v=20261030-detail": "./color-presets.js?v=20261210-outline-colors",
+    "./global-search.js": "./global-search.js?v=20261228-retire-actions",
+    "./workbench-model.js": "./workbench-model.js?v=20261228-retire-actions",
+    "./color-presets.js": "./color-presets.js?v=20261228-retire-actions",
+    "./color-presets.js?v=20261030-detail": "./color-presets.js?v=20261228-retire-actions",
     "./tag-editor.js?v=20261030-tag-counts": "./tag-editor.js?v=20261130-tag-tones",
     "./project-tag-picker.js?v=20261124-tag-picker": "./project-tag-picker.js?v=20261130-tag-tones",
     "./canvas-items.js": "./canvas-items.js?v=20261210-outline-colors",
@@ -252,10 +249,10 @@
     "./stage-editor.js": "./stage-editor.js?v=20261225-product-priority",
     "./schedule-model.js": "./schedule-model.js?v=20261225-stage-cards",
     "./schedule-view.js": "./schedule-view.js?v=20261225-nav-actions",
-    "./workbench-views.js?v=20261102-results": "./workbench-views.js?v=20261225-simplify",
+    "./workbench-views.js?v=20261102-results": "./workbench-views.js?v=20261228-retire-actions",
     "./persistence.js?v=20261030-comment-interactions": "./persistence.js?v=20261223-stage-rules",
     "./direction-focus.js?v=20261030-direction2": "./direction-focus.js?v=20261112-lifecycle",
-    "./workbench-views.js": "./workbench-views.js?v=20261225-simplify",
+    "./workbench-views.js": "./workbench-views.js?v=20261228-retire-actions",
     "./direction-focus.js": "./direction-focus.js?v=20261112-lifecycle",
     "./rich-text.js": "./rich-text.js?v=20261222-rich-edit",
     "./rich-text.js?v=20261030-card-preview": "./rich-text.js?v=20261222-rich-edit",
@@ -264,6 +261,6 @@
 }
   </script>
   <script type="module" src="workspace-account.js?v=20261222-recovery"></script>
-  <script type="module" src="app.js?v=20261225-nav-actions"></script>
+  <script type="module" src="app.js?v=20261228-retire-actions"></script>
 </body>
 </html>

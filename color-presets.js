@@ -105,9 +105,7 @@ export function applyProfessionalColors(input) {
       if (replacement) row[key] = replacement;
     }
   };
-  for (const row of [...(data.tags||[]),...(data.frames||[]),...(data.quickBoards||[])]) {
-    update(row);update(row.frameSync);
-  }
+  for (const row of [...(data.tags||[]),...(data.frames||[])]) update(row);
   return data;
 }
 

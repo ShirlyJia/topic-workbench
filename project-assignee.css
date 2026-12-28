@@ -7,9 +7,7 @@
 .assignee-more{color:#79808a;font-size:10px;white-space:nowrap}
 .card-tags .project-assignee{font-size:11px}
 .card-tags .assignee-list{margin-left:2px}
-.card-tags .assignee-avatar,.board-ledger-title .assignee-avatar{width:18px;height:18px;font-size:9px}
-.board-ledger-title .project-assignee{max-width:90px;font-size:11px}
-.board-ledger-title .assignee-list{flex:none;max-width:34%;flex-wrap:nowrap}
+.card-tags .assignee-avatar{width:18px;height:18px;font-size:9px}
 .detail-assignee-field{display:flex;align-items:center;gap:5px;min-width:0;color:#79766d;font-size:12px;white-space:nowrap}
 .detail-assignee-field button{display:inline-flex;align-items:center;max-width:225px;min-height:27px;padding:2px 5px;border-radius:5px}
 .detail-assignee-field button:hover,.detail-assignee-field button:focus-visible{background:#f0f2f5}

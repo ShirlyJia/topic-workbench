@@ -19,14 +19,13 @@ function entry(type,id,title,meta,segments){const parts=segments.filter(s=>s.tex
 export function buildSearchIndex(data) {
   const tags=new Map((data.tagDefinitions||data.tags||[]).map(t=>[t.id,t.name]));
   const projects=new Map((data.projects||[]).map(p=>[p.id,p]));
-  const frames=data.frames||[],boards=data.quickBoards||[],placements=data.instances||[];
+  const frames=data.frames||[],placements=data.instances||[];
   const result=[];
   for(const p of projects.values()){
     const copies=placements.filter(i=>i.pid===p.id),copyIds=new Set(copies.map(i=>i.id));
     const groups=frames.filter(f=>f.members?.some(id=>copyIds.has(id))).map(f=>f.name);
-    const linkedBoards=boards.filter(b=>b.projectIds?.includes(p.id));
     const parents=(data.relations||[]).filter(r=>r.child===p.id).map(r=>projects.get(r.main)?.name).filter(Boolean);
-    const parts=[segment('标题',p.name,'',8),segment('负责人',projectAssignees(p).map(person=>person.name).join(' '),'',4),segment('分类标签',(p.tagIds||[]).map(id=>tags.get(id)).filter(Boolean).join(' '),'',4),segment('分组',[...groups,...linkedBoards.map(b=>b.name)].join(' '),'',3),segment('主方向',parents.join(' '),'relations',3)];
+    const parts=[segment('标题',p.name,'',8),segment('负责人',projectAssignees(p).map(person=>person.name).join(' '),'',4),segment('分类标签',(p.tagIds||[]).map(id=>tags.get(id)).filter(Boolean).join(' '),'',4),segment('分组',groups.join(' '),'',3),segment('主方向',parents.join(' '),'relations',3)];
     parts.push(segment('议题方向',topicDirectionLabel(p.topicDirection),'',4));
     parts.push(segment(projectTeamCaption,projectTeamLabel(p),'',4));
     for(const [field,label,section] of [['description','问题陈述','description'],['result','结论','result'],['impact','影响','result'],['freezeReason','冻结原因','disposition'],['terminationReason','终止原因','disposition'],['resumeCondition','恢复条件','disposition']])parts.push(segment(label,p.richText?.[field]||p[field],section));
@@ -36,12 +35,10 @@ export function buildSearchIndex(data) {
     for(const n of p.planNodes||[])parts.push(segment('计划节点',[n.title,n.owner,n.estimatedDate,n.targetDate,n.richText?.note||n.note].filter(Boolean).join(' '),'plans'));
     for(const r of (data.relations||[]).filter(r=>r.child===p.id||r.main===p.id))parts.push(segment('关联说明',r.note||r.context,'relations'));
     for(const i of copies)parts.push(segment('画板备注',i.context));
-    for(const b of linkedBoards)parts.push(segment('看板备注',b.contexts?.[p.id]));
     parts.push(...materials(p.materials));
     result.push(entry('project',p.id,p.name,[p.kind==='direction'?'主方向':'',p.lifecycle==='frozen'?'Frozen':p.lifecycle==='terminated'?'已终止':p.closed?'已完成':'',...parents,...groups].filter(Boolean).join(' · '),parts));
   }
   for(const f of frames)result.push(entry('frame',f.id,f.name,'画板分组',[segment('分组',f.name,'',6),segment('说明',f.notes||f.description)]));
-  for(const b of boards)result.push(entry('board',b.id,b.name,'行动看板',[segment('看板',b.name,'',6),segment('说明',b.notes),...Object.values(b.contexts||{}).map(c=>segment('备注',c))]));
   for(const i of data.canvasItems||[]){
     if(i.type==='outline'){
       const title=plainText(i.title);if(title)result.push(entry('annotation',i.id,title,'虚线框',[segment('标题',title,'',6)]));

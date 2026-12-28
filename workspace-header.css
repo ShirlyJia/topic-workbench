@@ -6,8 +6,6 @@
 .board-sync-popover .workspace-sync-time time{color:inherit!important}
 .sidebar .sidebar-head{margin-bottom:14px}
 .sidebar .nav-symbol svg{display:block}
-.sidebar .sidebar-section[aria-label="行动看板"]:has(.board-start) .label-actions button{display:none}
-.board-reader .sidebar-section[aria-label="行动看板"]:has(.board-start){display:none}
 .board-reader .tools :is(.tool-separator,[data-tool]:not([data-tool="pan"],[data-tool="select"])){display:none}
 .canvas-navigation .canvas-intro:has(#canvasCount:empty){display:none}
 .tools .canvas-pan-tool{white-space:nowrap}

@@ -29,30 +29,15 @@
 .segment button {padding-left:9px;padding-right:9px;}
 
 .workbench-view {padding:32px 40px 72px;}
-.overview-heading,.board-page-head {margin-bottom:28px;gap:24px;}
+.overview-heading {margin-bottom:28px;gap:24px;}
 .overview-heading p {margin-top:8px;}
 .section-row {margin:36px 0 20px;}
-.quick-board-grid {gap:24px;}
-.quick-board {padding:22px 24px;}
-.quick-board > header {gap:12px;}
-.quick-board-heading {gap:10px;}
-.quick-board-actions {gap:6px;}
-.quick-board > p {margin:14px 0 20px;line-height:1.85;}
-.quick-board > p:empty {display:none;}
-.quick-projects {gap:10px;}
-.quick-projects > button {gap:12px;padding:7px 0;}
-.quick-board > .quick-projects {margin-top:16px;}
-.quick-board > p + .quick-projects {margin-top:0;}
-.board-empty-add {padding-top:16px;}
-.overview-projects,.board-project-grid,.outcome-grid {gap:22px;}
+.overview-projects,.outcome-grid {gap:22px;}
 .workbench-view .project-card,.mobile-list .project-card,.gather-cards .project-card {padding:20px;}
 .workbench-view .card-tags,.mobile-list .card-tags,.gather-cards .card-tags {gap:6px;margin-top:12px;}
 .workbench-view .card-note,.mobile-list .card-note,.gather-cards .card-note {margin-top:14px;line-height:1.7;}
 .workbench-view .card-footer,.mobile-list .card-footer,.gather-cards .card-footer {margin-top:14px;gap:9px;}
 .workbench-view .card-reference,.mobile-list .card-reference,.gather-cards .card-reference {margin-top:12px;}
-.board-note {margin-bottom:30px;}
-.board-project-context {padding:0 20px 18px;}
-.board-project-actions {gap:12px;margin-bottom:6px;}
 .outcome-card {padding:24px;}
 .outcome-card h3 {margin:16px 0 12px;}
 .outcome-card footer {margin-top:24px;padding-top:16px;}
@@ -152,8 +137,6 @@ body.comment-sorting,body.comment-sorting *{cursor:grabbing!important;user-selec
   .tag-list {gap:7px;}
   .filter-controls {gap:8px;}
   .workbench-view {padding:28px 28px 60px;}
-  .quick-board {padding:20px;}
-  .quick-board-grid {gap:20px;}
 }
 
 @media (max-width:760px) {
@@ -168,16 +151,12 @@ body.comment-sorting,body.comment-sorting *{cursor:grabbing!important;user-selec
   .filter-controls {gap:8px;}
   .filter-tag {padding:5px 7px;}
   .workbench-view {padding:22px 18px 44px;}
-  .overview-heading,.board-page-head {gap:12px;margin-bottom:22px;}
+  .overview-heading {gap:12px;margin-bottom:22px;}
   .section-row {margin:30px 0 16px;}
-  .quick-board-grid,.overview-projects,.board-project-grid,.outcome-grid {gap:18px;}
-  .quick-board,.outcome-card {padding:18px;}
-  .quick-board > p {margin:12px 0 16px;}
-  .quick-projects {gap:8px;}
-  .quick-projects > button {padding:6px 0;}
+  .overview-projects,.outcome-grid {gap:18px;}
+  .outcome-card {padding:18px;}
   .workbench-view .project-card,.mobile-list .project-card,.gather-cards .project-card {padding:18px;}
   .mobile-list,body.list-view .mobile-list {gap:16px;padding:20px 18px 36px;}
-  .board-project-context {padding:0 18px 16px;}
   .detail-top {padding:8px 18px 6px;gap:10px;}
   .detail-body {padding:0 22px 40px;}
   .detail-toolbar {gap:5px;}

@@ -47,7 +47,6 @@ button.card-parent-trigger:hover,button.card-parent-trigger:focus-visible{backgr
 .card-parent-menu>.text-action>span{flex:1;min-width:0;overflow-wrap:anywhere;}
 .card-parent-menu small{flex:none;font-size:10px;color:#9d978d;}
 .project-card:not(.dragging):has(.card-parent-marker:is([open],:hover,:focus-within)){z-index:6;}
-.board-project:has(.card-parent-marker:is([open],:hover,:focus-within)){position:relative;overflow:visible;z-index:6;}
 .outcome-card .card-parent-marker{margin:5px 0 8px;}
 .outcome-card:has(.card-parent-marker:is([open],:hover,:focus-within)){position:relative;z-index:6;}
 @media(max-width:760px){.child-project-actions{gap:8px}.child-project-actions .text-action{min-height:36px}.child-project-badge{right:10px;top:10px}}

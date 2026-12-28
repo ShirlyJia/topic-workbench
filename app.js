@@ -6,7 +6,7 @@ import {stageDetail,stageVersion} from './stage-editor.js';
 import {stageKey,stagePhase,stageNames,transferred,finishOptions,dispositions,logStage} from './schedule-stages.js';
 import {applyViewerMode,removeRetiredSession} from './viewer-mode.js';
 import {buildSearchIndex,matchesKeywords} from './global-search.js';
-import {mountGlobalSearch} from './global-search-view.js?v=20261214-board-only';
+import {mountGlobalSearch} from './global-search-view.js?v=20261228-retire-actions';
 import {createCanvasEditor} from './canvas-editor.js?v=20261030-detail';
 import {CANVAS_ITEM_LABELS, canvasItemBounds, translateCanvasItem, restoreYellowNotes} from './canvas-items.js?v=20261030-detail';
 import {enrichProjectContent} from './project-content.js';
@@ -16,7 +16,7 @@ import {applyDomainTags} from './category-tags.js';
 import {currentWorkbenchAccount,openWorkbenchAccount,requestWorkbenchWorkspace,showWorkbench,workbenchAccountReady,workbenchViewScope,offlineBoard,cacheConfirmedBoard,restoreBoardCopy} from './workspace-account.js?v=20261127-login-entry';
 import {canEditWorkspace,createWorkspaceSync,readWorkspace,watchWorkspace} from './workspace-sync.js?v=20261127-durable-sync';
 import {mountBoardSyncStatus} from './board-sync-view.js?v=20261225-simplify';
-import { enrichWorkbench, isClosedProject, sortProjectsByPriority, collectDirectionResults, syncFrameBoards } from './workbench-model.js';
+import { enrichWorkbench, isClosedProject, sortProjectsByPriority, collectDirectionResults } from './workbench-model.js';
 import { createWorkbenchViews, colorControl } from './workbench-views.js?v=20261102-results';
 import { createPersistence } from './persistence.js';
 import {researchStartMarkup,setResearchStart} from './research-cycle.js';
@@ -97,7 +97,14 @@ function refreshSearchIndex(){searchEntries=buildSearchIndex(state);projectSearc
 let storage = createPersistence({key:storageKey('topic-workbench-v2'),onStatus: result => {
   if (result?.ok === false || result?.success === false) setSaveStatus(false);
 }});
-function documentData() { return {schemaVersion:2,...(state.scheduleStages?{scheduleStages:state.scheduleStages}:{}), workbenchVersion:state.workbenchVersion, frameBoardSyncVersion:state.frameBoardSyncVersion, domainTagVersion:state.domainTagVersion, projectContentVersion:state.projectContentVersion, canvasNoteStyleVersion:state.canvasNoteStyleVersion, quickBoards:state.quickBoards, deliveryEvents:state.deliveryEvents||[], sourceDetachedVersion:state.sourceDetachedVersion, projects:state.projects, tags:state.tagDefinitions, relations:state.relations, frames:state.frames, instances:state.instances, canvasItems:state.canvasItems||[], view:state.boardView}; }
+function documentData() {
+  // Preserve optional archive fields exactly. Older documents may have neither.
+  return {schemaVersion:2,...(state.scheduleStages?{scheduleStages:state.scheduleStages}:{}), workbenchVersion:state.workbenchVersion,
+    ...(state.frameBoardSyncVersion!==undefined?{frameBoardSyncVersion:state.frameBoardSyncVersion}:{}),
+    domainTagVersion:state.domainTagVersion, projectContentVersion:state.projectContentVersion, canvasNoteStyleVersion:state.canvasNoteStyleVersion,
+    ...(state.quickBoards!==undefined?{quickBoards:state.quickBoards}:{}),
+    deliveryEvents:state.deliveryEvents||[], sourceDetachedVersion:state.sourceDetachedVersion, projects:state.projects, tags:state.tagDefinitions, relations:state.relations, frames:state.frames, instances:state.instances, canvasItems:state.canvasItems||[], view:state.boardView};
+}
 function refreshSaveStatus(){
   let local=offlineBoard()?'offline':localSavePhase;
   if(local==='saved'){
@@ -125,11 +132,10 @@ function setOnlineSaveStatus(phase,message,status){
 function save(history = true, {publish=true}={}) {
   if(!canMaintain()){localSavePhase=viewingArchive?'draft':'reader';refreshSaveStatus();return true;}
   try {
-    const synced=syncFrameBoards(state),recordHistory=history||dirty;
+    const recordHistory=history||dirty;
     storage.commit(documentData(),{recordHistory});
     if (publish&&!needsDraftReview) cloudSync?.change(documentData());
     if(recordHistory)$('toast').querySelector('[data-undo-latest]')?.remove();
-    if(synced)workbench?.renderNav();
     setSaveStatus(true);$('undo').disabled=!canMaintain();
     return true;
   } catch(e) {
@@ -159,7 +165,7 @@ function scheduleViewSave() {
   clearTimeout(viewSaveTimer);
   viewSaveTimer = setTimeout(flushViewSave, 180);
 }
-function restoreData(data) {const {tags,view,...rest}=data;state = {...state,...rest,scheduleStages:data.scheduleStages,boardView:view,canvasItems:data.canvasItems||[],tagDefinitions:tags}; indexData();}
+function restoreData(data) {const {tags,view,...rest}=data;state = {...state,...rest,scheduleStages:data.scheduleStages,quickBoards:data.quickBoards,frameBoardSyncVersion:data.frameBoardSyncVersion,boardView:view,canvasItems:data.canvasItems||[],tagDefinitions:tags}; indexData();}
 function indexData() {
   projects=state.projects;
   byId=Object.fromEntries(projects.map(p=>[p.id,p]));
@@ -171,7 +177,7 @@ function mutate(fn, message='', options={}) {
   if(!flushRichEditors($('detailBody')))return false;
   if(canvasEditor?.flush()===false)return false;
   const before=clone(documentData());
-  try {reconcileDelivery(state);fn();syncFrameBoards(state);recordDeliveryLifecycle(state,before);reconcileDelivery(state);storage.validate(documentData());} catch(e) {restoreData(before);toast(e.message);return false;}
+  try {reconcileDelivery(state);fn();recordDeliveryLifecycle(state,before);reconcileDelivery(state);storage.validate(documentData());} catch(e) {restoreData(before);toast(e.message);return false;}
   indexData(); const saved=save(options.recordHistory ?? true);
   if(!saved&&options.rollbackOnSaveFailure){restoreData(before);renderAll({...options,keepDetail:true});return false;}
   renderAll(options);if(message&&saved)toast(message);return true;
@@ -186,7 +192,7 @@ function toast(message) {$('toast').textContent=message;$('toast').hidden=false;
 function mobileScope(){return state.frames.find(f=>f.id===state.scopeFrame)||null;}
 function matchesTopicDirection(project){return !state.topicDirection||project.topicDirection===state.topicDirection;}
 function matchesContent(p){const tags=isProjectList()?[]:[...state.tags];return matchesKeywords(projectSearchText.get(p.id)||p.name,state.query)&&(!tags.length||(state.logic==='union'?tags.some(t=>p.tagIds.includes(t)):tags.every(t=>p.tagIds.includes(t))));}
-function matchesScope(p){if(!matchesTopicDirection(p))return false;if(focusedDirection&&!focusedDirection.ids.has(p.id))return false;if(isProjectList()&&projectList&&!projectList.matches(p))return false;if(state.display==='results'&&!isHistoryProject(p))return false;if(['canvas','list','boards'].includes(state.display)&&isClosedProject(p))return false;const board=state.display==='boards'&&state.quickBoards.find(b=>b.id===state.activeBoard);if(board&&!board.projectIds.includes(p.id))return false;return true;}
+function matchesScope(p){if(!matchesTopicDirection(p))return false;if(focusedDirection&&!focusedDirection.ids.has(p.id))return false;if(isProjectList()&&projectList&&!projectList.matches(p))return false;if(state.display==='results'&&!isHistoryProject(p))return false;if(['canvas','list'].includes(state.display)&&isClosedProject(p))return false;return true;}
 function matches(p){return matchesScope(p)&&(focusedDirection?.direction.id===p.id||matchesContent(p));}
 function hasClearableFilters(){return !!state.topicDirection||!!state.query.trim()||(isProjectList()?projectList?.hasFilters():state.tags.size>0);}
 function projectInstances(pid){return state.instances.filter(i=>i.pid===pid);}
@@ -393,7 +399,7 @@ function renderSelection(){
 
 }
 
-function renderAll(options={}){indexData();if(state.display==='boards'&&!state.quickBoards.some(b=>b.id===state.activeBoard))setDisplay('canvas');state.tags=new Set([...state.tags].filter(id=>tagById[id]));$('totalProjects').textContent=projects.length;$('loadCaption').textContent='';renderTags();renderWorld(options);workbench?.renderNav();if(!options.keepDetail&&state.detail&&byId[state.detail])openDetail(state.detail,state.detailInstance,false);syncActiveProject();}
+function renderAll(options={}){indexData();state.tags=new Set([...state.tags].filter(id=>tagById[id]));$('totalProjects').textContent=projects.length;$('loadCaption').textContent='';renderTags();renderWorld(options);workbench?.renderNav();if(!options.keepDetail&&state.detail&&byId[state.detail])openDetail(state.detail,state.detailInstance,false);syncActiveProject();}
 function setTool(t){if(!canMaintain()&&!['pan','select'].includes(t))return;if(canvasEditor?.flush()===false)return;state.tool=t;const annotating=Object.hasOwn(CANVAS_ITEM_LABELS,t);if(annotating&&state.mode==='gather'){state.mode='highlight';applyFilter();}viewport.classList.toggle('annotating',annotating);viewport.classList.toggle('panning',t==='pan');viewport.classList.toggle('framing',t==='frame');document.querySelectorAll('[data-tool]').forEach(b=>{b.classList.toggle('active',b.dataset.tool===t);b.setAttribute('aria-pressed',String(b.dataset.tool===t));});canvasEditor?.onToolChange();}
 function scheduleRecoveryCheck() {
   if (recoveryCheck) return;
@@ -480,7 +486,6 @@ function openSearchResult(row){
     if(row.section){const target=[...$('detailBody').querySelectorAll('[data-detail-section]')].find(el=>el.dataset.detailSection===row.section);target?.scrollIntoView({block:'nearest'});}
     return;
   }
-  if(row.type==='board'){navigate('boards',row.id);return;}
   navigate('canvas');
   if(row.type==='frame'){focusFrame(row.id);return;}
   const item=state.canvasItems.find(i=>i.id===row.id);if(item)centerOnBoxes([canvasItemBounds(item)],{maxScale:1.1});
@@ -810,7 +815,6 @@ function openDetail(pid,instanceId=null,resetScroll=true,{keepTrail=false,update
   $('jumpComments').hidden=!maintainer&&!sectionKeys.includes('comments');
   html+=sectionKeys.map(key=>projectSectionMarkup(p,detailBlocks.find(block=>block.key===key),sectionKeys)).join('');
   if(instance&&(instance.focus||instance.context))html+=section('本处备注',(instance.focus?'<p>★ 本处重点</p>':'')+(instance.context?'<div class="rich-content">'+richHTML(instance.richText?.context,instance.context)+'</div>':''),actionButton('编辑','placement',instance.id));
-  if(maintainer&&state.quickBoards.length)html+='<details class="board-membership"><summary>行动看板 <span>'+state.quickBoards.filter(b=>b.projectIds.includes(pid)).map(b=>esc(b.name)).join(' · ')+'</span></summary><div>'+state.quickBoards.map(b=>'<label><input type="checkbox" data-project-board="'+esc(b.id)+'"'+(b.projectIds.includes(pid)?' checked':'')+'><span class="nav-color" style="background:'+esc(b.color)+'"></span>'+esc(b.name)+'</label>').join('')+'</div></details>';
   projectTagPicker?.close();
   signedComments.detach();
   $('detailBody').querySelectorAll('[data-inline]').forEach(el=>{clearTimeout(inlineTimers.get(el));inlineTimers.delete(el);});flowEditor?.destroy();destroyRichEditors($('detailBody'));$('detailBody').innerHTML=html;if(canMaintain())mountRichEditors($('detailBody'),{onError:toast,onCommit:commitInline});flowEditor=mountProjectFlow($('detailBody'),{getProject:()=>byId[pid],mutate:(fn,message,options)=>mutateFlow(pid,fn,message,options),toast,beforeCurrent:nodeId=>switchFlowStatus(pid,nodeId),canAutoSave:readyForAutosave,onPendingChange:refreshSaveStatus,showPhotos:showMemberPhotos,onChange:({kind})=>{if(kind==='current')openDetail(pid,state.detailInstance,false);}});$('detail').hidden=false;$('detailBody').scrollTop=resetScroll?0:scroll;resizeInlineFields();syncActiveProject();
@@ -1086,7 +1090,7 @@ function referenceEditor(pids=[],frameId=''){editor('放到画板','<p class="mu
 function deleteProject(pid){deliveryController.deleteProject(pid,()=>{
   const ids=new Set(projectInstances(pid).map(i=>i.id));state.detail=null;state.detailInstance=null;$('detail').hidden=true;
   writeProjectRoute(null,null,true);
-  state.projects=state.projects.filter(p=>p.id!==pid);state.instances=state.instances.filter(i=>i.pid!==pid);state.relations=state.relations.filter(r=>r.main!==pid&&r.child!==pid);state.frames.forEach(f=>f.members=f.members.filter(id=>!ids.has(id)));state.quickBoards.forEach(b=>{b.projectIds=b.projectIds.filter(id=>id!==pid);b.emphasisIds=b.emphasisIds.filter(id=>id!==pid);delete b.contexts?.[pid];});
+  state.projects=state.projects.filter(p=>p.id!==pid);state.instances=state.instances.filter(i=>i.pid!==pid);state.relations=state.relations.filter(r=>r.main!==pid&&r.child!==pid);state.frames.forEach(f=>f.members=f.members.filter(id=>!ids.has(id)));state.quickBoards?.forEach(b=>{b.projectIds=b.projectIds.filter(id=>id!==pid);b.emphasisIds=b.emphasisIds.filter(id=>id!==pid);delete b.contexts?.[pid];});
 });}
 function tagRows(){ $('tagRows').innerHTML=orderedTags(state.tagDefinitions).map(t=>'<form class="tag-row" data-tag-row="'+esc(t.id)+'" tabindex="0" aria-label="分类标签：'+esc(t.name)+'" title="拖动空白处排序；Alt + 方向键也可移动">'+colorPickerMarkup(t.color,'data-tag-color',t.id,t.name+'颜色',{name:'color',variant:'tag'})+'<input name="name" data-tag-name="'+esc(t.id)+'" value="'+esc(t.name)+'" aria-label="标签名称：'+esc(t.name)+'" title="直接修改，Enter 或移开焦点保存；Esc 取消" maxlength="40" required><button type="button" data-delete-tag="'+esc(t.id)+'" aria-label="删除标签'+esc(t.name)+'">删除</button></form>').join(''); }
 function openTags(){if(!tagEditor?.flush())return;tagRows();if(!$('tagDialog').open)$('tagDialog').showModal();}
@@ -1204,10 +1208,9 @@ async function copyProjectLink(pid,instanceId=null){
 function updateViewControls(){
   const display=isProjectList()?'list':state.display;
   document.body.classList.toggle('list-view',display==='list');
-  const board=state?.quickBoards.find(item=>item.id===state.activeBoard);
-  $('pageTitle').textContent=display==='schedule'?$('scheduleNavLabel').textContent:display==='delivery'?'延期记录':display==='results'?'成果与历史':display==='boards'&&board?board.name:display==='list'?$('listViewLabel').textContent:'自由画板';
+  $('pageTitle').textContent=display==='schedule'?$('scheduleNavLabel').textContent:display==='delivery'?'延期记录':display==='results'?'成果与历史':display==='list'?$('listViewLabel').textContent:'自由画板';
 }
-function navigate(display,board=null,{keepFilters=false}={}){
+function navigate(display,{keepFilters=false}={}){
   if(!state){
     initialBoardView=display;
     if(localSavePhase==='unavailable')loadBoard();
@@ -1215,7 +1218,7 @@ function navigate(display,board=null,{keepFilters=false}={}){
     return false;
   }
   if(!flushInline())return false;
-  closeDetail();state.activeBoard=board;state.scopeFrame=null;
+  closeDetail();state.scopeFrame=null;
   if(!keepFilters){
     state.focusDirection=null;state.topicDirection='';state.tags.clear();state.query='';$('search').value='';
   }
@@ -1223,18 +1226,18 @@ function navigate(display,board=null,{keepFilters=false}={}){
   return true;
 }
 function setDisplay(display){
-  if(!flushInline())return;canvasEditor?.clear();if(display==='boards'&&!state.quickBoards.some(b=>b.id===state.activeBoard))display='canvas';if(mobile()&&display==='canvas')display='list';state.display=display;
-  if(display!=='boards')state.activeBoard=null;
-  $('newProject').hidden=display==='boards';
+  if(!flushInline())return;canvasEditor?.clear();if(mobile()&&display==='canvas')display='list';state.display=display;
   $('newProject').textContent=display==='results'?'＋ 添加记录':'＋ 新项目';
   document.body.classList.toggle('schedule-screen',display==='schedule');
   const url=new URL(location.href);
   if(display==='schedule')url.searchParams.set('section','schedule');
-  else if(url.searchParams.get('section')==='schedule')url.searchParams.delete('section');
+  else if(['schedule','boards'].includes(url.searchParams.get('section'))){
+    if(url.searchParams.get('section')==='boards')url.searchParams.delete('board');
+    url.searchParams.delete('section');
+  }
   if(url.href!==location.href)history.replaceState(history.state,'',url);
   document.body.classList.toggle('delivery-screen',display==='delivery');
-  document.body.classList.toggle('action-board-screen',display==='boards');
-  document.body.classList.toggle('workbench-screen',['boards','results','delivery','schedule'].includes(display));
+  document.body.classList.toggle('workbench-screen',['results','delivery','schedule'].includes(display));
   updateViewControls();
   state.mode='highlight';state.selected.clear();state.selectedFrames.clear();applyFilter();renderSelection();workbench?.renderNav();canvasEditor?.sync();
   showCanvasView();
@@ -1268,7 +1271,6 @@ function undoWithDeliveryHistory(event){
   }catch(e){toast('撤销失败：'+e.message);}
 }
 function bindDeliveryActions(){
-  $('deliveryReminder').addEventListener('click',()=>{state.deliveryFilter='active';state.deliveryQuery='';navigate('delivery');});
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-delivery-edit],[data-delivery-complete],[data-delivery-reopen],[data-delivery-history],[data-delivery-open],[data-delivery-filter],[data-delivery-plan-jump]');if(!b)return;
     e.stopPropagation();
@@ -1373,7 +1375,6 @@ function bindInlineEditing(){
       return;
     }
     if(el.matches('[data-project-lifecycle]')){if(!flushInline())return;const p=byId[state.detail],kind=el.value;el.value=projectLifecycle(p);if(kind==='active')reopenProject(p.id);else lifecycleEditor(p.id,kind);return;}
-    if(el.matches('[data-project-board]'))mutate(()=>{const b=state.quickBoards.find(b=>b.id===el.dataset.projectBoard),pid=state.detail;if(el.checked&&!b.projectIds.includes(pid))b.projectIds.push(pid);else if(!el.checked){b.projectIds=b.projectIds.filter(id=>id!==pid);b.emphasisIds=b.emphasisIds.filter(id=>id!==pid);delete b.contexts?.[pid];}},'',{keepDetail:true});
   });
   document.addEventListener('change',e=>{
     const el=e.target;
@@ -1444,7 +1445,7 @@ function bindWorkspaceShell(){
   $('toggleSidebar').addEventListener('click',()=>toggleSidebar());$('collapseSidebar').addEventListener('click',()=>toggleSidebar(false));$('sidebarBackdrop').addEventListener('click',()=>toggleSidebar(false));
   $('scheduleNav').addEventListener('click',()=>navigate('schedule'));
   for(const [id,display] of [['canvasNav','canvas'],['listView','list']]){
-    $(id).addEventListener('click',()=>navigate(display,null,{keepFilters:['canvas','list'].includes(state?.display)}));
+    $(id).addEventListener('click',()=>navigate(display,{keepFilters:['canvas','list'].includes(state?.display)}));
   }
   $('resultsNav').addEventListener('click',()=>navigate('results'));$('deliveryNav').addEventListener('click',()=>navigate('delivery'));
   window.addEventListener('popstate',()=>{
@@ -2031,20 +2032,20 @@ async function loadBoard(){
   const savedView=(returning&&readCanvasView(true))||readCanvasView();
   canvasViewReady=!!savedView;
   lastCanvasView=savedView?JSON.stringify(savedView):'';
-  state={...data,view:savedView||{...data.view},boardView:data.view,tagDefinitions:tags,selected:new Set(),selectedFrames:new Set(),tags:new Set(),topicDirection:'',logic:'intersection',mode:'highlight',query:'',tool:'select',detail:null,detailInstance:null,display:'canvas',activeBoard:null,scopeFrame:null,focusDirection:null,deliveryFilter:'active',deliveryQuery:''};
+  state={...data,view:savedView||{...data.view},boardView:data.view,tagDefinitions:tags,selected:new Set(),selectedFrames:new Set(),tags:new Set(),topicDirection:'',logic:'intersection',mode:'highlight',query:'',tool:'select',detail:null,detailInstance:null,display:'canvas',scopeFrame:null,focusDirection:null,deliveryFilter:'active',deliveryQuery:''};
   reconcileDelivery(state);
   deliveryController=createDeliveryController({getState:()=>state,mutate,flush:flushInline,editor,field,area,check,openProject:openDetail,navigate,toast,storageKey});
   indexData();canvasEditor=createCanvasEditor({world,viewport,getState:()=>state,mutate,save,toWorld,setTool,isPanning:e=>space||state.tool==='pan'||e.button===1,clearProjects:()=>{state.selected.clear();state.selectedFrames.clear();renderSelection();},closeDetail,openProjectLink:openCanvasProjectLink,canEdit:canMaintain,onEditing:()=>{dirty=true;refreshSaveStatus();},onTextSaved:refreshSearchIndex});
   changeStage=createPipelineEditor({showUndo:detailUndo,openProject:openDetail,newProject:newProjectRecord,insertProject,showResult:p=>setDetailSectionHidden(p,'result',false),
     getState:()=>state,editor,update:mutate,field,area,flush:flushInline,canMaintain,actor:stageActor,notify:toast,lookup:offlineBoard()?null:searchMembers});
   $('detailBody').addEventListener('click',e=>{const edit=e.target.closest('[data-stage-edit]');if(edit)changeStage(edit.dataset.stageEdit,edit.dataset.stageAction);});
-  workbench=createWorkbenchViews({getState:()=>state,editDelivery:deliveryController.edit,newCard:onCreated=>{if(canMaintain()&&flushInline())projectEditor(null,onCreated)},update:mutate,changeStage,flush:flushInline,reopen:reopenProject,showPhotos:offlineBoard()?null:showMemberPhotos,openProject:openDetail,priorityControl,canMaintain,navigate,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});
+  workbench=createWorkbenchViews({getState:()=>state,editDelivery:deliveryController.edit,newCard:onCreated=>{if(canMaintain()&&flushInline())projectEditor(null,onCreated)},update:mutate,changeStage,flush:flushInline,reopen:reopenProject,showPhotos:offlineBoard()?null:showMemberPhotos,openProject:openDetail,canMaintain,editor,field,area,matches,commitInline,notify:toast,afterRender:syncActiveProject});
   projectList=createProjectList({root:$('mobileList'),getData:()=>state,cardElement,openProject:openDetail,
     matches:p=>matchesTopicDirection(p)&&matchesContent(p),beforeChange:flushInline,
     onFilterChange:()=>{renderTags();applyFilter();renderSelection();},key:storageKey('topic-workbench-list-view-v1'),notify:toast});
   bindEvents();
   const compact=matchMedia('(min-width:761px) and (max-width:1100px)').matches;if(compact)document.body.classList.add('sidebar-collapsed');
-  renderAll();setDisplay(initialBoardView);save(loaded.fromStorage&&!loaded.data.frameBoardSyncVersion&&data.quickBoards.some(board=>board.sourceFrameId),{publish:false});
+  renderAll();setDisplay(initialBoardView);save(false,{publish:false});
   if (canMaintain()) localStorage.setItem(storageKey('topic-workbench-active-key'),dataKey);
   if (!viewingArchive) showPublicationTime(release);
   if (needsDraftReview) setOnlineSaveStatus('local-draft');
