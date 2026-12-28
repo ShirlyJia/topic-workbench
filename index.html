@@ -45,6 +45,7 @@
   <link rel="stylesheet" href="map-filters.css?v=20261225-map-links">
   <link rel="stylesheet" href="pipeline-quick.css?v=20261225-simple-start">
   <link rel="stylesheet" href="pipeline-drag.css?v=20261225-stage-cards">
+  <link rel="stylesheet" href="changelog/log.css?v=20261228">
 </head>
 <body class="account-gated board-reader">
   <a class="sr-only skip-link" href="#viewport">跳到画板</a>
@@ -60,15 +61,21 @@
         <button class="sidebar-item" id="deliveryNav"><span class="nav-symbol" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2"/></svg></span><span>延期记录</span><small id="deliveryCount" class="delivery-nav-count" hidden>0</small></button>
       </nav>
     </div>
-    <a class="sidebar-handbook" href="https://www.feishu.cn/docx/KC1BdMCvEoH759xjHxActqNjncg#doxcntt2wMXk8hGHxNBkvxvhUKd"
-       target="_blank" rel="noopener noreferrer nofollow" aria-label="科研项目管理机制手册，在新标签页打开">
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
-        <path d="M12 6C9.4 4.2 5.8 3.9 2 5v14c3.8-1.1 7.4-.8 10 1 2.6-1.8 6.2-2.1 10-1V5c-3.8-1.1-7.4-.8-10 1v14"/>
-        <path d="M16 4.6V11l1.5-1.3L19 11V4.5"/>
-      </svg>
-      <span aria-hidden="true">管理机制手册 ↗</span>
-    </a>
+    <div class="sidebar-resources">
+      <a class="sidebar-handbook" href="https://www.feishu.cn/docx/KC1BdMCvEoH759xjHxActqNjncg#doxcntt2wMXk8hGHxNBkvxvhUKd"
+         target="_blank" rel="noopener noreferrer nofollow" title="科研项目管理机制手册 ↗" aria-label="科研项目管理机制手册，在新标签页打开">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+          <path d="M12 6C9.4 4.2 5.8 3.9 2 5v14c3.8-1.1 7.4-.8 10 1 2.6-1.8 6.2-2.1 10-1V5c-3.8-1.1-7.4-.8-10 1v14"/>
+          <path d="M16 4.6V11l1.5-1.3L19 11V4.5"/>
+        </svg>
+      </a>
+      <button type="button" id="openChangelog" aria-haspopup="dialog" aria-controls="changelogDialog" hidden>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v5l3 2"/></svg>
+        更新日志 <span></span>
+      </button>
+    </div>
   </aside>
+  <dialog id="changelogDialog" aria-labelledby="changelogTitle"></dialog>
   <div class="app-shell">
   <header class="app-header">
     <button id="toggleSidebar" class="icon-button" aria-label="切换侧栏" aria-expanded="true" title="切换侧栏"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg></button>
@@ -262,5 +269,6 @@
   </script>
   <script type="module" src="workspace-account.js?v=20261222-recovery"></script>
   <script type="module" src="app.js?v=20261228-outcome-first"></script>
+  <script type="module" src="changelog/log.js?v=20261228"></script>
 </body>
 </html>
