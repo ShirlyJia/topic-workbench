@@ -8,6 +8,7 @@ const icons={
   verify:'M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0M6.5 10l2.4 2.5 4.8-5',
   package:'M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8M6.5 4l7 4',
   accept:'M10 2v9M6 7l4 4 4-4M3 11v5q0 1 1 1h12q1 0 1-1v-5',
+  handoff:'M3 5h14v12H3zM3 9h14M7 3v4m6-4v4M7 13h4',
   engineering:'M7 5l-5 5 5 5M13 5l5 5-5 5M11 3l-2 14',
   board:'M3 4h14v12H3zM8 4v12m4-12v12',
   map:'M2 2h6v5H2zM12 13h6v5h-6zM5 7v8.5h7M8 4.5h7V13M12 10l3 3 3-3',

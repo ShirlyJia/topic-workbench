@@ -12,7 +12,7 @@ import {createScheduleMap} from './schedule-map.js';
 import {scheduleCardContent} from './schedule-card-content.js';
 import {transferred} from './schedule-stages.js';
 import {scheduleFields,openScheduleField} from './schedule-fields.js';
-import {shelves,shelf,boardRows,hasFilter,dropColumns} from './schedule-scope.js';
+import {shelves,shelf,boardRows,hasFilter,dropColumns,engineeringSteps} from './schedule-scope.js';
 
 const time=(date,today)=>!date?'':date.slice(0,4)===today.slice(0,4)?date.slice(5).replace('-','/') :date.slice(2).replaceAll('-','/');
 const nameOf=r=>r.p.name||'未命名项目';
@@ -69,7 +69,8 @@ function card(r,today,edit,focus,column,state){
   const archived=['frozen','ended'].includes(r.lane);
   const owner=owners||!archived?field('owner',icon('person',13)+'<span>'+esc(owners||'待定负责人')+'</span>',
     receipt?'签收人 · '+owners:ownerHint||owners||'待定负责人'):'';
-  const detail=[round&&!archived?'第'+round+'轮':'',!same?status:'',duration].filter(Boolean).join(' · ');
+  const timing=duration==='待签收'?'原卡未签收':duration;
+  const detail=[round&&!archived?'第'+round+'轮':'',!same?status:'',timing].filter(Boolean).join(' · ');
   const caption=[summary,supplement].filter(Boolean).join(' · ');
   const preview=caption?`<span class="pl-caption" title="${esc(caption)}">${esc(summary)}${supplement?`<span>${esc(supplement)}</span>`:''}</span>`:'';
   const danger=r.forced||r.late||node==='exception';
@@ -113,6 +114,29 @@ function column({id,title,key,items},cards,expanded=false){
     </button></header>
     ${expanded?`<div class="pl-shelf">${content}</div>`:content}
   </section>`;
+}
+
+// A single track keeps the three destinations reachable without allocating
+// a full-width, empty board column for each of them.
+function boardGrid(columns,cards,expanded){
+  if(expanded)return column(columns[0],cards,true);
+  const steps=columns.filter(c=>engineeringSteps.includes(c.id));
+  return columns.map(c=>{
+    if(!steps.includes(c))return column(c,cards);
+    if(c!==steps[0])return '';
+    const count=steps.reduce((n,step)=>n+step.items.length,0);
+    // Once there are cards, later steps may be several screens away. The
+    // same drop handler accepts the sticky shortcuts and the full sections.
+    const shortcuts=steps.map(({id,title,items})=>`<button type="button" data-pl-drop="${id}"
+      data-pl-step="${id}" title="定位到${title}" aria-label="${title} ${items.length}">${id==='accept'?'待接手':title} <span>${items.length}</span></button>`).join('');
+    return `<section class="pl-lane pl-engine-group" aria-label="工程进度">
+      <div class="pl-engine-bar">
+        <div class="pl-engine-title">${icon('engineering',17)}<strong>工程进度</strong><span title="待工程接手、待排期和工程中合计">${count}</span></div>
+        ${count?`<div class="pl-engine-shortcuts">${shortcuts}</div>`:''}
+      </div>
+      ${steps.map(step=>column(step,cards)).join('')}
+    </section>`;
+  }).join('');
 }
 
 function showMenu(trigger,r,config){
@@ -205,15 +229,15 @@ export function createStageBoard(root,api,scope){
       const count=result.counts[id];
       return `<button type="button" data-pl-view="${id}" aria-pressed="${id===view}">${title}<span>${id==='all'&&count!==total?count+' / '+total:count}</span></button>`;
     }).join('');
-    // Empty lanes remain drop targets in the spare strip during a drag.
-    const columns=result.columns?.filter(c=>c.items.length)||[];
+    // Keep engineering visible even before the first handover.
+    const columns=result.columns?.filter(c=>c.items.length||engineeringSteps.includes(c.id))||[];
     const selected=expanded&&columns.find(c=>c.key===expanded.key&&c.items.length);
     if(expanded&&!selected){position=expanded.position;expanded=null}
     const full=selected?[selected]:columns;
     const missing=edit&&result.rows.length?dropColumns.filter(c=>!full.some(v=>v.id===c.id)):[];
     // During a drag the unused search toolbar can hold destinations with no visible lane.
     const spare=missing.length?`<div class="pl-spare" aria-hidden="true">${missing.map(c=>column(c,cards)).join('')}</div>`:'';
-    const content=full.length?`<div class="pl-grid">${full.map(c=>column(c,cards,!!selected)).join('')}</div>`:
+    const content=full.length?`<div class="pl-grid">${boardGrid(full,cards,selected)}</div>`:
       result.rows.length?`<div class="pl-shelf">${cards(result.rows)}</div>`:noMatch;
     body.innerHTML=`${spare}<div class="pl-nav"><div class="pl-views" role="group" aria-label="项目范围">${tabs}</div>
       ${result.columns?`<div class="pl-pager" hidden><button type="button" data-shift-lane="-1" aria-label="向左浏览阶段">${icon('prev')}</button><button type="button" data-shift-lane="1" aria-label="向右浏览阶段">${icon('next')}</button></div>`:''}</div>
@@ -265,6 +289,12 @@ export function createStageBoard(root,api,scope){
       return;
     }
     if(diagram.handle(d))return;
+    if(d.plStep){
+      const step=scroll().querySelector('section[data-pl-drop="'+CSS.escape(d.plStep)+'"]');
+      step?.scrollIntoView({block:'start',inline:'nearest'});
+      step?.querySelector('button:enabled')?.focus({preventScroll:true});
+      return;
+    }
     if(d.plFocus)return toggleColumn(d.plFocus);
     if(d.plNode||'plReset' in d){
       const key=d.focusKey||d.plNode||'';

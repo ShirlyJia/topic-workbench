@@ -33,7 +33,7 @@ test('跨列、四个主视图及全部图节点直接传递落点，不附加�
   const {begin,over,drop,element,state,moves,notices}=fixture(t);
   const original=structuredClone(state);
   for(const [key,zones] of [
-    ['plDrop',['inbox','base','algo','verify','package','accept','engineering']],
+    ['plDrop',['inbox','base','algo','verify','package','accept','handoff','engineering']],
     ['plView',['active','long','frozen','ended']],
     ['plNode',Object.keys(mapLabels)]
   ]){

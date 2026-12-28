@@ -10,6 +10,9 @@ export const mapLabels={
   continue:'继续研发',pause:'冻结',exception:'争议裁决',explore:'论文或产品验证',
   done:'已结束',package:'算法交付',accept:'待工程接手',handoff:'待排期',engineering:'工程跟踪'
 };
+// The overview combines waiting and work. The handover detail and the
+// board point to the individual stages, so use their precise titles there.
+export const stepLabels={...mapLabels,engineering:'工程中'};
 const details={
   source:'提出人用原卡说明待验证问题，相关记录留在同一张卡。',
   entry:'先明确产品服务谁、用户要完成什么任务。按任务受阻程度、影响范围和替代办法定级，再确认负责人、目标和日期。',
@@ -166,7 +169,7 @@ function count(x,y){
   return `<g class="pl-count" transform="translate(${x} ${y})"><text x="31" y="18" text-anchor="end">0</text></g>`;
 }
 function titleRow(key,w,y){
-  return note(16,y+7,mapLabels[key],'pm-title')+count(w-46,y-12);
+  return note(16,y+7,stepLabels[key],'pm-title')+count(w-46,y-12);
 }
 function researchBody(key,w,h){
   if(key==='watch'){

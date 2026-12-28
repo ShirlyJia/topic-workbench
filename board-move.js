@@ -19,8 +19,10 @@ const positions={
 const aliases={inbox:'entry',verify:'choose',frozen:'pause',ended:'done'};
 const shelves=['long','frozen','ended'];
 const valid=node=>Object.hasOwn(positions,node);
-export const boardDestinations=['entry','base','algo','choose','package','accept','engineering','long','pause','done']
-  .map(node=>[node,positions[node][1]]);
+// Keep the legacy engineering label in the saved history and calendar.
+const boardTitle=node=>node==='engineering'?'工程中':positions[node][1];
+export const boardDestinations=['entry','base','algo','choose','package','accept','handoff','engineering','long','pause','done']
+  .map(node=>[node,boardTitle(node)]);
 
 // A later formal stage event or explicit change to the original workflow wins.
 // Ordinary edits to the card do not reset a manual move.
@@ -96,7 +98,7 @@ export function moveOnBoard(row,zone,actor='',today=todayDate()){
     toName:rank||watch?row.label:title,date:today,actor,note:'',placement,
     pipelineAction:rank?'调整为 '+title:watch?title:'移动卡片'
   });
-  return title;
+  return rank||watch?title:boardTitle(node);
 }
 
 export function placedRow(row){

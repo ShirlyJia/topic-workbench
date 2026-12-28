@@ -68,7 +68,11 @@ export function cardFlow(p,config,today=todayDate()){
     else if(lane==='inbox'){node=present.length?'entry':'source';label=node==='source'?'科学问题':'立项定级'}
     else if(d)label=names[own]||r.label.replace(/^拟/,'');
     else if(node==='package'||node==='accept')label=names[own]||r.label;
-    if(d&&(schedule?.phase==='handoff'||own==='handoff'))node='engineering';
+    // A saved draft has a visible destination but is not a signed receipt.
+    if(d){
+      const target=columnPhase(own,config);
+      if(target==='handoff'||target==='engineering')lane=node=target;
+    }
   }
   // The calendar retains ALL dates. Show the one selected plan on the card.
   // A separate overdue plan still raises an alert but is never silently rebound.

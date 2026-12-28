@@ -1,6 +1,6 @@
 import {createScheduleMap,diagramKey,inRoute} from '../schedule-map.js';
 import {createStageBoard} from '../stage-board.js';
-import {mapRoutes,queueKeys} from '../pipeline-map.js';
+import {diagramMarkup,mapRoutes,queueKeys} from '../pipeline-map.js';
 import {inScope} from '../schedule-scope.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,8 @@ import {cardFlow} from '../card-flow.js';
 import {calendarForRows,projectSchedule} from '../schedule-model.js';
 import {boardRows,schedulePeople,searchProjects} from '../schedule-scope.js';
 import {stages} from '../schedule-stages.js';
-import {moveOnBoard} from '../board-move.js';
+import {boardDestinations,moveOnBoard} from '../board-move.js';
+import {scheduleCardContent} from '../schedule-card-content.js';
 
 const day='2026-12-24';
 const scope={query:'',owner:'',view:'all',node:''};
@@ -65,6 +66,20 @@ test('流程图选中算法交付后，看板仍按原范围显示，不附加�
     assert.equal((body.innerHTML.match(/data-stage-card=/g)||[]).length,count);
     assert.equal(filters.node,'package');
   }
+  for(const view of ['all','active','long','frozen','ended']){
+    filters.view=view;
+    board.paint([placed('交付','package')],day,'board',1);
+    const active=['all','active'].includes(view);
+    for(const key of ['accept','handoff','engineering']){
+      assert.equal(body.innerHTML.includes(`<section data-pl-drop="${key}"`),active);
+    }
+    assert.doesNotMatch(body.innerHTML,/data-pl-step=|draggable="true"/);
+  }
+  filters.view='all';
+  board.paint([placed('接手','accept'),placed('排期','handoff'),placed('工程','engineering')],day,'board',3);
+  assert.equal((body.innerHTML.match(/data-stage-card=/g)||[]).length,3);
+  assert.equal((body.innerHTML.match(/data-pl-step=/g)||[]).length,3);
+  assert.match(body.innerHTML,/原卡未签收/);
 });
 
 test('长期、冻结、已结束保留全部看板上的阶段标题、卡片顺序和拖放目标',()=>{
@@ -213,4 +228,75 @@ test('计划确认和管理员跟踪常驻全图，二者可同时列出同一�
   assert.deepEqual(filtered('watch'),['draft']);
   assert.deepEqual(filtered('algo'),['draft']);
   assert.deepEqual(visible(cases).counts,{all:3,active:2,long:0,frozen:1,ended:0});
+});
+
+test('工程三步可跳转、原路退回、暂停后恢复，同列不重复落记录，不生成工程签收和开工日',()=>{
+  const menu=new Map(boardDestinations);
+  for(const compact of [false,true]){
+    assert.match(diagramMarkup('all',compact),/>工程跟踪</);
+    for(const key of ['accept','handoff','engineering'])
+      assert.ok(diagramMarkup('engine',compact).includes('>'+menu.get(key)+'<'));
+  }
+  const p=project('工程流转');
+  const before=structuredClone(p);
+  for(const key of ['package','accept','handoff','engineering','handoff','accept','engineering','package']){
+    assert.equal(moveOnBoard(inspect(p),key,'甲',day),menu.get(key));
+    const row=inspect(structuredClone(p));
+    const {columns,counts}=visible([row],{view:'active'});
+    assert.equal(columns.find(c=>c.items.length).id,key);
+    assert.equal(columns.find(c=>c.items.length).title,menu.get(key));
+    assert.deepEqual(ids(columns.flatMap(c=>c.items)),[p.id]);
+    assert.equal(counts.active,1);
+    assert.ok(inRoute(row,'engine')&&inScope(row,key));
+    assert.equal(inScope(row,'group-engineering'),['handoff','engineering'].includes(key));
+    assert.deepEqual(calendarForRows([row],day,stages)[0].events,[]);
+    assert.equal(moveOnBoard(row,key,'甲',day),undefined);
+    assert.deepEqual(row.p,p);
+    moveOnBoard(inspect(p),'frozen','甲',day);
+    moveOnBoard(inspect(p),'active','甲',day);
+    assert.equal(inspect(p).node,key);
+  }
+  delete p.scheduleHistory;
+  assert.deepEqual(p,before);
+});
+
+test('旧版工程暂存按结构化阶段展示，名称和备注不触发流转',()=>{
+  const rows=['ready','handoff','scheduled','engineering','delivery'].map(id=>{
+    const p={...project(id),scheduleDraft:{id,since:day,note:'待工程排期'}};
+    const before=structuredClone(p);
+    const row=inspect(p);
+    assert.deepEqual(p,before);
+    assert.equal(row.draft,true);
+    assert.equal(row.phase,'inbox');
+    return row;
+  });
+  const buckets=Object.fromEntries(visible(rows).columns.map(c=>[c.id,ids(c.items).sort()]));
+  assert.deepEqual(buckets.accept,['ready']);
+  assert.deepEqual(buckets.handoff,['handoff']);
+  assert.deepEqual(buckets.engineering,['engineering','scheduled']);
+  assert.deepEqual(buckets.package,['delivery']);
+  assert.deepEqual(visible(rows,{query:'测试'}).columns,null);
+  assert.deepEqual(visible([], {view:'active'}).columns.slice(-3).map(c=>c.id),['accept','handoff','engineering']);
+});
+
+test('已签收项目手动移动不覆盖正式排期，取消排期或交付后按原卡更新',()=>{
+  const p={...project('签收'),lifecycle:'completed',scheduleOutcome:'handedOff',
+    pipeline:{received:day,receiver:'工程甲'},scheduleStage:{id:'handoff',since:day,link:'https://example.org/work'}};
+  assert.equal(inspect(p).lane,'handoff');
+  moveOnBoard(inspect(p),'engineering','甲',day);
+  assert.equal(scheduleCardContent(inspect(p),day).label,'原卡 · 待排期');
+  p.scheduleStage={...p.scheduleStage,id:'engineering',startDate:'2026-12-29'};
+  assert.equal(scheduleCardContent(inspect(p),day).label,'已排期');
+  moveOnBoard(inspect(p),'handoff','甲',day);
+  assert.equal(scheduleCardContent(inspect(p),day).label,'原卡 · 已排期');
+  assert.equal(calendarForRows([inspect(p)],day,stages)[0].events[0].date,'2026-12-29');
+  p.scheduleStage={id:'handoff',since:day};
+  assert.equal(inspect(p).lane,'handoff');
+  p.scheduleStage={id:'ended',since:day,outcome:'delivered'};
+  assert.equal(inspect(p).lane,'ended');
+  assert.equal(visible([inspect(p)]).counts.active,0);
+  for(const key of ['accept','handoff','engineering']){
+    moveOnBoard(inspect(p),key,'甲',day);
+    assert.equal(scheduleCardContent(inspect(p),day).duration,'原卡 · 工程已交付');
+  }
 });

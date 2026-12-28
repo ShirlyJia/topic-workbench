@@ -16,10 +16,20 @@ function elapsed(start,today,label,firstDay){
   return days?label+' '+days+' 天':firstDay;
 }
 
+function engineeringStatus(phase,stage,today){
+  if(phase==='handoff')return '待排期';
+  if(phase==='engineering')return stage.startDate>today?'已排期':'工程中';
+  if(stage.outcome==='notPlanned')return '工程不开发';
+  if(stage.outcome==='delivered')return '工程已交付';
+  return '已签收';
+}
+
 export function scheduleCardContent(row,today=todayDate()){
   const {p,info,plan,lane,node,phase}=row;
   const m=p.pipeline||{},stage=p.scheduleStage||{},kind=projectLifecycle(p);
   const title=text(p.name);
+  const signed=transferred(p);
+  const actualEngineering=signed?engineeringStatus(phase,stage,today):'';
   const first=(...values)=>values.map(text).find(v=>v&&v!==title&&v!==row.label)||'';
   const problem=first(displayDescription(p.description).replace(/^(需求背景|问题背景|问题陈述)\s*[：:]\s*/,''),p.summary);
   const current=first(info.current?.title,plan?.title,info.expect,plan?.note,row.caption);
@@ -52,13 +62,15 @@ export function scheduleCardContent(row,today=todayDate()){
       role('算法交付人 → 工程对接人',algorithmOwner+' → '+contact);
     }else if(contact)role('工程对接人',contact);
     else if(algorithmOwner)role('算法交付人',algorithmOwner);
+    if(row.manual&&signed)duration='原卡 · '+actualEngineering;
   }else if(lane==='engineering'||lane==='handoff'){
-    if(transferred(p)&&['handoff','engineering'].includes(phase)){
+    if(row.manual&&lane==='engineering')label='工程中';
+    if(signed&&['handoff','engineering'].includes(phase)){
       const queue=phase==='handoff';
       if(row.manual){
         date=queue?stage.since:stage.startDate;
         when=queue?'入队':'开工';
-        label=queue?'待排期':date>today?'已排期':'工程中';
+        label=lane===phase?actualEngineering:'原卡 · '+actualEngineering;
       }
       role(queue?'工程接手人':'工程负责人',names(stage.owners)||m.receiver);
       summary=first(!queue&&m.test,stage.note!=='确认工程排期'&&stage.note,m.finding,p.result,current);
@@ -66,7 +78,7 @@ export function scheduleCardContent(row,today=todayDate()){
     }else{
       summary=first(m.finding,progress);
       role('工程对接人',info.contact);
-      duration='待签收';
+      duration=signed?'原卡 · '+actualEngineering:'待签收';
     }
   }else if(lane==='long'){
     summary=first(m.progress,current,problem);
