@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-9fFOo98ZJzQ2QCcb+mhPrZ2HVrj2hU42dhu+/3g1UKo='; style-src 'self' 'unsafe-inline'; img-src https: data:; connect-src https://topic-workbench-link-check.pages.dev; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>确认项目修改 · LimiX 工作台</title>
+<link rel="stylesheet" href="./workspace-account.css?v=20261126-account">
+<link rel="stylesheet" href="./workspace-login.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#1e303e;background:#f7f8f9;font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+button{font:inherit;cursor:pointer;border:none;background:none}button:disabled{opacity:.55;cursor:wait}
+header{height:62px;padding:0 5%;background:white;border-bottom:1px solid #e4e8ed;display:flex;align-items:center;justify-content:space-between}
+header strong{font-weight:600;letter-spacing:.03em}
+article{max-width:576px;margin:clamp(24px,9vh,100px) auto;padding:0 18px}
+section{background:#fff;border:1px solid #dde3e8;border-radius:14px;padding:clamp(18px,4vw,32px);overflow-wrap:anywhere}
+h1{font-size:23px;line-height:1.5;margin:12px 0 7px}p{margin:8px 0}small,footer,#status{color:#586976;font-size:13px}
+.badge{display:inline-block;margin-right:12px;font-size:13px;background:#fff1e1;color:#8b4f0b;padding:3px 9px;border-radius:5px}
+.test{background:#eaf4ff;color:#185b92}#change{font-size:16px;font-weight:550}
+.flow{border-block:1px solid #e9edf1;padding:15px 0;margin:20px 0}.flow p{display:grid;grid-template-columns:5em 1fr}.flow span{color:#687889}.flow strong{font-weight:500}
+#after{color:#1462a2;font-weight:600}
+#status{margin-top:18px}#status.error{color:#aa3215}
+nav{display:flex;gap:12px;margin-top:19px;flex-wrap:wrap}nav button{font-size:15px;flex:1 0 auto;border:1px solid #d5dce2;border-radius:8px;padding:10px 15px;color:#455560}
+#approve{background:#1d63a2;color:white;border-color:#1d63a2}nav button:hover{filter:brightness(.93);background:#f3f5f8}
+footer{text-align:center;margin:18px 0}a{color:#326590;text-decoration:none}a:hover{text-decoration:underline}[hidden]{display:none!important}
+</style>
+</head>
+<body class="account-gated">
+<header><strong>LimiX 工作台</strong><div class="workspace-account" id="workspaceAccount"></div></header>
+<article>
+<section>
+<small><span id="scope" class="badge" hidden></span>小研申请修改项目流程</small>
+<h1 id="project">正在核对申请…</h1>
+<div id="details" hidden>
+<small id="id"></small>
+<div class="flow"><p id="change"></p><p><span>修改前</span><strong id="before"></strong></p><p><span>修改后</span><strong id="after"></strong></p></div>
+<small id="note"></small>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<nav id="actions" hidden><button id="decline">拒绝</button><button id="approve">确认本次修改</button></nav>
+</section>
+<footer><a href="./">返回项目工作台</a></footer>
+</article>
+<script type="module">
+import {workbenchAccountReady,currentWorkbenchAccount,requestWorkbenchWorkspace,showWorkbench} from './workspace-account.js?v=20261222-recovery';
+const el=id=>document.getElementById(id);
+const key=new URLSearchParams(location.search).get('request');
+const path='xiaoyan/'+key;
+let digest;
+function render(row){
+  if(!['live','sandbox'].includes(row.scope)||row.requestId!==key)throw Error('申请信息不一致。');
+  const test=row.scope==='sandbox';
+  el('scope').hidden=false;
+  el('scope').textContent=test?'虚拟项目':'正式项目';
+  el('scope').classList.toggle('test',test);
+  el('approve').textContent=test?'确认修改虚拟项目':'确认修改正式项目';
+  el('project').textContent=row.project;
+  el('id').textContent='项目编号 '+row.projectId+' · 第 '+row.position+' 个节点';
+  el('change').textContent=row.change;
+  el('before').textContent=row.before;
+  el('after').textContent=row.after;
+  el('note').textContent=test?'这次操作只保存到独立测试区，不会通知任何人。':'仅本次修改有效。若看板版本已变化，需重新发起申请。';
+  el('details').hidden=false;
+  const expiry=new Date(row.expiresAt);
+  const states={pending:'请核对以上内容。申请有效至 '+expiry.toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+'（北京时间）。',
+    declined:'已拒绝，未修改。',expired:'申请已过期，未修改。',applied:'已保存到'+(test?'虚拟项目':'正式看板')+'，版本 '+String(row.resultRevision).slice(0,8)+'。'};
+  el('status').textContent=states[row.state]||'请重新核对申请状态。';
+  digest=row.digest;
+  el('actions').hidden=!(row.state==='pending'&&digest);
+}
+function failed(error){
+  el('actions').hidden=true;
+  if(el('details').hidden)el('project').textContent='无法确认这笔修改';
+  el('status').classList.add('error');
+  el('status').textContent=error.message+' 请刷新页面核实结果。';
+}
+async function decide(event,decision){
+  if(!event.isTrusted||self!==top||el('actions').hidden||!digest)return;
+  el('actions').hidden=true;
+  el('status').textContent='正在核实版本…';
+  try{render(await requestWorkbenchWorkspace(path,{method:'POST',body:{decision,digest}}));}catch(error){failed(error);}
+}
+if(self===top){
+  await workbenchAccountReady;
+  if(currentWorkbenchAccount()&&showWorkbench()){
+    try{
+      if(!/^[0-9a-f]{32}$/.test(key||''))throw Error('申请链接无效。');
+      render(await requestWorkbenchWorkspace(path));
+      el('approve').onclick=e=>decide(e,'approve');
+      el('decline').onclick=e=>decide(e,'decline');
+    }catch(error){failed(error);}
+  }
+}
+</script>
+</body></html>
