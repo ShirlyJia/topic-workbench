@@ -45,7 +45,7 @@
   <link rel="stylesheet" href="map-filters.css?v=20261225-map-links">
   <link rel="stylesheet" href="pipeline-quick.css?v=20261225-simple-start">
   <link rel="stylesheet" href="pipeline-drag.css?v=20261225-stage-cards">
-  <link rel="stylesheet" href="changelog/log.css?v=20261228">
+  <link rel="stylesheet" href="changelog/log.css?v=20261230-snapshots">
 </head>
 <body class="account-gated board-reader">
   <a class="sr-only skip-link" href="#viewport">跳到画板</a>
@@ -187,6 +187,9 @@
   <script type="importmap">
     {
   "imports": {
+    "./changelog/ui.js": "./changelog/ui.js?v=20261230-snapshots",
+    "./changelog/v1.js": "./changelog/v1.js?v=20261230-snapshots",
+    "./changelog/v2.js": "./changelog/v2.js?v=20261230-snapshots",
     "./workspace-account.js?v=20261127-login-entry": "./workspace-account.js?v=20261222-recovery",
     "./workspace-login.js?v=20261130-connection-resume": "./workspace-login.js?v=20261222-recovery",
     "./workspace-sync.js?v=20261127-durable-sync": "./workspace-sync.js?v=20261225-stage-cards",
@@ -269,6 +272,6 @@
   </script>
   <script type="module" src="workspace-account.js?v=20261222-recovery"></script>
   <script type="module" src="app.js?v=20261228-outcome-first"></script>
-  <script type="module" src="changelog/log.js?v=20261228"></script>
+  <script type="module" src="changelog/log.js?v=20261230-snapshots"></script>
 </body>
 </html>
